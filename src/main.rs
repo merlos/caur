@@ -1,4 +1,5 @@
 mod config;
+mod doctor;
 mod github;
 mod package;
 mod signing;
@@ -32,6 +33,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Check host runtime prerequisites without installing or changing anything.
+    Doctor,
     /// Create a public repository interactively; requires terminal confirmation.
     Init {
         /// GitHub repository and local directory name.
@@ -101,6 +104,7 @@ fn run() -> Result<()> {
     let cli = parse_cli();
     cli.validate()?;
     match cli.command {
+        Commands::Doctor => doctor::run(),
         Commands::Init {
             repository_name,
             owner,

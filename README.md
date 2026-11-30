@@ -33,6 +33,18 @@ A running Docker engine must be available to your account. Imported PKGBUILDs
 are inspected and built in isolated Arch environments, never sourced on your
 host.
 
+Check the host prerequisites before initialization:
+
+```sh
+caur doctor
+```
+
+This read-only command works from any directory. It checks runtime executables,
+Python's PyYAML module, GitHub CLI authentication, and Docker engine access,
+reports all missing or unusable prerequisites with corrective instructions, and
+exits nonzero on failure. It does not install anything or validate your update
+PAT, signing keys, or live publication.
+
 ## Usage: manage your package repository
 
 Generate a dedicated signing key and use the account authenticated with `gh`.
@@ -224,6 +236,9 @@ maintenance of your package repository. Rust 1.80 or newer is required.
 cargo +1.80.0 build --release --locked
 ./target/release/caur --help
 ```
+
+To install the CLI into `~/.cargo/bin` instead, run
+`cargo install --path . --locked`, then `caur doctor`.
 
 The executable is `target/release/caur`; use its absolute path or put it on
 your `PATH`. Rebuild after changing embedded templates or Python helpers.

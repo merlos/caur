@@ -1,6 +1,143 @@
 use std::process::{Command, Stdio};
 
 #[test]
+fn doctor_reports_all_missing_tools_without_repository_or_terminal() {
+    let root = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_caur"))
+        .arg("doctor")
+        .current_dir(root.path())
+        .env("PATH", "")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let report = String::from_utf8(output.stdout).unwrap();
+    for tool in [
+        "git",
+        "gh",
+        "gpg",
+        "docker",
+        "python3",
+        "pacman",
+        "makepkg",
+        "repo-add",
+        "vercmp",
+        "arch-nspawn",
+        "bsdtar",
+        "gcc",
+        "make",
+        "fakeroot",
+    ] {
+        assert!(report.contains(&format!("[FAIL] {tool}:")), "{report}");
+    }
+    assert!(report.contains("[SKIP] Python PyYAML"), "{report}");
+    assert!(report.contains("[SKIP] GitHub authentication"), "{report}");
+    assert!(report.contains("[SKIP] Docker engine access"), "{report}");
+    assert!(report.contains("sudo pacman -S --needed"), "{report}");
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+}
+
+fn doctor_fixture(
+    python_ok: bool,
+    gh_ok: bool,
+    docker_ok: bool,
+) -> (tempfile::TempDir, tempfile::TempDir, std::process::Output) {
+    use std::os::unix::fs::PermissionsExt;
+    let tools = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    for name in [
+        "git",
+        "gh",
+        "gpg",
+        "docker",
+        "python3",
+        "pacman",
+        "makepkg",
+        "repo-add",
+        "vercmp",
+        "arch-nspawn",
+        "bsdtar",
+        "gcc",
+        "make",
+        "fakeroot",
+    ] {
+        let script = match name {
+            "python3" => format!(
+                "#!/bin/sh\n[ \"$1\" = -I ] && [ \"$2\" = -c ] && [ \"$3\" = 'import yaml' ] || exit 2\necho must-not-be-printed >&2\nexit {}\n",
+                i32::from(!python_ok)
+            ),
+            "gh" => format!(
+                "#!/bin/sh\n[ \"$*\" = 'auth status --hostname github.com' ] || exit 2\necho must-not-be-printed\nexit {}\n",
+                i32::from(!gh_ok)
+            ),
+            "docker" => format!(
+                "#!/bin/sh\n[ \"$*\" = 'info --format {{{{.ServerVersion}}}}' ] || exit 2\necho must-not-be-printed >&2\nexit {}\n",
+                i32::from(!docker_ok)
+            ),
+            // These tools are checked for presence only, never executed.
+            _ => "#!/bin/sh\nexit 99\n".to_owned(),
+        };
+        let path = tools.path().join(name);
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_caur"))
+        .arg("doctor")
+        .current_dir(root.path())
+        .env("PATH", tools.path())
+        .env("CAUR_UPDATE_TOKEN", "must-not-be-printed")
+        .env("CAUR_SIGNING_PASSPHRASE", "must-not-be-printed")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    (tools, root, output)
+}
+
+#[test]
+fn doctor_succeeds_with_available_tools_and_working_probes() {
+    let (_tools, root, output) = doctor_fixture(true, true, true);
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success(), "{report}");
+    assert!(report.contains("[OK] Python PyYAML"), "{report}");
+    assert!(report.contains("[OK] GitHub authentication"), "{report}");
+    assert!(report.contains("[OK] Docker engine access"), "{report}");
+    assert!(
+        report.contains("All host prerequisite checks passed"),
+        "{report}"
+    );
+    assert!(!report.contains("must-not-be-printed"));
+    assert!(output.stderr.is_empty());
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn doctor_reports_probe_failures_and_suppresses_secret_diagnostics() {
+    for (python, gh, docker) in [
+        (false, true, true),
+        (true, false, true),
+        (true, true, false),
+        (false, false, false),
+    ] {
+        let (_tools, root, output) = doctor_fixture(python, gh, docker);
+        assert!(!output.status.success());
+        let report = String::from_utf8(output.stdout).unwrap();
+        for (ok, label) in [
+            (python, "Python PyYAML"),
+            (gh, "GitHub authentication"),
+            (docker, "Docker engine access"),
+        ] {
+            let status = if ok { "OK" } else { "FAIL" };
+            assert!(report.contains(&format!("[{status}] {label}")), "{report}");
+        }
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("prerequisite check(s) failed"), "{error}");
+        assert!(!report.contains("must-not-be-printed"));
+        assert!(!error.contains("must-not-be-printed"));
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+    }
+}
+
+#[test]
 fn init_rejects_yes_in_every_position_before_external_operations() {
     for args in [
         vec!["init", "test-repo", "--yes"],
