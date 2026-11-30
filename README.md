@@ -299,5 +299,17 @@ npm run dev
 
 Open the local address Astro prints: `/` is the marketing page and `/docs/`
 contains the maintainer guides. Run `npm run check`, `npm run build`, and
-`npm test` to validate the static site and internal links. No public hosting
-identity is assumed and no deployment is performed automatically.
+`npm test` to validate the static site and internal links.
+
+[`.github/workflows/website.yml`](.github/workflows/website.yml) automatically
+builds, validates, and publishes website changes on `merlos/caur`'s `main`
+branch to **https://merlos.org/caur/**. It can also be run manually from the
+Actions tab on `main`. Pull requests run test CI without deployment.
+
+Before the first publication, select **GitHub Actions** under the repository's
+**Settings → Pages → Build and deployment → Source**, and restrict the
+`github-pages` environment to `main`. The `merlos.org` custom domain belongs
+to the account-level Pages site; do not set a project-level CNAME or replace
+that site's content. See [website setup](website/README.md).
+Local validation does not verify live Pages configuration or publication;
+those checks remain pending until an authorized workflow run.

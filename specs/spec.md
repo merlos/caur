@@ -566,8 +566,23 @@ schema, workflow, or template version.
 - The site provides responsive navigation, keyboard access, readable styling,
   Starlight search, and static output. Root and project-subpath hosting must have
   valid internal links/assets; the hosting identity is explicitly configured,
-  never inferred or fabricated.
+  never inferred or fabricated. The authorized product site is
+  `https://merlos.org/caur/`, published from `github.com/merlos/caur`.
 - The npm dependency graph is locked independently of Rust dependencies. Site
   validation includes Astro/TypeScript diagnostics, static builds, and internal
   link/fragment/asset checks for both root and project-subpath configurations.
-  Local builds and CI do not create resources or deploy the website.
+  Local builds and test CI do not create resources or deploy the website.
+- A separate GitHub Actions publication workflow builds, checks, and tests
+  `website/` on website/workflow changes pushed to `main`, or manual dispatch
+  from `main`. It deploys only in `merlos/caur`, using the `github-pages`
+  environment and a complete static Pages artifact. Actions are pinned to
+  immutable commits; build jobs have only read permissions, and only deployment
+  receives Pages write and OIDC permissions. Publication is serialized and
+  superseded commits are skipped before deployment. Pull requests never deploy.
+- Production builds use `CAUR_WEBSITE_URL=https://merlos.org` and
+  `CAUR_WEBSITE_BASE=/caur/`. This project site does not claim the domain root
+  with a CNAME file. Maintainers configure Pages to use GitHub Actions and
+  restrict the deployment environment to `main`; account-level custom-domain
+  setup remains separate. Live publication is not proven by local tests.
+- Product-site automation changes no managed template or schema; template
+  version remains 1.0.0 and no managed-repository migration is required.
