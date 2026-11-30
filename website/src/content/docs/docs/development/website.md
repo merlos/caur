@@ -46,18 +46,42 @@ and local asset references. `preview` serves the built site.
 
 ## Configure a deployment
 
-No public URL or GitHub owner is assumed, and there is no automatic deployment
-workflow. Supply the actual site identity when building for hosting:
+The product website is published from `merlos/caur` at
+`https://merlos.org/caur/`. Build and test its production configuration:
 
 ```sh
-CAUR_WEBSITE_URL=https://YOUR_ACCOUNT.github.io \
+CAUR_WEBSITE_URL=https://merlos.org \
 CAUR_WEBSITE_BASE=/caur/ npm run build
 CAUR_WEBSITE_BASE=/caur/ npm test
 ```
 
-For a custom-domain root deployment, use your actual domain and base `/`.
-Static output is `website/dist/`. Deploy it through your chosen static host
-after review and authorization.
+## Publish through GitHub Actions
+
+`.github/workflows/website.yml` builds and publishes website/workflow changes
+pushed to `main`. You can also select **Actions → Publish website → Run
+workflow** on `main`. It runs `npm ci`, `npm run check`, `npm run build`, and
+`npm test` before uploading `website/dist/` and deploying it with GitHub Pages.
+Pull requests only run test CI, including root and project-path checks.
+
+Before the first deployment:
+
+1. In `merlos/caur`'s **Settings → Pages**, set the build source to
+   **GitHub Actions**.
+2. In **Settings → Environments → github-pages**, restrict deployments to
+   `main` and set any required approvals.
+3. Verify the existing account-level Pages site serves `merlos.org`.
+   This project inherits the domain at `/caur/`. Do not add a project `CNAME`
+   or assign the domain root to this repository.
+
+Only the deployment job gets Pages write and OIDC permissions; no PAT or
+package-signing credentials are required. Publication is serialized and skips
+superseded commits. A failed build/check does not deploy. Inspect the Actions
+logs and environment approvals if publication is blocked, then rerun on the
+current `main` commit.
+
+After deployment, visit `https://merlos.org/caur/` and
+`https://merlos.org/caur/docs/` and check navigation and search. Live Pages
+configuration and publication are not verified by local builds/tests.
 
 This website's hosting configuration is independent of version 1's restriction
 on custom domains for **managed package repositories**.

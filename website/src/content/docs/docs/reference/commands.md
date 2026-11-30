@@ -9,7 +9,7 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 
 | Command | What it does | Guide |
 | --- | --- | --- |
-| `caur init NAME --generate-key` | Creates local/remote resources, signing key, workflows, and initial commit/push | [Create](../../start/create/) |
+| `caur init [NAME]` | Defaults to `caur-repo` and a new signing key; creates local/remote resources, workflows, and initial commit/push | [Create](../../start/create/) |
 | `caur package add OWNER/PROJECT` | Imports a supported definition at an immutable revision; changes local files | [Add](../../packages/add/) |
 | `caur validate` | Validates schemas, supported definitions, metadata, and documentation | [Validate](../../packages/publish/) |
 | `caur validate --build` | Also regenerates isolated metadata and performs clean builds | [Validate](../../packages/publish/) |
@@ -23,7 +23,7 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | Flag | Meaning |
 | --- | --- |
 | `--owner OWNER` | Optional GitHub owner; defaults to the authenticated `gh` user |
-| `--generate-key` | Generate a dedicated local key; conflicts with `--signing-key` |
+| `--generate-key` | Explicitly select the default dedicated local key generation; conflicts with `--signing-key` |
 | `--email EMAIL` | Confirmed generated-key identity; prompted if omitted |
 | `--signing-key FINGERPRINT` | Existing local private key's full uppercase fingerprint |
 | `--expected-fingerprint FINGERPRINT` | Optional check against the existing key; never bypasses confirmation and is not valid for a new unpredictable fingerprint |

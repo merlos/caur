@@ -14,6 +14,9 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   Docker integration tests.
 - `packaging/`: vendored release/archive and Arch package generation.
 - `.github/workflows/test.yml`: this project's CI.
+- `.github/workflows/website.yml`: builds and publishes the product website from
+  `merlos/caur`'s `main` branch to GitHub Pages at `https://merlos.org/caur/`.
+  `tests/test_website_workflow.py` guards its scope, permissions, and action pins.
 - `website/`: independent Astro marketing site and Starlight task-oriented user
   documentation. `/` is marketing; `/docs/` is maintainer documentation, with
   contributor/release tasks under `development/`. This is not the managed
@@ -62,6 +65,9 @@ Do not create duplicate `agents.md` or `specs.md` files.
   `caur init` is interactive-only: reject `--yes`/`-y` in every position and
   require a terminal before external operations or mutations. Preserve maintenance
   `--yes` support and environment/descriptor secret-input precedence.
+  Initialization defaults to repository name `caur-repo` and dedicated key
+  generation unless `--signing-key` is supplied; preserve explicit names and
+  `--generate-key` compatibility and their signing-option conflict checks.
   `tests/test_secret_prompt.py` exercises this helper with isolated pseudo-terminals.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.
@@ -103,9 +109,13 @@ Use `npm run dev` for development and `npm run preview` for built-site preview.
 Keep `website/package-lock.json` current; do not change the Rust dependency lock
 for website work. Internal links must honor the configured base path. Supply
 `CAUR_WEBSITE_URL` only for an actual authorized hosting identity; do not invent
-an upstream domain or deploy merely to validate. CI builds both base paths and
-does not deploy. Website guides should distinguish maintaining packages from
-developing/packaging caur itself, preserve security policy, and disclose current
+an upstream domain or deploy merely to validate. Test CI builds both base paths
+without deployment. The separate website publication workflow uses
+`CAUR_WEBSITE_URL=https://merlos.org` and `CAUR_WEBSITE_BASE=/caur/`, deploys only
+from `merlos/caur`'s `main`, and skips superseded commits. Keep deployment token
+permissions out of build and pull-request jobs. Do not add a project-site CNAME:
+the domain belongs to the account-level site. Website guides should distinguish
+maintaining packages from developing/packaging caur itself, preserve security policy, and disclose current
 implementation/acceptance gaps.
 
 For changes to isolation, package builds, or repository database generation:

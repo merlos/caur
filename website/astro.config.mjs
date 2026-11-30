@@ -1,7 +1,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// No public upstream or deployment identity is assumed.
+// Hosting is configured explicitly by local env or the publication workflow.
 export default defineConfig({
   site: process.env.CAUR_WEBSITE_URL || undefined,
   base: process.env.CAUR_WEBSITE_BASE || '/',
