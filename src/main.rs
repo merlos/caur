@@ -1,0 +1,388 @@
+mod config;
+mod github;
+mod package;
+mod signing;
+mod templates;
+
+use anyhow::{bail, Context, Result};
+use clap::{Parser, Subcommand};
+use std::{
+    fs,
+    io::{self, Write},
+    path::Path,
+    process::{Command, Stdio},
+};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const TEMPLATE: &str = "1.0.0";
+pub const AUTOMATION: &str = include_str!("../templates/automation.py");
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Create and maintain signed Arch repositories on GitHub Pages"
+)]
+struct Cli {
+    #[arg(short, long, global = true)]
+    yes: bool,
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Create a public repository; prompt securely for secrets in interactive mode.
+    Init {
+        repository_name: String,
+        /// GitHub owner; defaults to the account authenticated with gh.
+        #[arg(long)]
+        owner: Option<String>,
+        /// Full existing signing-key fingerprint (not a secret).
+        #[arg(long, conflicts_with = "generate_key")]
+        signing_key: Option<String>,
+        #[arg(long)]
+        generate_key: bool,
+        /// Confirmed email; prompted interactively, required with --generate-key --yes.
+        #[arg(long)]
+        email: Option<String>,
+        /// Expected full fingerprint; required for unattended existing-key import.
+        #[arg(long)]
+        expected_fingerprint: Option<String>,
+    },
+    Package {
+        #[command(subcommand)]
+        command: PackageCommands,
+    },
+    Refresh {
+        package_name: Option<String>,
+    },
+    Upgrade {
+        #[arg(long)]
+        to: Option<String>,
+    },
+    /// Validate local schemas, supported PKGBUILDs, and generated documentation.
+    Validate {
+        /// Also regenerate metadata and perform clean, isolated builds.
+        #[arg(long)]
+        build: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum PackageCommands {
+    Add {
+        github_repository: String,
+        /// Select a relative PKGBUILD path when the source contains multiple candidates.
+        #[arg(long)]
+        pkgbuild: Option<String>,
+    },
+    Remove {
+        package_name: String,
+        #[arg(long)]
+        purge: bool,
+        /// Required with --purge --yes; must exactly match the package name.
+        #[arg(long)]
+        confirm_purge: Option<String>,
+    },
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("caur: {error:#}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
+    let cli = Cli::parse();
+    match cli.command {
+        Commands::Init {
+            repository_name,
+            owner,
+            signing_key,
+            generate_key,
+            email,
+            expected_fingerprint,
+        } => init(
+            &repository_name,
+            owner,
+            signing_key,
+            generate_key,
+            email,
+            expected_fingerprint,
+            cli.yes,
+        ),
+        Commands::Package { command } => {
+            let repo = config::Managed::load()?;
+            match command {
+                PackageCommands::Add {
+                    github_repository,
+                    pkgbuild,
+                } => package::add(&repo, &github_repository, pkgbuild.as_deref(), cli.yes),
+                PackageCommands::Remove {
+                    package_name,
+                    purge,
+                    confirm_purge,
+                } => package::remove(
+                    &repo,
+                    &package_name,
+                    purge,
+                    confirm_purge.as_deref(),
+                    cli.yes,
+                ),
+            }
+        }
+        Commands::Refresh { package_name } => {
+            let repo = config::Managed::load()?;
+            if let Some(name) = &package_name {
+                let entry = repo
+                    .packages
+                    .iter()
+                    .find(|p| &p.name == name)
+                    .context("unknown package; use a name from packages/*/package.yaml")?;
+                if !entry.enabled {
+                    bail!("package {name} is disabled; enable it before refreshing");
+                }
+            }
+            github::verify(&repo.config)?;
+            confirm(
+                &format!(
+                    "Dispatch check-updates.yml for {}.",
+                    package_name.as_deref().unwrap_or("all enabled packages")
+                ),
+                cli.yes,
+            )?;
+            let target = repo.config.slug();
+            let mut args = vec![
+                "workflow",
+                "run",
+                "check-updates.yml",
+                "--repo",
+                &target,
+                "--ref",
+                &repo.config.github.default_branch,
+            ];
+            let field = format!("package={}", package_name.unwrap_or_default());
+            args.extend(["-f", &field]);
+            let output = command("gh", &args)?;
+            let pattern = regex::Regex::new(&format!(
+                r"https://github\.com/{}/actions/runs/[0-9]+",
+                regex::escape(&target)
+            ))?;
+            if let Some(url) = pattern.find(&output) {
+                println!("Update workflow: {}", url.as_str());
+                return Ok(());
+            }
+            bail!("dispatch accepted, but gh did not return its run URL. Update GitHub CLI to a version supporting workflow-dispatch run details, or inspect gh run list --repo {target} --workflow check-updates.yml; caur will not guess a concurrent run's URL");
+        }
+        Commands::Upgrade { to } => {
+            let repo = config::Managed::load_for_upgrade()?;
+            let target = to.unwrap_or_else(|| TEMPLATE.to_owned());
+            let target_version = semver::Version::parse(&target)?;
+            let current = semver::Version::parse(&repo.metadata.template_version)?;
+            if target_version < current {
+                bail!("downgrades have no tested reverse migration");
+            }
+            if target != TEMPLATE {
+                bail!("template {target} is not included in this CLI; install a CLI providing that migration");
+            }
+            if current == target_version {
+                println!("Template {target} is current; no changes or pull request needed.");
+                return Ok(());
+            }
+            bail!("no tested migration from {current} to {target}; use an intermediate CLI or a documented manual migration; no files changed");
+        }
+        Commands::Validate { build } => {
+            let repo = config::Managed::load()?;
+            dependencies(&["python3", "docker"])?;
+            let args = if build {
+                vec!["validate", "--build"]
+            } else {
+                vec!["validate"]
+            };
+            automation(&args, &repo.root)?;
+            println!("Repository validation passed.");
+            Ok(())
+        }
+    }
+}
+
+fn init(
+    name: &str,
+    owner: Option<String>,
+    key: Option<String>,
+    generate: bool,
+    email: Option<String>,
+    expected: Option<String>,
+    yes: bool,
+) -> Result<()> {
+    config::validate_repo_name(name)?;
+    dependencies(&["git", "gh", "gpg", "docker", "python3", "vercmp", "makepkg"])?;
+    github::auth()?;
+    let owner = match owner {
+        Some(owner) => owner,
+        None => github::api("user")?["login"]
+            .as_str()
+            .context("GitHub user has no login")?
+            .to_owned(),
+    };
+    config::validate_owner(&owner)?;
+    let target = std::env::current_dir()?.join(name);
+    if target
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_symlink())
+    {
+        bail!("target directory must not be a symbolic link");
+    }
+    if target.exists() && (!target.is_dir() || fs::read_dir(&target)?.next().is_some()) {
+        bail!(
+            "{} is not an empty directory; choose another repository name",
+            target.display()
+        );
+    }
+    github::ensure_absent(&format!("{owner}/{name}"))?;
+    let secrets = signing::Inputs::read(key, generate, email, expected, yes)?;
+    // Permission checks happen before local files, signing keys, or remote resources are created.
+    github::validate_automation_token(&secrets.token, &owner, name, yes)?;
+    confirm(&format!("Create {} and public GitHub repository {owner}/{name}; {};\nconfigure protected publication environment, secrets, branch review and Pages; commit and push the initial scaffold.\nUpdate schedule: 17 4 * * *; architecture: x86_64; retention: 2 versions; warning budget: 1 GiB.",
+        target.display(), if generate { "generate a passphrase-protected two-year Ed25519 key" } else { "export the confirmed existing signing key" }), yes)?;
+    let mut remote_created = false;
+    let mut key_location = None;
+    let result = (|| -> Result<()> {
+        let signing = secrets.prepare(name, yes)?;
+        key_location = Some(signing.location.clone());
+        fs::create_dir_all(&target)?;
+        command_at("git", &["init", "-b", "main"], &target)?;
+        let repo = config::Repository::new(&owner, name, &signing.fingerprint);
+        templates::scaffold(&target, &repo, &signing.public_key)?;
+        command_at(
+            "gh",
+            &[
+                "repo",
+                "create",
+                &repo.slug(),
+                "--public",
+                "--description",
+                "Signed custom Arch Linux package repository",
+                "--source",
+                ".",
+                "--remote",
+                "origin",
+            ],
+            &target,
+        )?;
+        remote_created = true;
+        github::configure(&repo, &signing, &secrets)?;
+        command_at("git", &["add", "."], &target)?;
+        command_at(
+            "git",
+            &["commit", "-m", "Initialize caur repository"],
+            &target,
+        )?;
+        command_at("git", &["push", "-u", "origin", "main"], &target)?;
+        github::protect_branch(&repo)?;
+        println!("Repository: https://github.com/{}\nPages: {}\nFingerprint: {}\nPrivate key: {}\nSecrets: CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication environment), CAUR_UPDATE_TOKEN (update-automation environment)\nNext: review docs/maintainers.md, confirm environment reviewers, and run caur package add owner/project.",
+            repo.slug(), repo.github.pages_url, signing.fingerprint, signing.location);
+        Ok(())
+    })();
+    if let Err(error) = result {
+        eprintln!("Initialization incomplete.\nLocal directory: {} ({})\nGitHub repository: https://github.com/{owner}/{name} ({})",
+            target.display(), if target.exists() { "exists" } else { "not created" },
+            if remote_created { "created" } else { "not created by this command; inspect GitHub if the request timed out" });
+        if let Some(location) = key_location {
+            eprintln!("Private key retained outside repository: {location}");
+        }
+        eprintln!("Recovery: inspect the scaffold and docs/maintainers.md; finish secret/Pages/branch setup with gh, then commit and push. No automatic cleanup was attempted. Remove only resources you have verified belong to this attempt.");
+        return Err(error);
+    }
+    Ok(())
+}
+
+pub fn confirm(plan: &str, yes: bool) -> Result<()> {
+    println!("{plan}");
+    if yes {
+        return Ok(());
+    }
+    if !std::io::IsTerminal::is_terminal(&io::stdin()) {
+        bail!("confirmation requires a terminal; provide all required inputs and --yes");
+    }
+    print!("Continue? [y/N] ");
+    io::stdout().flush()?;
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer)?;
+    if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+        bail!("cancelled; no further changes applied");
+    }
+    Ok(())
+}
+
+pub fn dependencies(names: &[&str]) -> Result<()> {
+    for name in names {
+        let found = std::env::var_os("PATH")
+            .map(|paths| std::env::split_paths(&paths).any(|path| path.join(name).is_file()))
+            .unwrap_or(false);
+        if !found {
+            bail!("missing executable {name}; install the documented runtime dependencies before retrying");
+        }
+    }
+    Ok(())
+}
+
+pub fn command(program: &str, args: &[&str]) -> Result<String> {
+    command_at(program, args, Path::new("."))
+}
+
+pub fn command_at(program: &str, args: &[&str], root: &Path) -> Result<String> {
+    let output = Command::new(program)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .with_context(|| format!("could not run {program}; install it and retry"))?;
+    if !output.status.success() {
+        bail!(
+            "{program} operation failed in {}: {}",
+            root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+pub fn secret_command(
+    program: &str,
+    args: &[&str],
+    input: &[u8],
+    env: Option<(&str, &str)>,
+) -> Result<String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    if let Some((name, value)) = env {
+        cmd.env(name, value);
+    }
+    let mut child = cmd
+        .spawn()
+        .with_context(|| format!("could not run {program}"))?;
+    child
+        .stdin
+        .take()
+        .context("missing secret input pipe")?
+        .write_all(input)?;
+    let output = child.wait_with_output()?;
+    // Intentionally discard diagnostics that might echo a credential.
+    if !output.status.success() {
+        bail!("{program} credential operation failed; verify credentials and permissions (secret diagnostics suppressed)");
+    }
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+pub fn automation(args: &[&str], root: &Path) -> Result<String> {
+    let temp = tempfile::NamedTempFile::new()?;
+    fs::write(temp.path(), AUTOMATION)?;
+    let path = temp.path().to_str().context("non-UTF8 temporary path")?;
+    let mut full = vec![path];
+    full.extend(args);
+    command_at("python3", &full, root)
+}

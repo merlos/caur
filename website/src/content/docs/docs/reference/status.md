@@ -1,0 +1,77 @@
+---
+title: Security and current limitations
+description: Understand caur's isolation, signing policy, supported formats, and remaining verification gaps.
+---
+
+## Supported scope
+
+- Maintainer CLI on Arch Linux; version 1 publishes for x86_64.
+- Public managed repositories and package-definition sources on GitHub.
+- GitHub Actions builds and standard GitHub Pages repository URLs over HTTPS.
+- Stable GitHub Releases as the automatic update source.
+- A restricted, deterministic single-output-package PKGBUILD format.
+
+caur is not an AUR publisher, a general PKGBUILD interpreter, or a replacement
+for pacman. Custom domains, additional architectures, computed/VCS versions,
+and split packages are unsupported.
+
+## Security boundaries
+
+Untrusted package definitions never run on the maintainer host. Builds use
+disposable Arch containers without host home directories, signing material,
+update credentials, deployment credentials, or a mounted Docker socket.
+
+Source/dependency retrieval uses the network; packaging runs offline.
+The Docker daemon is trusted infrastructure, and containers are not a complete
+defense against kernel escapes. Use disposable runners.
+
+Protected signing verifies the committed full fingerprint. Package/database
+signatures and prior repository-file verification remain mandatory. Secret
+input is hidden interactively; unattended inputs are restricted to environment,
+stdin, or inherited descriptors. Private keys are generated locally, never in CI.
+
+Third-party GitHub Actions are pinned to immutable commits. Builds and
+credential-bearing jobs are separate. Required reviews and environment
+restrictions must actually be configured and verified.
+
+## Publication guarantees and boundaries
+
+The workflow assembles a complete Pages artifact before deployment, checks
+commit freshness, serializes publication, and retains two package versions by
+default. The 1 GiB default warning budget does not authorize removing current
+versions; GitHub can still reject artifacts beyond its platform limits.
+
+Failed pre-deployment work deploys nothing. Failed HTTPS verification attempts
+rollback but still reports failure. Rollback needs an available Pages service
+and a verified predecessor. First deployments have no predecessor.
+
+## What local tests establish
+
+Rust/Python tests cover parsing, schema validation, template consistency,
+mocked automation, real local GnuPG signatures, and secure pseudo-terminal
+prompt behavior. Opt-in Docker tests cover isolated metadata, clean builds,
+and database creation.
+
+These are not proof of live GitHub creation, PAT permission handling,
+protected-environment policy, public Pages rollback, or complete consumer
+installation. Those acceptance checks still require a dedicated GitHub test
+account and disposable consumer environment.
+
+## Known gaps
+
+- No enforced source-URL allowlist during retrieval.
+- Consumer smoke tests install from the assembled artifact over loopback HTTP;
+  deployed HTTPS bytes/signatures are checked separately. Full installation
+  against the public HTTPS endpoint is not yet repeated by automation.
+- No automatic deduplicated update-failure tracking issues.
+- No automatic credential-expiry notifications.
+- No shipped historical template migrations; template 1.0.0 is current.
+- No standalone config/documentation regeneration command.
+- Key rotation needs explicit staging because old-key predecessor verification
+  fails after changing the configured fingerprint.
+
+Release versions must have monotonic publication timestamps. Conflicting data
+fails instead of being treated as “no update.”
+
+Do not disable signature checks, broaden PAT scope, or bypass review to work
+around a failure.

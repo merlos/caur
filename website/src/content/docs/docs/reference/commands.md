@@ -1,0 +1,45 @@
+---
+title: Command reference
+description: caur commands, their effects, and links to task-oriented guides.
+---
+
+Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
+`--yes` / `-y` is global and never skips validation.
+
+| Command | What it does | Guide |
+| --- | --- | --- |
+| `caur init NAME --generate-key` | Creates local/remote resources, signing key, workflows, and initial commit/push | [Create](../../start/create/) |
+| `caur package add OWNER/PROJECT` | Imports a supported definition at an immutable revision; changes local files | [Add](../../packages/add/) |
+| `caur validate` | Validates schemas, supported definitions, metadata, and documentation | [Validate](../../packages/publish/) |
+| `caur validate --build` | Also regenerates isolated metadata and performs clean builds | [Validate](../../packages/publish/) |
+| `caur refresh [NAME]` | Dispatches the update workflow for one or all enabled packages | [Update](../../packages/update/) |
+| `caur package remove NAME` | Disables updates/catalog entry while preserving published binaries | [Remove](../../packages/remove/) |
+| `caur package remove NAME --purge` | Requests exclusion of all its versions from the next active publication | [Purge](../../packages/remove/) |
+| `caur upgrade [--to VERSION]` | Checks template target and tested migration availability; 1.0.0 is currently a no-op | [Upgrade](../../operations/upgrade/) |
+
+## Initialization options
+
+| Flag | Meaning |
+| --- | --- |
+| `--owner OWNER` | Optional GitHub owner; defaults to the authenticated `gh` user |
+| `--generate-key` | Generate a dedicated local key; conflicts with `--signing-key` |
+| `--email EMAIL` | Confirmed generated-key identity; prompted interactively, required unattended |
+| `--signing-key FINGERPRINT` | Existing local private key's full uppercase fingerprint |
+| `--expected-fingerprint FINGERPRINT` | Must match an existing key for unattended use; not valid for a new unpredictable fingerprint |
+
+`--pkgbuild RELATIVE_PATH` selects a PKGBUILD when importing. Unattended purge
+also requires `--confirm-purge NAME`.
+
+## Local versus remote effects
+
+Maintenance commands run in the root of a managed Git working tree.
+Add/remove edit local definitions and derived files; they do not commit or push.
+`refresh` is a remote workflow dispatch. `validate` performs checks and isolated
+work, not publication.
+
+Initialization is the documented exception: after confirmation it creates
+GitHub resources, configures settings/secrets, commits, and pushes the scaffold.
+Publishing otherwise happens through the reviewed default-branch workflow.
+
+There are no `caur publish`, `resume`, `rollback`, `rotate`, or `enable` commands
+in the initial version. Follow the relevant operating guide instead.

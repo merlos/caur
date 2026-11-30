@@ -1,0 +1,13 @@
+:root {
+  --sl-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --sl-color-accent-low: #38241b;
+  --sl-color-accent: #ef885f;
+  --sl-color-accent-high: #ffcfb8;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffede3;
+  --sl-color-accent: #a83512;
+  --sl-color-accent-high: #692308;
+}
+.sl-markdown-content h2 { letter-spacing: -.025em; }
+.sl-markdown-content a { text-underline-offset: .2em; }

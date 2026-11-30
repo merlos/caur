@@ -1,0 +1,12 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<a class="docs-brand" href={base} aria-label="caur home">
+  <span class="brand-symbol" aria-hidden="true">›_</span>
+  <span>caur<span class="brand-divider"> / </span><span class="brand-docs">docs</span></span>
+</a>
+<style>
+  .docs-brand { display: flex; align-items: center; gap: .65rem; text-decoration: none; color: var(--sl-color-white); font-size: 1.3rem; font-weight: 750; }
+  .brand-symbol { background: #cf4b22; color: white; border-radius: .5rem; padding: .1rem .5rem .25rem; font: bold 1.25rem monospace; }
+  .brand-divider, .brand-docs { color: var(--sl-color-gray-2); font-weight: 450; }
+</style>

@@ -1,0 +1,100 @@
+---
+import '../styles/home.css';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const docs = (path = '') => `${base}docs/${path}`;
+const canonical = Astro.site ? new URL(base, Astro.site).href : undefined;
+const features = [
+  { number: '01', title: 'Keep definitions in Git.', text: 'Import a reviewed PKGBUILD from GitHub. Keep package definitions, repository settings, and changes together in a repository you own.' },
+  { number: '02', title: 'Let updates come to you.', text: 'Check stable GitHub Releases. Prepare version updates, refresh checksums, and review the result in a pull request.' },
+  { number: '03', title: 'Sign before you ship.', text: 'Build separately from protected signing. Publish signed packages and repository databases through GitHub Pages.' },
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Your packages. Your repository. caur helps you manage signed custom Arch Linux binary repositories on GitHub Pages." />
+    <meta name="theme-color" content="#f6f5ef" />
+    <meta property="og:title" content="caur — your packages, your repository" />
+    <meta property="og:description" content="From reviewed PKGBUILDs to signed Arch packages, with GitHub Actions and Pages." />
+    <meta property="og:type" content="website" />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <title>caur — your packages, your repository</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header wrap">
+      <a class="brand" href={base} aria-label="caur home"><span class="brand-mark" aria-hidden="true">›_</span>caur<span class="brand-caption">custom Arch repositories</span></a>
+      <nav aria-label="Main navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href={docs()}>Documentation</a>
+        <a class="nav-cta" href={docs('start/install/')}>Get started <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> FOR ARCH LINUX MAINTAINERS</p>
+          <h1 id="hero-title">Your packages.<br />Your repository.<br /><span>Your rules.</span></h1>
+          <p class="hero-description">Turn reviewed PKGBUILDs into a signed binary repository. Manage it in Git. Build with GitHub Actions. Share it through GitHub Pages.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href={docs('start/create/')}>Create your repository <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href={docs('start/install/')}>Install caur <span aria-hidden="true">→</span></a>
+          </div>
+          <p class="hero-note">A Rust CLI. Standard pacman repositories. No new package protocol.</p>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-bar"><span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>your next repository</span><span class="terminal-label">EXAMPLE</span></div>
+          <div class="terminal-body">
+            <p class="terminal-comment"># Authenticate with GitHub</p>
+            <pre><code><span class="prompt">$</span> gh auth login</code></pre>
+            <p class="terminal-comment"># Create a dedicated signing key</p>
+            <pre><code><span class="prompt">$</span> caur init my-repo --generate-key</code></pre>
+            <div class="terminal-prompts"><p>Confirmed maintainer email: <span>you@example.com</span></p><p>Fine-grained PAT: <span>[hidden input]</span></p><p>Signing-key passphrase: <span>[hidden input]</span></p></div>
+            <p class="terminal-comment"># Import a reviewed package definition</p>
+            <pre><code><span class="prompt">$</span> cd my-repo
+<span class="prompt">$</span> caur package add owner/project
+<span class="prompt">$</span> caur validate --build</code></pre>
+            <div class="terminal-bottom"><span aria-hidden="true">↳</span> Review changes. Merge. Publish.</div>
+          </div>
+        </div>
+      </section>
+      <div class="compatibility wrap" aria-label="Supported tools">
+        <span class="compatibility-label">BUILT ON TOOLS YOU KNOW</span>
+        <span>Arch Linux <small>x86_64</small></span><span>GitHub Actions</span><span>OpenPGP</span><span>pacman · yay · paru</span>
+      </div>
+      <section class="section wrap" id="how-it-works" aria-labelledby="workflow-title">
+        <div class="section-heading"><p class="eyebrow">FROM SOURCE TO INSTALL</p><h2 id="workflow-title">A repository workflow.<br />Not another package ecosystem.</h2><p>You own the definitions and approve the changes.<br />The generated workflows handle the repeatable work.</p></div>
+        <div class="feature-grid">{features.map((feature) => <article class="feature-card"><span class="feature-number">{feature.number}</span><h3>{feature.title}</h3><p>{feature.text}</p></article>)}</div>
+        <ol class="pipeline" aria-label="Publication flow">
+          <li><span>PKGBUILD</span><small>reviewed in Git</small></li>
+          <li><span>Build</span><small>isolated Arch environment</small></li>
+          <li><span>Sign</span><small>protected credentials</small></li>
+          <li><span>Publish</span><small>GitHub Pages over HTTPS</small></li>
+        </ol>
+      </section>
+      <section class="security-section" aria-labelledby="security-title">
+        <div class="wrap security-grid">
+          <div><p class="eyebrow">TRUST IS PART OF THE WORKFLOW</p><h2 id="security-title">Builds do the work.<br />They don’t get the keys.</h2><p>Package definitions are executable code. caur keeps untrusted builds separate from signing credentials, update tokens, and deployment.</p><a class="text-link" href={docs('reference/status/')}>Read the security model & limitations <span aria-hidden="true">→</span></a></div>
+          <ul class="security-list">
+            <li><span aria-hidden="true">↗</span><div><h3>Review before publication</h3><p>Updates become pull requests, not silent package releases.</p></div></li>
+            <li><span aria-hidden="true">↗</span><div><h3>Sign packages and databases</h3><p>Consumers verify the fingerprint and keep signature checks enabled.</p></div></li>
+            <li><span aria-hidden="true">↗</span><div><h3>Recover with a verified predecessor</h3><p>Failed HTTPS verification triggers a rollback attempt, when a predecessor exists.</p></div></li>
+          </ul>
+        </div>
+      </section>
+      <section class="section wrap task-section" aria-labelledby="tasks-title">
+        <div class="section-heading"><p class="eyebrow">DOCUMENTATION THAT GETS TO THE POINT</p><h2 id="tasks-title">What do you need to do?</h2><p>Start with a task. Finish with a repository you understand.</p></div>
+        <div class="task-grid">
+          <a href={docs('start/create/')}><span>01 / START</span><h3>Create a repository</h3><p>Authentication, signing keys, and first-time setup.</p><b aria-hidden="true">↗</b></a>
+          <a href={docs('packages/add/')}><span>02 / MAINTAIN</span><h3>Add & publish packages</h3><p>Import definitions, validate, review, and publish.</p><b aria-hidden="true">↗</b></a>
+          <a href={docs('operations/recover/')}><span>03 / OPERATE</span><h3>Get back on track</h3><p>Recover setup, diagnose failed runs, and check rollback.</p><b aria-hidden="true">↗</b></a>
+        </div>
+      </section>
+      <section class="closing wrap"><div><p class="eyebrow">YOUR REPOSITORY STARTS HERE</p><h2>Keep the control.<br />Automate the routine.</h2></div><a class="button button-primary" href={docs('start/install/')}>Get started with caur <span aria-hidden="true">↗</span></a></section>
+    </main>
+    <footer class="site-footer wrap"><a class="brand" href={base}><span class="brand-mark" aria-hidden="true">›_</span>caur</a><p>Custom Arch repositories. Open source under the MIT license.</p><nav aria-label="Footer navigation"><a href={docs()}>Docs</a><a href={docs('reference/status/')}>Project status</a><a href={docs('development/build/')}>Develop caur</a></nav></footer>
+  </body>
+</html>

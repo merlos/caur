@@ -1,0 +1,125 @@
+# Agent instructions
+
+## Project
+
+`caur` manages signed custom Arch Linux binary repositories on GitHub Pages.
+The authoritative specification is **`specs/spec.md`** (not a separate
+`specs.md` file). Read it before changing behavior.
+
+- `src/`: Rust CLI, configuration validation, package management, GitHub
+  operations, signing, and scaffold generation.
+- `templates/`: generated repository workflows, documentation, website
+  templates, and Python automation.
+- `tests/`: Python automation, signing, and opt-in Docker integration tests.
+- `packaging/`: vendored release/archive and Arch package generation.
+- `.github/workflows/test.yml`: this project's CI.
+- `website/`: independent Astro marketing site and Starlight task-oriented user
+  documentation. `/` is marketing; `/docs/` is maintainer documentation, with
+  contributor/release tasks under `development/`. This is not the managed
+  repository's generated package catalog.
+- `dist/` and `target/`: generated outputs, not authoritative source files.
+
+## Keep instructions and specifications current
+
+**Update `AGENTS.md` whenever project structure, development workflows, test
+commands, or agent-facing constraints change.**
+
+**Update `specs/spec.md` whenever an approved change alters requirements,
+commands, schemas, security policy, template compatibility, or acceptance
+criteria.** Keep implementation, tests, and affected documentation consistent
+in the same change.
+
+Do not weaken the specification merely to match an incomplete implementation.
+Record implementation gaps and unverified behavior in `README.md`; ask for
+clarification when a requested change conflicts with the specification.
+Do not create duplicate `agents.md` or `specs.md` files.
+
+## Development constraints
+
+- Preserve Rust MSRV **1.80** and the locked dependency graph. Validate dependency
+  changes with that toolchain.
+- Rust embeds files from `templates/` at compile time; rebuild the CLI after
+  modifying templates or Python automation.
+- Keep Rust and Python schema/PKGBUILD validation consistent; test both.
+- Preserve handwritten documentation outside generated markers. Never overwrite
+  unrelated local changes.
+- Each YAML document has its own integer schema version. Discover packages from
+  `packages/*/package.yaml`; do not introduce a global package registry.
+- Generated-output changes require an explicit template-version and migration
+  decision under the specification. Do not invent historical migrations.
+
+## Security
+
+- Never execute imported PKGBUILDs or build functions on the host. Use disposable
+  Arch containers without host home directories, Docker sockets, or secrets.
+- Keep untrusted builds separate from signing, update credentials, and deployment.
+  Store secrets only in appropriately protected GitHub environments.
+- Never print secrets or accept secret CLI arguments or ordinary config files.
+- Interactive secret input uses the embedded `src/secret_prompt.py` terminal
+  helper (Python standard library only). Keep echo disabled, restore terminal
+  settings on handled interruptions, and never introduce an echoed fallback.
+  Preserve non-prompting `--yes` and environment/descriptor input precedence.
+  `tests/test_secret_prompt.py` exercises this helper with isolated pseudo-terminals.
+- Validate immutable revisions, repository identity, fingerprints, artifact
+  filenames, and regular-file status; reject unsafe symlinks and paths.
+- Preserve required package/database signature verification. Never recommend
+  disabling checks.
+- Pin third-party GitHub Actions to immutable commit identifiers.
+- Do not create GitHub resources, push commits, deploy Pages, install packages,
+  or change host configuration merely to test an implementation without explicit
+  authorization. Use isolated fixtures for local tests.
+- Do not spawn subagents unless explicitly requested.
+
+## Validation
+
+Run the relevant checks before reporting completion:
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo +1.80.0 test --locked
+cargo +1.80.0 build --release --locked
+python3 -m unittest discover -s tests -v
+```
+
+Python tests require PyYAML; signing tests require GnuPG. Arch version comparison
+uses host `vercmp` or disposable Docker containers.
+
+For marketing-site or user-documentation changes, use Node.js **22.23.4+** and
+npm in `website/`:
+
+```sh
+npm ci
+npm run check
+npm run build
+npm test
+```
+
+Also build/test with `CAUR_WEBSITE_BASE=/caur/` to verify project-path hosting.
+Use `npm run dev` for development and `npm run preview` for built-site preview.
+Keep `website/package-lock.json` current; do not change the Rust dependency lock
+for website work. Internal links must honor the configured base path. Supply
+`CAUR_WEBSITE_URL` only for an actual authorized hosting identity; do not invent
+an upstream domain or deploy merely to validate. CI builds both base paths and
+does not deploy. Website guides should distinguish maintaining packages from
+developing/packaging caur itself, preserve security policy, and disclose current
+implementation/acceptance gaps.
+
+For changes to isolation, package builds, or repository database generation:
+
+```sh
+CAUR_TEST_DOCKER=1 python3 -m unittest discover -s tests -p test_docker.py -v
+```
+
+The Docker test downloads Arch dependencies and can take several minutes.
+It has passed for isolated metadata generation, clean package builds, and
+database creation; that does not prove live GitHub/Pages acceptance criteria.
+
+Generate release artifacts with `python3 packaging/release.py --output PATH`,
+using a new output directory. Supply `--github-repository owner/project` only
+when the real public upstream identity has been explicitly provided.
+
+Report which checks passed, failed, were skipped, or remain pending. Distinguish
+local validation from live GitHub setup, publication, rollback, and consumer
+installation tests. Do not claim the full specification is complete while known
+gaps or acceptance checks remain.

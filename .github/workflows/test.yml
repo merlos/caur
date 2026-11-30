@@ -1,0 +1,42 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.80.0 --profile minimal
+      - run: python3 -m pip install PyYAML==6.0.2
+      - run: cargo +1.80.0 test --locked
+      - name: Pull official Arch tooling for vercmp fallback
+        run: docker pull archlinux:base
+      - run: python3 -m unittest discover -s tests -v
+  website:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm test
+      - name: Check project-subpath hosting
+        run: npm run build
+        env:
+          CAUR_WEBSITE_BASE: /caur/
+      - run: npm test
+        env:
+          CAUR_WEBSITE_BASE: /caur/
