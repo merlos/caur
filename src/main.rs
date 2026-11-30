@@ -34,6 +34,8 @@ struct Cli {
 enum Commands {
     /// Create a public repository interactively; requires terminal confirmation.
     Init {
+        /// GitHub repository and local directory name.
+        #[arg(default_value = "caur-repo")]
         repository_name: String,
         /// GitHub owner; defaults to the account authenticated with gh.
         #[arg(long)]
@@ -41,9 +43,10 @@ enum Commands {
         /// Full existing signing-key fingerprint (not a secret).
         #[arg(long, conflicts_with = "generate_key")]
         signing_key: Option<String>,
+        /// Generate a dedicated signing key (default unless --signing-key is supplied).
         #[arg(long)]
         generate_key: bool,
-        /// Confirmed email; prompted if omitted with --generate-key.
+        /// Confirmed email; prompted if omitted when generating a key.
         #[arg(long)]
         email: Option<String>,
         /// Optional expected full fingerprint; must match the existing signing key.
@@ -102,14 +105,13 @@ fn run() -> Result<()> {
             repository_name,
             owner,
             signing_key,
-            generate_key,
+            generate_key: _,
             email,
             expected_fingerprint,
         } => init(
             &repository_name,
             owner,
             signing_key,
-            generate_key,
             email,
             expected_fingerprint,
         ),
@@ -237,7 +239,6 @@ fn init(
     name: &str,
     owner: Option<String>,
     key: Option<String>,
-    generate: bool,
     email: Option<String>,
     expected: Option<String>,
 ) -> Result<()> {
@@ -269,7 +270,8 @@ fn init(
         );
     }
     github::ensure_absent(&format!("{owner}/{name}"))?;
-    let secrets = signing::Inputs::read(key, generate, email, expected)?;
+    let generate = key.is_none();
+    let secrets = signing::Inputs::read(key, email, expected)?;
     // Permission checks happen before local files, signing keys, or remote resources are created.
     github::validate_automation_token(&secrets.token, &owner, name)?;
     confirm(&format!("Create {} and public GitHub repository {owner}/{name}; {};\nconfigure protected publication environment, secrets, branch review and Pages; commit and push the initial scaffold.\nUpdate schedule: 17 4 * * *; architecture: x86_64; retention: 2 versions; warning budget: 1 GiB.",
@@ -413,4 +415,46 @@ pub fn automation(args: &[&str], root: &Path) -> Result<String> {
     let mut full = vec![path];
     full.extend(args);
     command_at("python3", &full, root)
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    #[test]
+    fn init_defaults_and_explicit_signing_modes() {
+        let fingerprint = "A".repeat(40);
+        for (args, name, existing_key) in [
+            (vec!["caur", "init"], "caur-repo", false),
+            (vec!["caur", "init", "custom-repo"], "custom-repo", false),
+            (vec!["caur", "init", "--generate-key"], "caur-repo", false),
+            (
+                vec!["caur", "init", "--signing-key", &fingerprint],
+                "caur-repo",
+                true,
+            ),
+        ] {
+            let matches = cli_command().try_get_matches_from(args).unwrap();
+            let cli = Cli::from_arg_matches(&matches).unwrap();
+            let Commands::Init {
+                repository_name,
+                signing_key,
+                ..
+            } = cli.command
+            else {
+                panic!("expected init");
+            };
+            assert_eq!(repository_name, name);
+            assert_eq!(signing_key.is_some(), existing_key);
+        }
+        assert!(cli_command()
+            .try_get_matches_from([
+                "caur",
+                "init",
+                "--generate-key",
+                "--signing-key",
+                &fingerprint,
+            ])
+            .is_err());
+    }
 }

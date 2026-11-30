@@ -10,6 +10,8 @@ The version 1 template supports x86_64 only.
 
 Install `git gh gnupg docker python python-yaml pacman base-devel devtools`.
 Authenticate with `gh auth login`. Docker must be available to your account.
+The repository name defaults to `caur-repo`. A dedicated signing key is generated
+unless `--signing-key` selects an existing key; explicit `--generate-key` is optional.
 `caur init` requires a terminal and explicit confirmation; `--yes` / `-y` are
 unsupported, including before `init`. It prompts for the signing passphrase and fine-grained PAT
 with terminal echo disabled; new-key passphrases must be entered twice.
@@ -20,7 +22,8 @@ inherited descriptors). Redirected stdin is not supported for initialization;
 supplied credentials never bypass plan or fingerprint confirmation.
 Never put secrets in shell command arguments or repository files. Disable shell
 tracing. `--signing-key` and `--expected-fingerprint` accept public fingerprints,
-not secrets. `--generate-key --email` uses an explicitly confirmed identity;
+not secrets. Key generation uses an explicitly confirmed identity, supplied with
+`--email` or prompted interactively;
 both the certification key and signing subkey expire in two years. GPG creates
 the revocation certificate outside this repository. Back up the private key,
 passphrase, and revocation certificate separately and securely.

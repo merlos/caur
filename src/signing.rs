@@ -23,17 +23,11 @@ pub struct Prepared {
 impl Inputs {
     pub fn read(
         key: Option<String>,
-        generate: bool,
         email: Option<String>,
         expected: Option<String>,
     ) -> Result<Self> {
-        let mut key = key;
+        let generate = key.is_none();
         let mut email = email;
-        if key.is_none() && !generate {
-            key = Some(prompt(
-                "Existing full signing fingerprint (use --generate-key for a dedicated key): ",
-            )?);
-        }
         if generate && email.is_none() {
             email = Some(prompt("Confirmed maintainer email: ")?);
         }
@@ -313,12 +307,24 @@ mod tests {
 
     #[test]
     fn expected_fingerprint_mismatch_fails_before_gpg_or_secret_input() {
-        let error = Inputs::read(Some("A".repeat(40)), false, None, Some("B".repeat(40)))
+        let error = Inputs::read(Some("A".repeat(40)), None, Some("B".repeat(40)))
             .err()
             .expect("mismatching expected fingerprint must fail");
         assert!(error
             .to_string()
             .contains("--expected-fingerprint must match"));
+    }
+
+    #[test]
+    fn default_key_generation_rejects_expected_fingerprint_before_secret_input() {
+        let error = Inputs::read(
+            None,
+            Some("confirmed@example.com".into()),
+            Some("A".repeat(40)),
+        )
+        .err()
+        .expect("default key generation cannot accept a predicted fingerprint");
+        assert!(error.to_string().contains("newly generated fingerprint"));
     }
 
     #[test]

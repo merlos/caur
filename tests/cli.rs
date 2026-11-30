@@ -8,6 +8,8 @@ fn init_rejects_yes_in_every_position_before_external_operations() {
         vec!["--yes", "init", "test-repo"],
         vec!["-y", "init", "test-repo"],
         vec!["init", "--yes", "test-repo"],
+        vec!["init", "--yes"],
+        vec!["-y", "init"],
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_caur"))
             .args(&args)
@@ -61,6 +63,28 @@ fn init_help_does_not_offer_yes() {
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(!help.contains("--yes"), "{help}");
     assert!(help.contains("interactively"), "{help}");
+    assert!(help.contains("[REPOSITORY_NAME]"), "{help}");
+    assert!(help.contains("caur-repo"), "{help}");
+    assert!(help.contains("default unless --signing-key"), "{help}");
+}
+
+#[test]
+fn init_with_defaults_requires_a_terminal_before_operations() {
+    let target = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_caur"))
+        .arg("init")
+        .current_dir(target.path())
+        .env("PATH", "")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("init requires an interactive terminal"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 0);
 }
 
 #[test]

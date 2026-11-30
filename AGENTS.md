@@ -65,6 +65,9 @@ Do not create duplicate `agents.md` or `specs.md` files.
   `caur init` is interactive-only: reject `--yes`/`-y` in every position and
   require a terminal before external operations or mutations. Preserve maintenance
   `--yes` support and environment/descriptor secret-input precedence.
+  Initialization defaults to repository name `caur-repo` and dedicated key
+  generation unless `--signing-key` is supplied; preserve explicit names and
+  `--generate-key` compatibility and their signing-option conflict checks.
   `tests/test_secret_prompt.py` exercises this helper with isolated pseudo-terminals.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.
