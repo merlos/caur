@@ -184,6 +184,31 @@ The pull request lists every migration, changed generated file, required manual 
 
 Downgrades are not supported unless a specific migration explicitly declares a tested reverse path.
 
+### 8.6 Check host prerequisites
+
+```bash
+caur doctor
+```
+
+This read-only command works from any directory without managed-repository metadata,
+terminal input, or confirmation. It checks executable runtime tools on `PATH`:
+`git`, `gh`, `gpg`, `docker`, `python3`, `pacman`, `makepkg`, `repo-add`, `vercmp`,
+`arch-nspawn`, `bsdtar`, `gcc`, `make`, and `fakeroot`. It also checks that the selected
+Python interpreter can import PyYAML, `gh` is authenticated to `github.com`, and the
+current account can access a running Docker engine. Development toolchains are not
+runtime prerequisites.
+
+All checks are reported with success, failure, or an explicit skip when a required
+executable is unavailable. Failures include corrective instructions; the command
+returns nonzero if any prerequisite fails. It does not install packages, change host
+configuration, create containers or GitHub resources, read signing keys, or prompt
+for secrets. Subprocess output is suppressed to avoid exposing credentials.
+Successful host checks do not certify update-PAT scope, signing configuration,
+live GitHub/Pages acceptance, or consumer installation.
+
+This CLI-only addition does not change generated output or its compatibility
+contract: template version remains 1.0.0 and no migration is required.
+
 ## 9. Managed repository format
 
 A managed repository contains at least:

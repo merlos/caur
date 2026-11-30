@@ -8,6 +8,8 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 
 - `src/`: Rust CLI, configuration validation, package management, GitHub
   operations, signing, and scaffold generation.
+- `src/doctor.rs`: read-only `caur doctor` host prerequisite checks; suppress
+  subprocess diagnostics and never install tools or mutate host/GitHub state.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
