@@ -10,7 +10,8 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   operations, signing, and scaffold generation.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
-- `tests/`: Python automation, signing, and opt-in Docker integration tests.
+- `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
+  Docker integration tests.
 - `packaging/`: vendored release/archive and Arch package generation.
 - `.github/workflows/test.yml`: this project's CI.
 - `website/`: independent Astro marketing site and Starlight task-oriented user
@@ -58,7 +59,9 @@ Do not create duplicate `agents.md` or `specs.md` files.
 - Interactive secret input uses the embedded `src/secret_prompt.py` terminal
   helper (Python standard library only). Keep echo disabled, restore terminal
   settings on handled interruptions, and never introduce an echoed fallback.
-  Preserve non-prompting `--yes` and environment/descriptor input precedence.
+  `caur init` is interactive-only: reject `--yes`/`-y` in every position and
+  require a terminal before external operations or mutations. Preserve maintenance
+  `--yes` support and environment/descriptor secret-input precedence.
   `tests/test_secret_prompt.py` exercises this helper with isolated pseudo-terminals.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.

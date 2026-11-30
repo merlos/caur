@@ -26,22 +26,15 @@ impl Inputs {
         generate: bool,
         email: Option<String>,
         expected: Option<String>,
-        yes: bool,
     ) -> Result<Self> {
         let mut key = key;
         let mut email = email;
         if key.is_none() && !generate {
-            if yes {
-                bail!("use --signing-key FULL_FINGERPRINT --expected-fingerprint FULL_FINGERPRINT, or --generate-key --email CONFIRMED_EMAIL");
-            }
             key = Some(prompt(
                 "Existing full signing fingerprint (use --generate-key for a dedicated key): ",
             )?);
         }
         if generate && email.is_none() {
-            if yes {
-                bail!("--generate-key requires --email with your confirmed maintainer email");
-            }
             email = Some(prompt("Confirmed maintainer email: ")?);
         }
         if let Some(address) = &email {
@@ -57,8 +50,11 @@ impl Inputs {
             if !regex::Regex::new(r"^[A-F0-9]{40}$")?.is_match(fingerprint) {
                 bail!("provide the full uppercase signing fingerprint");
             }
-            if yes && expected.as_ref() != Some(fingerprint) {
-                bail!("unattended key import requires matching --expected-fingerprint");
+            if expected
+                .as_ref()
+                .is_some_and(|expected| expected != fingerprint)
+            {
+                bail!("--expected-fingerprint must match --signing-key");
             }
             let listing = command(
                 "gpg",
@@ -74,17 +70,16 @@ impl Inputs {
         } else if expected.is_some() {
             bail!("a newly generated fingerprint cannot be predicted; --expected-fingerprint applies to existing-key import only");
         }
-        if !yes
-            && std::env::var_os("CAUR_UPDATE_TOKEN").is_none()
+        if std::env::var_os("CAUR_UPDATE_TOKEN").is_none()
             && std::env::var_os("CAUR_UPDATE_TOKEN_FD").is_none()
         {
             eprintln!("Create a fine-grained PAT at https://github.com/settings/personal-access-tokens/new, selecting only the managed repository with Contents and Pull requests read/write. Do not select all repositories. If GitHub requires the repository to exist first, follow docs/maintainers.md after partial initialization.");
         }
-        let token = read_secret("CAUR_UPDATE_TOKEN", "Fine-grained PAT", yes, false)?;
+        let token = read_secret("CAUR_UPDATE_TOKEN", "Fine-grained PAT", false, false)?;
         let passphrase = read_secret(
             "CAUR_SIGNING_PASSPHRASE",
             "Signing-key passphrase",
-            yes,
+            false,
             generate,
         )?;
         if token.is_empty() || passphrase.is_empty() {
@@ -97,7 +92,7 @@ impl Inputs {
             email,
         })
     }
-    pub fn prepare(&self, name: &str, yes: bool) -> Result<Prepared> {
+    pub fn prepare(&self, name: &str) -> Result<Prepared> {
         let mut args: Vec<String> = vec![
             "--batch".into(),
             "--pinentry-mode".into(),
@@ -177,7 +172,7 @@ impl Inputs {
             );
             fingerprint
         };
-        confirm(&format!("Publish and trust signing fingerprint {fingerprint}.\nPrivate key remains at {location}."), yes)?;
+        confirm(&format!("Publish and trust signing fingerprint {fingerprint}.\nPrivate key remains at {location}."), false)?;
         let mut export = args.clone();
         export.extend([
             "--armor".into(),
@@ -315,6 +310,16 @@ fn prompt_secret(label: &str, confirm: bool) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expected_fingerprint_mismatch_fails_before_gpg_or_secret_input() {
+        let error = Inputs::read(Some("A".repeat(40)), false, None, Some("B".repeat(40)))
+            .err()
+            .expect("mismatching expected fingerprint must fail");
+        assert!(error
+            .to_string()
+            .contains("--expected-fingerprint must match"));
+    }
 
     #[test]
     fn secrets_reject_empty_and_control_characters() {

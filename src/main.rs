@@ -5,7 +5,7 @@ mod signing;
 mod templates;
 
 use anyhow::{bail, Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::{
     fs,
     io::{self, Write},
@@ -23,6 +23,7 @@ pub const AUTOMATION: &str = include_str!("../templates/automation.py");
     about = "Create and maintain signed Arch repositories on GitHub Pages"
 )]
 struct Cli {
+    /// Skip maintenance confirmations; not supported by init.
     #[arg(short, long, global = true)]
     yes: bool,
     #[command(subcommand)]
@@ -31,7 +32,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Create a public repository; prompt securely for secrets in interactive mode.
+    /// Create a public repository interactively; requires terminal confirmation.
     Init {
         repository_name: String,
         /// GitHub owner; defaults to the account authenticated with gh.
@@ -42,10 +43,10 @@ enum Commands {
         signing_key: Option<String>,
         #[arg(long)]
         generate_key: bool,
-        /// Confirmed email; prompted interactively, required with --generate-key --yes.
+        /// Confirmed email; prompted if omitted with --generate-key.
         #[arg(long)]
         email: Option<String>,
-        /// Expected full fingerprint; required for unattended existing-key import.
+        /// Optional expected full fingerprint; must match the existing signing key.
         #[arg(long)]
         expected_fingerprint: Option<String>,
     },
@@ -94,7 +95,8 @@ fn main() {
 }
 
 fn run() -> Result<()> {
-    let cli = Cli::parse();
+    let cli = parse_cli();
+    cli.validate()?;
     match cli.command {
         Commands::Init {
             repository_name,
@@ -110,7 +112,6 @@ fn run() -> Result<()> {
             generate_key,
             email,
             expected_fingerprint,
-            cli.yes,
         ),
         Commands::Package { command } => {
             let repo = config::Managed::load()?;
@@ -207,6 +208,31 @@ fn run() -> Result<()> {
     }
 }
 
+fn cli_command() -> clap::Command {
+    let command = Cli::command();
+    let yes = command
+        .get_arguments()
+        .find(|arg| arg.get_id() == "yes")
+        .expect("global yes argument")
+        .clone()
+        .hide(true);
+    command.mut_subcommand("init", |init| init.arg(yes))
+}
+
+fn parse_cli() -> Cli {
+    let matches = cli_command().get_matches();
+    Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
+}
+
+impl Cli {
+    fn validate(&self) -> Result<()> {
+        if matches!(self.command, Commands::Init { .. }) && self.yes {
+            bail!("caur init does not support --yes or -y; run it interactively from a terminal");
+        }
+        Ok(())
+    }
+}
+
 fn init(
     name: &str,
     owner: Option<String>,
@@ -214,8 +240,10 @@ fn init(
     generate: bool,
     email: Option<String>,
     expected: Option<String>,
-    yes: bool,
 ) -> Result<()> {
+    if !std::io::IsTerminal::is_terminal(&io::stdin()) {
+        bail!("caur init requires an interactive terminal; run it from a terminal to review and confirm repository creation");
+    }
     config::validate_repo_name(name)?;
     dependencies(&["git", "gh", "gpg", "docker", "python3", "vercmp", "makepkg"])?;
     github::auth()?;
@@ -241,15 +269,15 @@ fn init(
         );
     }
     github::ensure_absent(&format!("{owner}/{name}"))?;
-    let secrets = signing::Inputs::read(key, generate, email, expected, yes)?;
+    let secrets = signing::Inputs::read(key, generate, email, expected)?;
     // Permission checks happen before local files, signing keys, or remote resources are created.
-    github::validate_automation_token(&secrets.token, &owner, name, yes)?;
+    github::validate_automation_token(&secrets.token, &owner, name)?;
     confirm(&format!("Create {} and public GitHub repository {owner}/{name}; {};\nconfigure protected publication environment, secrets, branch review and Pages; commit and push the initial scaffold.\nUpdate schedule: 17 4 * * *; architecture: x86_64; retention: 2 versions; warning budget: 1 GiB.",
-        target.display(), if generate { "generate a passphrase-protected two-year Ed25519 key" } else { "export the confirmed existing signing key" }), yes)?;
+        target.display(), if generate { "generate a passphrase-protected two-year Ed25519 key" } else { "export the confirmed existing signing key" }), false)?;
     let mut remote_created = false;
     let mut key_location = None;
     let result = (|| -> Result<()> {
-        let signing = secrets.prepare(name, yes)?;
+        let signing = secrets.prepare(name)?;
         key_location = Some(signing.location.clone());
         fs::create_dir_all(&target)?;
         command_at("git", &["init", "-b", "main"], &target)?;

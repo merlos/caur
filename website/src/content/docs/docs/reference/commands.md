@@ -4,7 +4,8 @@ description: caur commands, their effects, and links to task-oriented guides.
 ---
 
 Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
-`--yes` / `-y` is global and never skips validation.
+`--yes` / `-y` is available globally for maintenance and never skips validation.
+`init` rejects it in every position and always requires terminal confirmation.
 
 | Command | What it does | Guide |
 | --- | --- | --- |
@@ -23,9 +24,9 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | --- | --- |
 | `--owner OWNER` | Optional GitHub owner; defaults to the authenticated `gh` user |
 | `--generate-key` | Generate a dedicated local key; conflicts with `--signing-key` |
-| `--email EMAIL` | Confirmed generated-key identity; prompted interactively, required unattended |
+| `--email EMAIL` | Confirmed generated-key identity; prompted if omitted |
 | `--signing-key FINGERPRINT` | Existing local private key's full uppercase fingerprint |
-| `--expected-fingerprint FINGERPRINT` | Must match an existing key for unattended use; not valid for a new unpredictable fingerprint |
+| `--expected-fingerprint FINGERPRINT` | Optional check against the existing key; never bypasses confirmation and is not valid for a new unpredictable fingerprint |
 
 `--pkgbuild RELATIVE_PATH` selects a PKGBUILD when importing. Unattended purge
 also requires `--confirm-purge NAME`.

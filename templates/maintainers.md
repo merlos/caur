@@ -10,12 +10,14 @@ The version 1 template supports x86_64 only.
 
 Install `git gh gnupg docker python python-yaml pacman base-devel devtools`.
 Authenticate with `gh auth login`. Docker must be available to your account.
-Interactive `caur init` prompts for the signing passphrase and fine-grained PAT
+`caur init` requires a terminal and explicit confirmation; `--yes` / `-y` are
+unsupported, including before `init`. It prompts for the signing passphrase and fine-grained PAT
 with terminal echo disabled; new-key passphrases must be entered twice.
 Cancellation, EOF, or unavailable secure terminal input stops initialization.
-For unattended `--yes` use, supply `CAUR_SIGNING_PASSPHRASE` and
+To supply secrets without hidden prompts during interactive setup, use `CAUR_SIGNING_PASSPHRASE` and
 `CAUR_UPDATE_TOKEN` environment variables, or their `_FD` variants (numeric
-inherited descriptors, including 0 for stdin); unattended mode never prompts.
+inherited descriptors). Redirected stdin is not supported for initialization;
+supplied credentials never bypass plan or fingerprint confirmation.
 Never put secrets in shell command arguments or repository files. Disable shell
 tracing. `--signing-key` and `--expected-fingerprint` accept public fingerprints,
 not secrets. `--generate-key --email` uses an explicitly confirmed identity;
@@ -27,7 +29,7 @@ GitHub does not provide an API to create fine-grained PATs or introspect their
 complete configured permissions. Create one at
 https://github.com/settings/personal-access-tokens/new with only this repository
 selected and Contents and Pull requests read/write. Expiry is recommended.
-Confirm that scope when prompted. In unattended mode, set
+Confirm that scope when prompted, or set
 `CAUR_TOKEN_SCOPE_CONFIRMED=owner/repository` after reviewing it.
 GitHub may require creation of the repository before it can be selected in the
 token settings. In that case initialization stops with a partial-resource report:

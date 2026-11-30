@@ -174,7 +174,9 @@ mod tests {
     fn maintainer_documentation_describes_secure_prompts() {
         let docs = include_str!("../templates/maintainers.md");
         assert!(docs.contains("terminal echo disabled"));
-        assert!(docs.contains("unattended mode never prompts"));
+        assert!(docs.contains("requires a terminal and explicit confirmation"));
+        assert!(docs.contains("unsupported, including before `init`"));
+        assert!(!docs.contains("For unattended"));
     }
 
     #[test]
