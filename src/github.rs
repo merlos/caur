@@ -53,7 +53,7 @@ pub fn verify(config: &Repository) -> Result<()> {
     }
     Ok(())
 }
-pub fn validate_automation_token(token: &str, owner: &str, name: &str, yes: bool) -> Result<()> {
+pub fn validate_automation_token(token: &str, owner: &str, name: &str) -> Result<()> {
     if !token.starts_with("github_pat_") {
         bail!("CAUR_UPDATE_TOKEN must be a fine-grained GitHub PAT, not a classic token");
     }
@@ -67,7 +67,7 @@ pub fn validate_automation_token(token: &str, owner: &str, name: &str, yes: bool
     // GitHub exposes accepted endpoint permissions but not a token's configured scope.
     // Require an explicit human attestation instead of pretending an API probe proves scope.
     let scope = std::env::var("CAUR_TOKEN_SCOPE_CONFIRMED");
-    if matches!(scope, Err(std::env::VarError::NotPresent)) && !yes {
+    if matches!(scope, Err(std::env::VarError::NotPresent)) {
         crate::confirm(&format!("Confirm you reviewed the fine-grained PAT: only {owner}/{name} is selected, with Contents and Pull requests read/write. GitHub cannot fully introspect its scope."), false)?;
     } else if scope.as_deref() != Ok(&format!("{owner}/{name}")) {
         bail!("GitHub has no token-introspection API proving fine-grained scope. Create a PAT limited to {owner}/{name}, Contents: read/write and Pull requests: read/write, then set CAUR_TOKEN_SCOPE_CONFIRMED={owner}/{name}. For a new repository, finish token selection after creation using docs/maintainers.md");

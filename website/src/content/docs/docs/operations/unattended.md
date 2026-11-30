@@ -1,71 +1,55 @@
 ---
 title: Run without prompts
-description: Provide confirmed identities and secure credential inputs for unattended caur commands.
+description: Run maintenance commands deterministically without weakening validation.
 ---
 
-**Goal:** run a command deterministically without weakening validation.
-Interactive users do not need this setup: `caur init` prompts securely.
+**Goal:** automate maintenance of an existing managed repository.
 
-## 1. Understand what --yes does
+## 1. Initialize interactively first
 
-Global `--yes` (or `-y`) suppresses confirmation prompts, **not** validation.
-Missing required input fails instead of prompting. Redirected stdin does not
-trigger hidden secret prompts either.
+`caur init` always requires a terminal and explicit confirmation before creating
+resources. It rejects `--yes` / `-y` in every position, including before `init`.
+Redirected stdin fails even when all identities and credentials are supplied.
+Follow [Create a repository](../../start/create/) for guided setup.
 
-Only use unattended initialization where creating a public GitHub repository,
-configuring secrets, and pushing the scaffold are authorized.
+Secret environment values and inherited descriptors remain available during
+interactive initialization, but never bypass plan or fingerprint confirmation.
+Never put secrets in command-line arguments, shell history, repository files,
+or ordinary configuration files.
 
-## 2. Supply credentials securely
+## 2. Use --yes for maintenance
 
-Use your secret manager to provide either environment values or inherited
-file descriptors:
-
-| Input | Value |
-| --- | --- |
-| `CAUR_UPDATE_TOKEN` | Fine-grained PAT for only the managed repository, Contents and Pull requests read/write |
-| `CAUR_SIGNING_PASSPHRASE` | Nonempty signing-key passphrase |
-| `CAUR_UPDATE_TOKEN_FD` | Numeric descriptor containing the PAT |
-| `CAUR_SIGNING_PASSPHRASE_FD` | Numeric descriptor containing the passphrase |
-| `CAUR_TOKEN_SCOPE_CONFIRMED` | `OWNER/REPOSITORY`, after human scope review; not secret |
-
-Environment values take precedence over the corresponding descriptors.
-Descriptor `0` reads stdin; supply independent descriptors for two different
-secrets. Values must be nonempty single-line strings without NUL characters.
-
-Do not put secret values in command-line arguments, shell history, repository
-files, or ordinary configuration files. Disable shell tracing and avoid
-printing environment variables. A scope attestation is not automatic proof
-of a PAT's configured permissions.
-
-## 3. Choose a signing identity
-
-Generate a dedicated key:
+Global `--yes` (or `-y`) suppresses maintenance confirmation prompts, **not**
+validation. Missing or ambiguous required input fails instead of prompting.
+Run commands from the root of your managed repository:
 
 ```sh
-caur init my-repo --generate-key --email confirmed@example.com --yes
+caur package add owner/project --yes
+caur refresh --yes
+caur package remove example --yes
+caur upgrade --yes
 ```
 
-Your `gh` login determines the owner unless `--owner` is supplied.
-The new fingerprint cannot be predicted; caur prints it for your records.
+Adding a package requires an unambiguous supported PKGBUILD; use
+`--pkgbuild RELATIVE_PATH` to select one when necessary. Ordinary maintenance
+still leaves local changes for your review and commit; `refresh` dispatches the
+remote update workflow.
 
-Use an existing local key:
+## 3. Confirm destructive intent explicitly
 
-```sh
-caur init my-repo --signing-key FULL_FINGERPRINT \
-  --expected-fingerprint FULL_FINGERPRINT --yes
-```
-
-Both full fingerprints must match.
-
-## 4. Handle failures explicitly
-
-Check the exit status and preserve the resource report. Initialization is not
-an idempotent resume command. For partial resources, follow
-[recovery](../recover/) instead of retrying blindly.
-
-Ordinary maintenance still leaves changes for your review and commit.
 Purging requires the package name again, even with `--yes`:
 
 ```sh
 caur package remove example --purge --yes --confirm-purge example
 ```
+
+This excludes its versions from the next active publication; it does not delete
+historical CI artifacts. See [Disable or purge](../../packages/remove/).
+
+## 4. Handle failures explicitly
+
+Check exit statuses and preserve actionable diagnostics. Do not treat API,
+validation, or permission failures as successful no-ops.
+For partial initialization, inspect the resource report and follow
+[recovery](../recover/) rather than retrying blindly. Initialization is not an
+idempotent resume command.

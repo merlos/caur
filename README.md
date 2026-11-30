@@ -56,8 +56,9 @@ after review and merge—not immediately when you run `package add`.
 Initialization creates resources and commits/pushes the scaffold after
 confirmation. Other maintenance commands do not commit or push for you.
 
-Interactive initialization asks for your confirmed maintainer email. For
-unattended use, supply `--email confirmed@example.com` with `--yes`.
+Initialization always requires a terminal and explicit confirmation; it rejects
+`--yes` / `-y`, including before `init`. You may supply your confirmed maintainer
+email with `--email confirmed@example.com` instead of entering it at the prompt.
 
 ### Credentials
 
@@ -66,14 +67,18 @@ https://github.com/settings/personal-access-tokens/new, scoped only to the manag
 repository with Contents and Pull requests read/write. `caur init` securely asks
 for the PAT and passphrase and asks you to confirm the PAT scope.
 
-For unattended use (`--yes`), supply these inputs instead of prompts:
+To supply credentials without secret prompts during interactive setup, use:
 
 | Input | Purpose |
 |---|---|
 | `CAUR_SIGNING_PASSPHRASE` | Nonempty passphrase to protect the generated signing key, or unlock an existing key |
 | `CAUR_UPDATE_TOKEN` | Fine-grained PAT, scoped only to the managed repository, with Contents and Pull requests read/write |
 | `CAUR_SIGNING_PASSPHRASE_FD`, `CAUR_UPDATE_TOKEN_FD` | Alternatives to the corresponding environment variables: numeric inherited descriptors; 0 reads stdin |
-| `CAUR_TOKEN_SCOPE_CONFIRMED=owner/repository` | Required unattended human attestation after reviewing PAT scope; not a secret |
+| `CAUR_TOKEN_SCOPE_CONFIRMED=owner/repository` | Optional human attestation after reviewing PAT scope; not a secret |
+
+Environment values take precedence over descriptors. Secret values must be
+nonempty single-line strings without NUL characters. Initialization still
+requires terminal stdin; piping credentials into `caur init` is unsupported.
 
 Create the PAT at https://github.com/settings/personal-access-tokens/new.
 GitHub may require the repository to exist before you can select it for the PAT;
@@ -84,8 +89,8 @@ to all repositories.
 ### Optional owner and existing signing key
 
 The owner defaults to the user authenticated with `gh`. Use `--owner my-org`
-only to select an organization or another owner. In unattended mode, set
-`CAUR_TOKEN_SCOPE_CONFIRMED=my-org/my-repo` to match.
+only to select an organization or another owner. If supplied,
+`CAUR_TOKEN_SCOPE_CONFIRMED=my-org/my-repo` must match.
 
 Alternatively, use an existing private signing key in your local GnuPG keyring
 instead of generating one, with the same secret inputs:
@@ -95,10 +100,10 @@ caur init my-repo \
   --signing-key FULL_FINGERPRINT --expected-fingerprint FULL_FINGERPRINT
 ```
 
-`--yes` is global. It suppresses confirmations, not validation. Importing an
-existing key unattended requires both full matching fingerprint flags.
-Generating a dedicated key unattended requires an explicitly confirmed email;
-the unpredictable new fingerprint is printed, not accepted as a predetermined
+`--yes` is available for maintenance, not initialization. It suppresses
+confirmations, not validation. An optional `--expected-fingerprint` must match
+`--signing-key`; it never bypasses confirmation.
+The unpredictable new fingerprint is printed, not accepted as a predetermined
 input. The generated certification primary key and signing subkey expire in
 two years. Private keys and revocation certificates remain outside managed Git
 repositories.

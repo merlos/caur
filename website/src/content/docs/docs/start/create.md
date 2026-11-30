@@ -49,7 +49,27 @@ resources and then reports incomplete configuration, follow
 Never broaden the PAT to all repositories.
 :::
 
-For noninteractive setup, follow [Run without prompts](../../operations/unattended/).
+Initialization is interactive-only: stdin must be a terminal, and `--yes` / `-y`
+are rejected even before `init`. Supplying credentials through environment
+variables or inherited descriptors never bypasses confirmation. See
+[maintenance without prompts](../../operations/unattended/) for later automation.
+
+### Optional supplied credentials
+
+Use a secret manager to supply environment values or inherited descriptors:
+
+| Input | Value |
+| --- | --- |
+| `CAUR_UPDATE_TOKEN` | Repository-scoped fine-grained PAT |
+| `CAUR_SIGNING_PASSPHRASE` | Nonempty signing-key passphrase |
+| `CAUR_UPDATE_TOKEN_FD`, `CAUR_SIGNING_PASSPHRASE_FD` | Numeric inherited descriptors containing the respective secrets |
+| `CAUR_TOKEN_SCOPE_CONFIRMED` | Optional `OWNER/REPOSITORY` attestation after human scope review; not secret |
+
+Environment values take precedence over corresponding descriptors. Values must
+be nonempty single-line strings without NUL characters. Keep stdin attached to
+the terminal for confirmation; use separate inherited descriptors for secrets.
+An explicit scope attestation must match the target and does not prove the PAT's
+configured permissions. Disable shell tracing and never print secret inputs.
 
 ## 3. Record and back up signing material
 

@@ -26,7 +26,7 @@ Once the generated repository is configured in `/etc/pacman.conf`, packages are 
 - Automate update detection, clean builds, signing, and atomic publication.
 - Keep private signing material out of the Git repository and untrusted pull-request jobs.
 - Allow generated repositories to evolve safely as new versions of `caur` are released.
-- Support interactive use and deterministic non-interactive use in CI.
+- Support interactive initialization and deterministic non-interactive maintenance in CI.
 
 ## 3. Non-goals for version 1
 
@@ -81,7 +81,9 @@ Commands that modify local files must show a summary of planned changes and requ
 
 ### 7.1 Non-interactive mode
 
-`-y` or `--yes` disables confirmation prompts. In this mode:
+For maintenance commands, `-y` or `--yes` disables confirmation prompts.
+Initialization is interactive-only and rejects either flag in any position,
+including before `init`. In maintenance non-interactive mode:
 
 - all required values must come from command arguments, configuration, or documented defaults;
 - missing or ambiguous required values cause a non-zero exit instead of a prompt;
@@ -99,7 +101,7 @@ Before using GitHub, `caur` runs the equivalent of `gh auth status`. If authenti
 ### 8.1 Initialize a repository
 
 ```bash
-caur init <repository-name> [--owner <github-owner>] [--yes]
+caur init <repository-name> [--owner <github-owner>]
 ```
 
 `<repository-name>` is the GitHub repository name and local directory name. `--owner` defaults to the authenticated GitHub user. Organization ownership must be supplied explicitly or selected interactively.
@@ -117,7 +119,7 @@ Before creating resources, `caur init` validates the name, confirms that the tar
 9. commits and pushes the initial scaffold; and
 10. prints the repository URL, Pages URL, signing-key fingerprint, local private-key location, created secret names, defaults, and next steps.
 
-Interactive mode must confirm the complete plan before the first local or remote mutation. Non-interactive mode uses documented secure defaults but fails if a required security choice has no safe default. Secrets in unattended mode may be read only from documented environment variables, standard input, or inherited file descriptors; secret command-line arguments and ordinary configuration files are rejected. If initialization fails after creating resources, `caur` reports exactly which local and remote resources exist and how to resume or remove them; it must not claim a complete setup.
+Initialization requires a terminal on stdin before dependency checks, GitHub operations, secret input, or mutations, even when all inputs are supplied. It must confirm the complete plan before the first local or remote mutation; `--yes` and `-y` are rejected, not silently ignored. Secrets may be supplied through documented environment variables or inherited file descriptors, but these inputs do not bypass terminal confirmation. Secret command-line arguments and ordinary configuration files are rejected. If initialization fails after creating resources, `caur` reports exactly which local and remote resources exist and how to resume or remove them; it must not claim a complete setup.
 
 The generated README explains how consumers verify the signing-key fingerprint, configure pacman, and install packages. The generated site initially shows an empty package catalog and the same setup instructions.
 
@@ -322,21 +324,27 @@ During `caur init`, the maintainer chooses one of these supported paths:
 
 `caur` must never generate a private key in GitHub Actions or commit it to the managed repository. A generated key is a dedicated OpenPGP Ed25519 certification primary key with an Ed25519 signing subkey. Both expire after two years. Its user ID is `<repository-name> package signing <confirmed-maintainer-email>`; `caur` must not infer an unconfirmed email. The key is protected by a passphrase, and `caur` creates a revocation certificate and reports where the private key and certificate are stored. Both remain outside the managed repository.
 
-Interactive initialization may use an existing key or generate the dedicated key. Unattended initialization supports both paths, but identities and secrets must be supplied through documented non-interactive inputs. Passphrases and tokens may be read from environment variables, standard input, or inherited file descriptors. They must not be accepted as command-line values or written to ordinary configuration files.
+Interactive initialization may use an existing key or generate the dedicated key.
+Unattended initialization is unsupported. Public identities may be supplied through
+documented flags; an optional expected fingerprint must match the existing key.
+Passphrases and tokens may be read from environment variables or inherited file
+descriptors. They must not be accepted as command-line values or written to ordinary
+configuration files. Descriptor 0 remains a secret-input mechanism, but redirected
+stdin cannot satisfy initialization's terminal requirement.
 
 When secret environment variables and inherited descriptors are absent,
 interactive initialization prompts for the PAT and passphrase through a terminal
 with echo disabled, confirming a new key's passphrase by a second hidden entry.
 Terminal settings must be restored on success, input failure, and handled
 interruptions. There is no echoed-input fallback; empty input, EOF, cancellation,
-or mismatched confirmation fails before resource creation. `--yes` and redirected
-stdin never trigger secret prompts. Explicit environment/descriptor inputs retain
+or mismatched confirmation fails before resource creation. Initialization rejects
+`--yes` and redirected stdin before secret prompts. Explicit environment/descriptor inputs retain
 precedence and must be nonempty single-line values without NUL characters.
-Interactive users confirm the reviewed repository-specific PAT scope; unattended
-users must provide `CAUR_TOKEN_SCOPE_CONFIRMED=owner/repository`. An explicitly
+Users confirm the reviewed repository-specific PAT scope, or supply
+`CAUR_TOKEN_SCOPE_CONFIRMED=owner/repository` after reviewing it. An explicitly
 supplied mismatching scope attestation is rejected rather than replaced by a prompt.
 
-Before configuring GitHub secrets, `caur` displays the full fingerprint and asks the maintainer to confirm it in interactive mode; unattended mode requires the expected fingerprint as explicit input. It exports the armored public key for publication and configures the minimum secrets needed by the trusted publication environment. The CLI reports secret names but never prints private-key or passphrase values after entry.
+Before configuring GitHub secrets, `caur` displays the full fingerprint and asks the maintainer to confirm it. Supplying an expected fingerprint does not bypass confirmation. It exports the armored public key for publication and configures the minimum secrets needed by the trusted publication environment. The CLI reports secret names but never prints private-key or passphrase values after entry.
 
 Validation and publication warn beginning 90 days before key expiry. Publication must verify that the imported private key matches the full fingerprint committed in `repository.yaml`. A missing, expired, revoked, or mismatched key blocks publication.
 
@@ -493,7 +501,7 @@ Migrations are ordered, idempotent, and tested from every supported starting ver
 Version 1 is complete when all of the following are demonstrably true:
 
 1. On a supported Arch Linux system with authenticated `gh`, `caur init test-repo` creates a local scaffold and corresponding GitHub repository with valid configuration, workflows, README, empty website, and template-version metadata.
-2. Interactive initialization shows its plan before mutation. `caur init test-repo --yes` completes without prompts when all required inputs are supplied and fails before mutation when they are not.
+2. Initialization requires a terminal and shows its plan for confirmation before mutation. `caur init test-repo --yes`, `caur --yes init test-repo`, and equivalent `-y` forms fail before external operations or mutation. Redirected stdin fails even when all required identities and credentials are supplied. Maintenance commands retain non-interactive support.
 3. Initialization configures a confirmed existing signing key or generates a dedicated local key, publishes only the public key, stores required private material in GitHub secrets, and prints no secret values.
 4. If initialization fails after creating a local directory or GitHub resource, its output accurately lists created resources and gives usable recovery or resume instructions.
 5. `caur package add` accepts a public GitHub repository with exactly one supported `PKGBUILD`, records its source and immutable onboarding revision in `packages/<name>/package.yaml`, regenerates matching `.SRCINFO` in isolation, and passes validation without a global package registry file.
@@ -519,7 +527,7 @@ Version 1 is complete when all of the following are demonstrably true:
 - `.caur.yaml`, `repository.yaml`, and each `package.yaml` use independent integer schema versions. There is no `packages.yaml`; packages are discovered from `packages/*/package.yaml` and sorted by package name.
 - Version 1 creates public GitHub repositories only.
 - Initialization may import an existing key or generate a dedicated Ed25519 key and signing subkey with a two-year expiry and repository-specific, confirmed identity.
-- Unattended secrets are accepted only through environment variables, standard input, or inherited file descriptors, never command-line values or ordinary configuration files.
+- Initialization is interactive-only. Secure secret inputs remain available through environment variables or inherited file descriptors, never command-line values or ordinary configuration files.
 - Automated updates support only the strict single-package `PKGBUILD` subset defined in Section 10 and use GitHub Releases as their sole version source.
 - Release tags are mapped to Arch `pkgver` values by stripping one leading `v` by default or applying an anchored named-capture regex, and versions are compared with `vercmp`.
 - Generated repositories retain the newest two versions per package. They warn when the complete artifact exceeds the configurable 1 GiB default budget but still attempt publication.
@@ -530,6 +538,11 @@ Version 1 is complete when all of the following are demonstrably true:
   workflow, or compatibility contract. Template version remains 1.0.0; no historical
   migration is introduced and existing handwritten maintainer documentation is
   not automatically rewritten. Validate new scaffolds against the corrected text.
+- Removing initialization's `--yes` support changes only the CLI contract and
+  corresponding documentation. The initial 1.0.0 maintainer template is corrected
+  to describe interactive-only setup; managed schemas and workflows are unchanged.
+  Template version remains 1.0.0, with no historical migration or automatic rewrite
+  of existing maintainer documentation.
 
 ## 21. Product website and maintainer documentation
 

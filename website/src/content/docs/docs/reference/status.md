@@ -27,8 +27,9 @@ defense against kernel escapes. Use disposable runners.
 
 Protected signing verifies the committed full fingerprint. Package/database
 signatures and prior repository-file verification remain mandatory. Secret
-input is hidden interactively; unattended inputs are restricted to environment,
-stdin, or inherited descriptors. Private keys are generated locally, never in CI.
+input is hidden interactively; supplied secrets are restricted to environment
+values or inherited descriptors. Initialization always requires terminal
+confirmation and rejects `--yes`. Private keys are generated locally, never in CI.
 
 Third-party GitHub Actions are pinned to immutable commits. Builds and
 credential-bearing jobs are separate. Required reviews and environment
