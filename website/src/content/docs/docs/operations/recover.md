@@ -60,12 +60,20 @@ For older setups **without a checkpoint**, recover manually:
    in the repository. Verify the private key matches the committed fingerprint.
 5. Set Pages source to GitHub Actions, review the scaffold, and commit and push
    only the intended files if that stage was not completed.
-6. Finish the [security checklist](../../start/secure/), including reviewers
-   and actual token access.
+6. Finish the [security checklist](../../start/secure/), including branch
+   protection, any optional approval gate, and actual token access.
 
 There is no separate `caur resume` command: use `caur init REPOSITORY --resume`
 only for a checkpointed attempt. Do not delete existing resources just to make
 fresh initialization succeed.
+
+This build does not support resuming earlier in-progress scaffolds with the old
+maintainer document; differing files are rejected, not overwritten.
+For already-completed setups, adopt the current defaults manually in GitHub settings:
+keep `validate`, administrator enforcement, and force-push/deletion restrictions,
+but remove mandatory PR approvals. Publication reviewers are optional; leave
+self-review prevention disabled if you are your own reviewer.
+Completed `init --resume` does not reconfigure protection or reviewer rules.
 
 ## Diagnose an update failure
 

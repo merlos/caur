@@ -276,6 +276,8 @@ fn execute(
          Create the empty remote before PAT setup so it can be selected in GitHub.\n\
          Prepare the signing key only after token validation; confirm its fingerprint.\n\
          Configure protected environments, secrets, Pages, and branch protection;\n\
+         Require validate with administrator enforcement; no mandatory PR approvals.\n\
+         Publication reviewers are optional; prevent self-review stays disabled by default.\n\
          commit and push the reviewed scaffold. Actions stay disabled until protection succeeds.\n\
          Schedule: 17 4 * * *; architecture: x86_64; retention: 2 versions; warning budget: 1 GiB.\n\
          Cancellation retains completed resources. Non-secret checkpoint: {}\n\
@@ -470,12 +472,11 @@ fn execute(
     git(&["push", "-u", "origin", "main"], &state.target)?;
     verify_remote_refs(&slug, Some(&commit))?;
     github::default_branch(&slug)?;
-    progress::action("Configuring main branch protection and required review...");
+    progress::action("Configuring main branch protection...");
     github::protect_branch(&repo)?;
     let branch = github::api(&format!("repos/{slug}/branches/main/protection"))?;
     if branch["enforce_admins"]["enabled"] != true
-        || branch["required_pull_request_reviews"]["required_approving_review_count"] != 1
-        || branch["required_pull_request_reviews"]["dismiss_stale_reviews"] != true
+        || !branch["required_pull_request_reviews"].is_null()
         || branch["required_status_checks"]["strict"] != true
         || !branch["required_status_checks"]["contexts"]
             .as_array()
@@ -491,7 +492,7 @@ fn execute(
     state.save(checkpoint)?;
     progress.done()?;
     progress::success("Initialization complete. Enabling Actions does not replay the initial push; review settings before a manual workflow run.");
-    println!("Repository: https://github.com/{slug}\nPages: {}\nFingerprint: {}\nPrivate key: {}\nSecrets: CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication); CAUR_UPDATE_TOKEN (update-automation)\nNext: review docs/maintainers.md, configure publication environment reviewers, back up the key and revocation certificate, and run caur package add owner/project.\nLive publication has not been verified.",
+    println!("Repository: https://github.com/{slug}\nPages: {}\nFingerprint: {}\nPrivate key: {}\nSecrets: CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication); CAUR_UPDATE_TOKEN (update-automation)\nDefaults: validate required; no mandatory PR approvals or publication reviewers.\nNext: review docs/maintainers.md and GitHub settings, back up the key and revocation certificate, and run caur package add owner/project.\nLive publication has not been verified.",
         repo.github.pages_url, signing.fingerprint, signing.location);
     Ok(())
 }

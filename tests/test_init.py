@@ -75,6 +75,8 @@ if tool == "gh":
     if "/environments/" in endpoint:
         state["events"].append("environment")
         if method != "GET":
+            if body.get("prevent_self_review") and not body.get("reviewers"):
+                fail("HTTP 422: Required reviewers must have at least one reviewer to set prevent_self_review.")
             state.setdefault("environments", {})[endpoint] = body
         save()
         emit(state.get("environments", {}).get(endpoint, {}))
@@ -92,14 +94,20 @@ if tool == "gh":
             if os.environ.get("FAKE_FAIL") == "protection":
                 fail("injected branch protection failure")
             state["protected"] = True
+            state["branch_protection"] = body
             state["events"].append("protection")
             save()
-        emit({"enforce_admins": {"enabled": state["protected"]},
-              "required_pull_request_reviews": {
-                  "required_approving_review_count": 1, "dismiss_stale_reviews": True},
+        protection = {"enforce_admins": {"enabled": state["protected"]},
+              "required_pull_request_reviews": (
+                  {"required_approving_review_count": 1}
+                  if os.environ.get("FAKE_FAIL") == "review-policy"
+                  else state.get("branch_protection", {}).get("required_pull_request_reviews")),
               "required_status_checks": {"strict": True, "contexts": ["validate"]},
               "allow_force_pushes": {"enabled": False},
-              "allow_deletions": {"enabled": False}})
+              "allow_deletions": {"enabled": False}}
+        if os.environ.get("FAKE_FAIL") == "review-rule-absent":
+            protection.pop("required_pull_request_reviews")
+        emit(protection)
     fail("unexpected fake GitHub endpoint: " + endpoint)
 if tool == "git":
     stripped = list(args)
@@ -303,6 +311,61 @@ class InitializationTests(unittest.TestCase):
         self.assertEqual(self.checkpoint()["generated_fingerprint"], fingerprint)
         self.assertEqual(self.github()["events"].count("--quick-generate-key"), 1)
         self.assertEqual(self.github()["events"].count("--quick-add-key"), 1)
+
+    def test_publication_without_reviewers_can_be_created_and_resumed(self):
+        code, output = self.complete(env=dict(self.env, FAKE_FAIL="pages"))
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("Configuring GitHub Pages to use GitHub Actions...", output)
+        publication = self.github()["environments"]["repos/owner/repo/environments/publication"]
+        self.assertEqual(publication["deployment_branch_policy"], {
+            "protected_branches": True, "custom_branch_policies": False,
+        })
+        self.assertNotIn("reviewers", publication)
+        self.assertNotIn("prevent_self_review", publication)
+        self.assertFalse(self.github()["actions"])
+        fingerprint = self.checkpoint()["generated_fingerprint"]
+
+        code, output = self.complete(resume=True)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(
+            self.github()["environments"]["repos/owner/repo/environments/publication"],
+            publication,
+        )
+        self.assertEqual(self.checkpoint()["generated_fingerprint"], fingerprint)
+        self.assertEqual(self.github()["created"], 1)
+        self.assertEqual(self.github()["events"].count("--quick-generate-key"), 1)
+        self.assertIn("no mandatory PR approvals or publication reviewers", output)
+        self.assertTrue(self.checkpoint()["completed"])
+
+    def test_solo_branch_protection_keeps_checks_and_blocks_destructive_updates(self):
+        code, output = self.complete()
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.github()["branch_protection"], {
+            "required_status_checks": {"strict": True, "contexts": ["validate"]},
+            "enforce_admins": True,
+            "required_pull_request_reviews": None,
+            "restrictions": None,
+            "allow_force_pushes": False,
+            "allow_deletions": False,
+        })
+        self.assertIn("no mandatory PR approvals or publication reviewers", output)
+        documentation = (self.work / "repo/docs/maintainers.md").read_text()
+        self.assertIn("PR approvals are not required", documentation)
+        self.assertIn("Leave **Prevent self-review** disabled", documentation)
+        self.assertNotIn("one approving review", documentation)
+
+    def test_unexpected_required_reviews_keep_actions_disabled(self):
+        code, output = self.complete(env=dict(self.env, FAKE_FAIL="review-policy"))
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("branch protection could not be verified", output)
+        self.assertFalse(self.github()["actions"])
+        self.assertFalse(self.checkpoint()["completed"])
+
+    def test_absent_review_rule_is_valid_for_solo_protection(self):
+        code, output = self.complete(env=dict(self.env, FAKE_FAIL="review-rule-absent"))
+        self.assertEqual(code, 0, output)
+        self.assertTrue(self.github()["actions"])
+        self.assertTrue(self.checkpoint()["completed"])
 
     def test_unknown_creation_outcome_requires_explicit_adoption(self):
         code, output = self.run_init([(b"Continue? [y/N]", b"y\n")],

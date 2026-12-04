@@ -68,15 +68,18 @@ and GitHub settings and recover manually. Set `CAUR_UPDATE_TOKEN` with
 `gh secret set NAME --env publication`. Secret values must be supplied via stdin,
 never `--body`. Enable Pages with GitHub Actions as its build source. Commit and
 push only the reviewed scaffold, then configure default-branch protection:
-require `validate`, one approving review, stale-review dismissal, no force
-pushes or deletion, and administrator enforcement.
+require `validate`, no force pushes or deletion, and administrator enforcement.
+PR approvals are not required. Review your own diffs and validation results
+before merging, including bot-created updates.
 Check the publication environment restricts deployments to protected branches.
 Also restrict **update-automation** to protected branches and store the PAT only
 there, never as a repository-wide secret: same-repository PRs could otherwise
 alter a workflow to request it.
-Add required reviewers under Settings → Environments → publication. Organization
-reviewer policy and PAT approval can require an administrator. Do not report
-setup complete until all settings and credential access have been verified.
+Publication reviewers are optional. For a
+manual approval gate, add yourself under Settings → Environments → publication.
+Leave **Prevent self-review** disabled so you can approve your own runs.
+Organization policies and PAT approval may need an administrator.
+Do not report setup complete until all settings and credential access are verified.
 
 ## Daily operations
 

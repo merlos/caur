@@ -102,12 +102,13 @@ pub fn configure(config: &Repository, signing: &Prepared, inputs: &Inputs) -> Re
     let slug = config.slug();
     validate_token_access(&inputs.token, &slug)?;
     crate::progress::action("Configuring the protected publication environment...");
+    // Solo maintainers need no external approval. Leave environment reviewers
+    // optional; GitHub also rejects prevent_self_review without reviewers.
     mutate(
         &format!("repos/{slug}/environments/publication"),
         "PUT",
         json!({
-            "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false},
-            "prevent_self_review": true
+            "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false}
         }),
     )?;
     crate::progress::action("Configuring the protected update-automation environment...");
@@ -207,7 +208,7 @@ pub fn protect_branch(config: &Repository) -> Result<()> {
         json!({
             "required_status_checks": {"strict": true, "contexts": ["validate"]},
             "enforce_admins": true,
-            "required_pull_request_reviews": {"required_approving_review_count": 1, "dismiss_stale_reviews": true},
+            "required_pull_request_reviews": null,
             "restrictions": null,
             "allow_force_pushes": false,
             "allow_deletions": false

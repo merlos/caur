@@ -40,7 +40,10 @@ Once the generated repository is configured in `/etc/pacman.conf`, packages are 
 
 ## 4. Users
 
-- **Repository maintainers** install `caur`, create a repository, add package definitions, review changes, and manage signing credentials.
+- **Solo repository maintainers** are the primary target: one person installs
+  `caur`, creates a repository, adds package definitions, reviews their own changes
+  and automation results, and manages signing credentials. Independent approval
+  is an optional team policy, not a default prerequisite.
 - **Package consumers** configure the published binary repository and install packages with `pacman`, `yay`, or `paru`.
 - **GitHub Actions** checks for updates, validates package definitions, builds and signs artifacts, and deploys GitHub Pages.
 
@@ -130,6 +133,18 @@ remain disabled while configuring secrets and pushing the scaffold, and are
 enabled only after required branch protection is verified. Enabling Actions does
 not replay the initial push; publication still needs a reviewed subsequent commit
 or authorized manual workflow run.
+
+Initialization configures branch protection: require the strict
+`validate` status check, enforce protection for administrators, disallow force
+pushes/deletion, and set `required_pull_request_reviews` to null. Verify these
+settings before enabling Actions; the review rule must be absent or null in
+GitHub's response, never an enabled approval rule.
+The maintainer reviews their own changes and bot-created update PRs before merging.
+Publication environments retain protected-branch restrictions, but initialization
+does not configure reviewers or send `prevent_self_review`. GitHub rejects
+`prevent_self_review=true` without required reviewers. A maintainer may optionally
+add themselves as publication reviewer while leaving self-review prevention
+disabled so they can approve their own runs.
 
 Each background operation is announced in plain language before it runs, without
 printing secret values or secret-bearing commands. Stage/action messages are cyan,
@@ -449,7 +464,10 @@ Builds run in disposable Arch environments. Package definitions and upstream sou
 
 Network access is limited to retrieving declared sources and dependencies. Packaging steps must not silently retrieve undeclared dependencies. Artifacts returned from an isolated build must be validated as regular files; host-side publication must not follow build-created symbolic links.
 
-The generated default branch should be protected and require successful checks and review. Third-party GitHub Actions must be pinned to immutable commit identifiers, and each workflow receives only the GitHub token permissions it needs. Generated workflows must not use `pull_request_target` to execute pull-request code with secrets.
+The generated default branch must be protected and require successful checks.
+The maintainer reviews changes before merging; independent PR approvals are
+not mandatory. Administrator enforcement and force-push/deletion restrictions
+remain enabled. Third-party GitHub Actions must be pinned to immutable commit identifiers, and each workflow receives only the GitHub token permissions it needs. Generated workflows must not use `pull_request_target` to execute pull-request code with secrets.
 
 ## 13. Publication
 
@@ -645,6 +663,13 @@ Version 1 is complete when all of the following are demonstrably true:
   and workflows are unchanged. Template version remains 1.0.0, with no historical
   migration or automatic rewrite of existing maintainer documentation. Validate
   new scaffolds against the corrected text.
+- The approval-policy correction changes the CLI's GitHub setup policy and corrects
+  initial 1.0.0 maintainer documentation. Managed schemas and workflow templates
+  are unchanged; template version remains 1.0.0 with no historical migration.
+  No compatibility exception is provided for earlier in-progress scaffolds:
+  differing files block resume. Existing handwritten documentation is never
+  automatically rewritten. Completed repositories adopt the new GitHub policy manually, not
+  through completed `init --resume`.
 
 ## 21. Product website and maintainer documentation
 

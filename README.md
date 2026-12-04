@@ -223,9 +223,15 @@ to develop caur itself.
    and still reports failure. Rollback depends on Pages availability; the first
    deployment has no predecessor.
 
-Third-party Actions are pinned to immutable commits. Verify branch protection
-and environment reviewers before publishing; generated configuration is not a
-substitute for checking the actual GitHub settings.
+Initialization requires `validate`
+on the protected default branch, enforces protection for administrators, and
+disallows force pushes/deletion. It does not require PR approvals or publication
+reviewers: review your own diffs and check results before merging.
+Publication remains restricted to protected branches, with isolated environment
+secrets. An optional manual publication gate can name you as reviewer; leave
+**Prevent self-review** disabled so you can approve your own runs.
+Third-party Actions are pinned to immutable commits. Verify actual GitHub settings
+before publishing; generated configuration is not a substitute for that check.
 
 `upgrade` concerns generated repository **templates**, not installing a newer
 caur executable. Template 1.0.0 is currently the initial version: upgrading it
@@ -241,6 +247,11 @@ These checks do **not** establish that live GitHub creation, PAT permissions,
 protected environments, Pages rollback, and public consumer installation work
 end to end. Those acceptance checks still need a dedicated GitHub test account
 and disposable consumer machine. No historical template migration is claimed.
+The approval-policy correction changes the initial maintainer document; earlier
+in-progress scaffolds are not compatible with resume in this build. Resume still
+rejects differing files instead of overwriting them.
+Already-completed repositories need manual GitHub protection changes to adopt
+the current defaults; `init --resume` does not reconfigure completed initialization.
 
 The initial implementation conservatively rejects unsupported release patterns
 and computed PKGBUILDs. Release versions must also have monotonic publication
