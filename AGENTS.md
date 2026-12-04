@@ -10,6 +10,10 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   operations, signing, and scaffold generation.
 - `src/doctor.rs`: read-only `caur doctor` host prerequisite checks; suppress
   subprocess diagnostics and never install tools or mutate host/GitHub state.
+- `src/initialization.rs`: ten-stage interactive setup, supported PAT prefill
+  links, and private non-secret sibling checkpoints for `init --resume`.
+- `src/progress.rs` and `src/interrupt.rs`: terminal-aware colors and Linux
+  SIGINT/SIGTERM cancellation; signal handlers only set an atomic flag.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
@@ -70,7 +74,15 @@ Do not create duplicate `agents.md` or `specs.md` files.
   Initialization defaults to repository name `caur-repo` and dedicated key
   generation unless `--signing-key` is supplied; preserve explicit names and
   `--generate-key` compatibility and their signing-option conflict checks.
+  After plan confirmation, create the empty remote before PAT entry; do not
+  generate signing keys or upload secrets until PAT validation succeeds.
+  Keep Actions disabled until branch protection succeeds. Resume must verify
+  immutable resource identity and preserve local edits and retained keys.
+  Never persist credentials in checkpoints or automatically delete resources.
   `tests/test_secret_prompt.py` exercises this helper with isolated pseudo-terminals.
+  `tests/test_init.py` exercises initialization with fake GitHub/remote pushes and
+  isolated GPG homes; build the CLI first or set `CAUR_TEST_BINARY` to the rebuilt
+  binary. It requires Git and GnuPG and never accesses live GitHub.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.
 - Preserve required package/database signature verification. Never recommend

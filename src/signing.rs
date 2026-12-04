@@ -3,16 +3,18 @@ use anyhow::{bail, Context, Result};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    path::Path,
     process::{Command, Stdio},
 };
 
 pub struct Inputs {
     pub token: String,
     pub passphrase: String,
-    fingerprint: Option<String>,
-    email: Option<String>,
+    pub identity: Identity,
+}
+pub struct Identity {
+    pub fingerprint: Option<String>,
+    pub email: Option<String>,
 }
 pub struct Prepared {
     pub fingerprint: String,
@@ -20,7 +22,7 @@ pub struct Prepared {
     pub private_key: String,
     pub location: String,
 }
-impl Inputs {
+impl Identity {
     pub fn read(
         key: Option<String>,
         email: Option<String>,
@@ -50,6 +52,7 @@ impl Inputs {
             {
                 bail!("--expected-fingerprint must match --signing-key");
             }
+            crate::progress::action("Inspecting the existing GPG signing key...");
             let listing = command(
                 "gpg",
                 &[
@@ -64,17 +67,21 @@ impl Inputs {
         } else if expected.is_some() {
             bail!("a newly generated fingerprint cannot be predicted; --expected-fingerprint applies to existing-key import only");
         }
-        if std::env::var_os("CAUR_UPDATE_TOKEN").is_none()
-            && std::env::var_os("CAUR_UPDATE_TOKEN_FD").is_none()
-        {
-            eprintln!("Create a fine-grained PAT at https://github.com/settings/personal-access-tokens/new, selecting only the managed repository with Contents and Pull requests read/write. Do not select all repositories. If GitHub requires the repository to exist first, follow docs/maintainers.md after partial initialization.");
-        }
+        Ok(Self {
+            fingerprint: key,
+            email,
+        })
+    }
+}
+
+impl Inputs {
+    pub fn read(identity: Identity) -> Result<Self> {
         let token = read_secret("CAUR_UPDATE_TOKEN", "Fine-grained PAT", false, false)?;
         let passphrase = read_secret(
             "CAUR_SIGNING_PASSPHRASE",
             "Signing-key passphrase",
             false,
-            generate,
+            identity.fingerprint.is_none(),
         )?;
         if token.is_empty() || passphrase.is_empty() {
             bail!("empty token or passphrase is not a secure default");
@@ -82,11 +89,10 @@ impl Inputs {
         Ok(Self {
             token,
             passphrase,
-            fingerprint: key,
-            email,
+            identity,
         })
     }
-    pub fn prepare(&self, name: &str) -> Result<Prepared> {
+    pub fn prepare(&self, name: &str, key_home: Option<&Path>) -> Result<Prepared> {
         let mut args: Vec<String> = vec![
             "--batch".into(),
             "--pinentry-mode".into(),
@@ -96,44 +102,81 @@ impl Inputs {
         ];
         let mut location =
             "your existing GnuPG keyring (see gpgconf --list-dirs homedir)".to_owned();
-        let fingerprint = if let Some(fingerprint) = &self.fingerprint {
+        if let Some(home) = key_home {
+            args.extend([
+                "--homedir".into(),
+                home.to_str().context("non-UTF8 GPG home")?.into(),
+            ]);
+        }
+        let fingerprint = if let Some(fingerprint) = &self.identity.fingerprint {
+            let mut list = args.clone();
+            list.extend([
+                "--with-colons".into(),
+                "--list-secret-keys".into(),
+                fingerprint.clone(),
+            ]);
+            crate::progress::action("Validating the retained GPG signing key...");
+            validate_key(
+                &command("gpg", &list.iter().map(String::as_str).collect::<Vec<_>>())?,
+                fingerprint,
+            )?;
             fingerprint.clone()
         } else {
-            let home = std::env::var_os("HOME").context(
-                "HOME is required to store the dedicated private key outside the repository",
+            let key_home = key_home.context("missing checkpointed dedicated-key directory")?;
+            crate::progress::action("Inspecting the dedicated GPG key directory...");
+            let listing = command(
+                "gpg",
+                &[
+                    "--homedir",
+                    key_home.to_str().context("non-UTF8 GPG home")?,
+                    "--with-colons",
+                    "--list-secret-keys",
+                ],
             )?;
-            let key_home = PathBuf::from(home)
-                .join(".local/share/caur/keys")
-                .join(format!(
-                    "{name}-{}",
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)?
-                        .as_secs()
-                ));
-            if key_home.exists() {
-                bail!(
-                    "private-key directory already exists: {}",
-                    key_home.display()
-                );
-            }
-            fs::create_dir_all(&key_home)?;
-            fs::set_permissions(&key_home, fs::Permissions::from_mode(0o700))?;
-            let home_str = key_home.to_str().context("non-UTF8 GPG home")?.to_owned();
-            args.extend(["--homedir".into(), home_str]);
             let identity = format!(
                 "{name} package signing <{}>",
-                self.email.as_ref().context("missing confirmed email")?
+                self.identity
+                    .email
+                    .as_ref()
+                    .context("missing confirmed email")?
             );
-            let mut generate = args.clone();
-            generate.extend([
-                "--quick-generate-key".into(),
-                identity,
-                "ed25519".into(),
-                "cert".into(),
-                "2y".into(),
-            ]);
-            secret_command("gpg", &generate.iter().map(String::as_str).collect::<Vec<_>>(), self.passphrase.as_bytes(), None)
-                .with_context(|| format!("key generation failed; inspect private-key directory {} and retain any revocation certificate", key_home.display()))?;
+            if !listing.lines().any(|line| line.starts_with("sec:")) {
+                // A nonempty partial keyring must be inspected, never silently
+                // replaced by another key after an interrupted generation.
+                if key_home.join("private-keys-v1.d").is_dir()
+                    && fs::read_dir(key_home.join("private-keys-v1.d"))?
+                        .next()
+                        .is_some()
+                {
+                    bail!(
+                        "partial private key found; inspect {} before resuming",
+                        key_home.display()
+                    );
+                }
+                let mut generate = args.clone();
+                generate.extend([
+                    "--quick-generate-key".into(),
+                    identity.clone(),
+                    "ed25519".into(),
+                    "cert".into(),
+                    "2y".into(),
+                ]);
+                crate::progress::action(
+                    "Generating the two-year GPG certification key and revocation certificate...",
+                );
+                secret_command("gpg", &generate.iter().map(String::as_str).collect::<Vec<_>>(), self.passphrase.as_bytes(), None)
+                    .with_context(|| format!("key generation failed; inspect private-key directory {} and retain any revocation certificate", key_home.display()))?;
+            } else if listing
+                .lines()
+                .filter(|line| line.starts_with("sec:"))
+                .count()
+                != 1
+                || !listing.lines().any(|line| {
+                    line.starts_with("uid:") && line.split(':').nth(9) == Some(&identity)
+                })
+            {
+                bail!("retained keyring does not contain exactly the confirmed repository identity; inspect {}", key_home.display());
+            }
             let listing = command(
                 "gpg",
                 &[
@@ -144,19 +187,47 @@ impl Inputs {
                 ],
             )?;
             let fingerprint = primary_fingerprint(&listing)?;
-            let mut subkey = args.clone();
-            subkey.extend([
-                "--quick-add-key".into(),
-                fingerprint.clone(),
-                "ed25519".into(),
-                "sign".into(),
-                "2y".into(),
-            ]);
-            secret_command(
+            validate_primary(&listing)?;
+            if !listing.lines().any(|line| {
+                line.starts_with("ssb:")
+                    && line
+                        .split(':')
+                        .nth(11)
+                        .is_some_and(|caps| caps.contains('s'))
+            }) {
+                let mut subkey = args.clone();
+                subkey.extend([
+                    "--quick-add-key".into(),
+                    fingerprint.clone(),
+                    "ed25519".into(),
+                    "sign".into(),
+                    "2y".into(),
+                ]);
+                crate::progress::action("Generating the two-year GPG signing subkey...");
+                secret_command(
+                    "gpg",
+                    &subkey.iter().map(String::as_str).collect::<Vec<_>>(),
+                    self.passphrase.as_bytes(),
+                    None,
+                )?;
+            } else {
+                crate::progress::action("Reusing the retained GPG signing subkey...");
+            }
+            let listing = command(
                 "gpg",
-                &subkey.iter().map(String::as_str).collect::<Vec<_>>(),
-                self.passphrase.as_bytes(),
-                None,
+                &[
+                    "--homedir",
+                    key_home.to_str().unwrap(),
+                    "--with-colons",
+                    "--list-secret-keys",
+                    &fingerprint,
+                ],
+            )?;
+            validate_key(&listing, &fingerprint)?;
+            crate::config::regular(
+                &key_home
+                    .join("openpgp-revocs.d")
+                    .join(format!("{fingerprint}.rev")),
             )?;
             location = format!(
                 "{}; revocation certificate: {}/openpgp-revocs.d/{}.rev",
@@ -166,6 +237,13 @@ impl Inputs {
             );
             fingerprint
         };
+        if let Some(home) = key_home {
+            location = format!(
+                "{}; revocation certificate: {}/openpgp-revocs.d/{fingerprint}.rev",
+                home.display(),
+                home.display()
+            );
+        }
         confirm(&format!("Publish and trust signing fingerprint {fingerprint}.\nPrivate key remains at {location}."), false)?;
         let mut export = args.clone();
         export.extend([
@@ -173,6 +251,9 @@ impl Inputs {
             "--export-secret-keys".into(),
             fingerprint.clone(),
         ]);
+        crate::progress::action(
+            "Exporting the GPG private key securely for the protected publication environment...",
+        );
         let private_key = secret_command(
             "gpg",
             &export.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -184,6 +265,7 @@ impl Inputs {
         }
         let mut public = args;
         public.extend(["--armor".into(), "--export".into(), fingerprint.clone()]);
+        crate::progress::action("Exporting the GPG public signing key...");
         let public_key = secret_command(
             "gpg",
             &public.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -197,6 +279,29 @@ impl Inputs {
             location,
         })
     }
+}
+fn validate_primary(listing: &str) -> Result<()> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    for line in listing.lines().filter(|line| line.starts_with("sec:")) {
+        let fields: Vec<_> = line.split(':').collect();
+        if fields.get(3) != Some(&"22")
+            || !fields
+                .get(11)
+                .is_some_and(|capabilities| capabilities.contains('c'))
+        {
+            bail!("retained certification key does not match the dedicated Ed25519 key policy");
+        }
+        let expiry = fields
+            .get(6)
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(0);
+        if matches!(fields.get(1), Some(&"r") | Some(&"e")) || (expiry != 0 && expiry <= now) {
+            bail!("retained certification key is expired or revoked; inspect it before resuming");
+        }
+    }
+    Ok(())
 }
 fn primary_fingerprint(listing: &str) -> Result<String> {
     listing
@@ -245,7 +350,7 @@ fn prompt(label: &str) -> Result<String> {
     if !std::io::IsTerminal::is_terminal(&io::stdin()) {
         bail!("interactive identity input requires a terminal; use documented flags");
     }
-    print!("{label}");
+    crate::progress::prompt(label);
     io::stdout().flush()?;
     let mut value = String::new();
     io::stdin().read_line(&mut value)?;
@@ -307,7 +412,7 @@ mod tests {
 
     #[test]
     fn expected_fingerprint_mismatch_fails_before_gpg_or_secret_input() {
-        let error = Inputs::read(Some("A".repeat(40)), None, Some("B".repeat(40)))
+        let error = Identity::read(Some("A".repeat(40)), None, Some("B".repeat(40)))
             .err()
             .expect("mismatching expected fingerprint must fail");
         assert!(error
@@ -317,7 +422,7 @@ mod tests {
 
     #[test]
     fn default_key_generation_rejects_expected_fingerprint_before_secret_input() {
-        let error = Inputs::read(
+        let error = Identity::read(
             None,
             Some("confirmed@example.com".into()),
             Some("A".repeat(40)),

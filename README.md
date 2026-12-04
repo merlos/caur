@@ -86,10 +86,13 @@ email with `--email confirmed@example.com` instead of entering it at the prompt.
 
 ### Credentials
 
-Authenticate with `gh auth login` before initialization. Create an update PAT at
-https://github.com/settings/personal-access-tokens/new, scoped only to the managed
-repository with Contents and Pull requests read/write. `caur init` securely asks
-for the PAT and passphrase and asks you to `confirm the PAT scope.
+Authenticate with `gh auth login` before initialization. After confirmation,
+`caur init` creates an empty repository and displays a prefilled GitHub PAT link
+and numbered instructions. The PAT lets trusted package-update automation push
+branches and open reviewable pull requests; it does not sign packages or deploy
+Pages. Select only the managed repository with Contents and Pull requests
+read/write. PAT and passphrase prompts are hidden; explicitly review and confirm
+the PAT scope.
 
 To supply credentials without secret prompts during interactive setup, use:
 
@@ -104,11 +107,37 @@ Environment values take precedence over descriptors. Secret values must be
 nonempty single-line strings without NUL characters. Initialization still
 requires terminal stdin; piping credentials into `caur init` is unsupported.
 
-Create the PAT at https://github.com/settings/personal-access-tokens/new.
-GitHub may require the repository to exist before you can select it for the PAT;
-if initialization reports incomplete setup, follow the recovery instructions in
-[`templates/maintainers.md`](templates/maintainers.md). Do not broaden the token
-to all repositories.
+The link prefills name, description, resource owner, a suggested 45-day expiry,
+and minimum permissions. Repository selection and organization approval remain
+manual. Expiry can be edited; the suggested link does not establish the token's
+actual expiration. Do not broaden the token to all repositories.
+
+### Progress, cancellation, and resume
+
+Initialization announces ten stages as `[N/10]`, plus operations such as GPG key
+generation, repository creation, secret uploads (names only), and pushes.
+Terminal output uses colors; `NO_COLOR=1` disables them, and redirected output
+has no ANSI colors. Actions stay disabled until the initial push and required
+branch protection succeed. Enabling Actions does not replay that push; review
+settings before manually dispatching a workflow.
+
+Cancellation stops further work without deleting resources. From the original
+parent directory:
+
+```sh
+caur init my-repo --resume
+```
+
+The private `.caur-init-my-repo.json` checkpoint sits beside, not inside, the
+managed repository. It contains only resource identities, signing choices/key
+location, and stage metadata—never credentials. Resume asks for secrets again,
+rechecks remote identity/history, reuses validated keys and the initial commit,
+and refuses changed or unrelated local files instead of overwriting them.
+An ambiguous repository-creation request requires explicit inspection and
+confirmation before adoption. An uncatchable termination can leave
+`.caur-init-my-repo.lock`; remove it only after verifying no initializer is running.
+Partial keyrings or partially written files require inspection, not automatic
+replacement. Revoke browser-generated tokens you do not intend to retain.
 
 ### Optional owner and existing signing key
 
@@ -143,10 +172,9 @@ these protected GitHub environment secrets; you do not need to supply
 
 Never pass secrets as CLI arguments or store them in repository files. Scope
 attestation is necessary because GitHub has no complete PAT introspection API;
-actual repository access is also probed. A new repository may need to exist
-before GitHub allows selecting it in a PAT: initialization reports incomplete
-setup with recovery instructions rather than requesting broader scope. No
-browser automation or GitHub password is used.
+actual repository access is also probed. Creating the empty repository before
+PAT entry allows GitHub to offer it for selection without requesting broader
+scope. No browser automation or GitHub password is used.
 
 ## Common maintainer tasks
 
@@ -206,7 +234,8 @@ is a no-op, and unshipped migration paths fail without changing files.
 ## Verification status and limitations
 
 Local Rust/Python tests cover schemas, parsers, templates, mocked automation,
-real GnuPG signing, and hidden terminal prompts. Opt-in Docker tests cover
+real GnuPG signing, hidden terminal prompts, and checkpointed initialization
+with fake GitHub/remote pushes and isolated GPG homes. Opt-in Docker tests cover
 isolated Arch metadata, clean builds, and repository database creation.
 These checks do **not** establish that live GitHub creation, PAT permissions,
 protected environments, Pages rollback, and public consumer installation work

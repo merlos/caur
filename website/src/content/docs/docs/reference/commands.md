@@ -10,6 +10,8 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | Command | What it does | Guide |
 | --- | --- | --- |
 | `caur init [NAME]` | Defaults to `caur-repo` and a new signing key; creates local/remote resources, workflows, and initial commit/push | [Create](../../start/create/) |
+| `caur init NAME --resume` | Resumes a checkpointed setup from its original parent directory after verifying actual resource state | [Recover](../../operations/recover/) |
+| `caur doctor` | Checks host runtime tools, PyYAML, GitHub authentication, and Docker access without changing anything | [Install](../../start/install/) |
 | `caur package add OWNER/PROJECT` | Imports a supported definition at an immutable revision; changes local files | [Add](../../packages/add/) |
 | `caur validate` | Validates schemas, supported definitions, metadata, and documentation | [Validate](../../packages/publish/) |
 | `caur validate --build` | Also regenerates isolated metadata and performs clean builds | [Validate](../../packages/publish/) |
@@ -27,6 +29,7 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | `--email EMAIL` | Confirmed generated-key identity; prompted if omitted |
 | `--signing-key FINGERPRINT` | Existing local private key's full uppercase fingerprint |
 | `--expected-fingerprint FINGERPRINT` | Optional check against the existing key; never bypasses confirmation and is not valid for a new unpredictable fingerprint |
+| `--resume` | Reuse the private sibling checkpoint; reread secrets and verify retained resources without overwriting unrelated work |
 
 `--pkgbuild RELATIVE_PATH` selects a PKGBUILD when importing. Unattended purge
 also requires `--confirm-purge NAME`.
@@ -42,5 +45,6 @@ Initialization is the documented exception: after confirmation it creates
 GitHub resources, configures settings/secrets, commits, and pushes the scaffold.
 Publishing otherwise happens through the reviewed default-branch workflow.
 
-There are no `caur publish`, `resume`, `rollback`, `rotate`, or `enable` commands
-in the initial version. Follow the relevant operating guide instead.
+There are no standalone `caur publish`, `resume`, `rollback`, `rotate`, or
+`enable` commands. Initialization recovery uses `init --resume`; follow the
+relevant operating guide for other operations.
