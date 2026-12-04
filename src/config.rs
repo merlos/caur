@@ -68,6 +68,79 @@ pub struct Package {
     /// Explicit purge request; absence preserves published binaries.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub purge: bool,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_build",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub build: Option<Build>,
+}
+fn deserialize_build<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Build>, D::Error> {
+    Build::deserialize(deserializer).map(Some)
+}
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(try_from = "serde_yaml::Value")]
+pub struct Build {
+    pub network: Network,
+}
+impl TryFrom<serde_yaml::Value> for Build {
+    type Error = String;
+    fn try_from(value: serde_yaml::Value) -> std::result::Result<Self, Self::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Fields {
+            #[serde(default)]
+            network: Network,
+        }
+        if !value.is_mapping() {
+            return Err("build must be a mapping".into());
+        }
+        let fields: Fields = serde_yaml::from_value(value).map_err(|error| error.to_string())?;
+        Ok(Self {
+            network: fields.network,
+        })
+    }
+}
+#[derive(Debug, Serialize, Clone)]
+#[serde(untagged)]
+pub enum Network {
+    All(bool),
+    Stages(NetworkStages),
+}
+impl<'de> Deserialize<'de> for Network {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        match serde_yaml::Value::deserialize(deserializer)? {
+            serde_yaml::Value::Bool(enabled) => Ok(Self::All(enabled)),
+            value @ serde_yaml::Value::Mapping(_) => serde_yaml::from_value(value)
+                .map(Self::Stages)
+                .map_err(serde::de::Error::custom),
+            _ => Err(serde::de::Error::custom(
+                "build.network must be a boolean or stage mapping",
+            )),
+        }
+    }
+}
+impl Default for Network {
+    fn default() -> Self {
+        Self::All(true)
+    }
+}
+fn network_enabled() -> bool {
+    true
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkStages {
+    #[serde(default = "network_enabled")]
+    pub prepare: bool,
+    #[serde(default = "network_enabled")]
+    pub build: bool,
+    #[serde(default = "network_enabled")]
+    pub package: bool,
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -205,6 +278,7 @@ impl Managed {
         semver::Version::parse(&metadata.last_upgraded_by)?;
         if version != semver::Version::parse(crate::TEMPLATE)?
             && version != semver::Version::parse("1.0.0")?
+            && version != semver::Version::parse("1.1.0")?
             && !upgrade
         {
             bail!("template {version} is unsupported by this command; run caur upgrade or use an intermediate CLI for older template majors");
@@ -236,6 +310,9 @@ impl Managed {
                 }
                 let package: Package = read(&entry.path().join("package.yaml"))?;
                 package.validate()?;
+                if package.schema_version == 3 && metadata.template_version != crate::TEMPLATE {
+                    bail!("package schema 3 requires template 2.0.0; run caur upgrade");
+                }
                 if package.source.release_archive.is_some() && metadata.template_version == "1.0.0"
                 {
                     bail!("release-archive packages require template 1.1.0; run caur upgrade");
@@ -277,11 +354,16 @@ impl Managed {
 
 impl Package {
     pub fn validate(&self) -> Result<()> {
-        if self.schema_version != 1 && self.schema_version != 2 {
+        if !matches!(self.schema_version, 1..=3) {
             bail!("unsupported package schema version {}", self.schema_version);
         }
-        if (self.schema_version == 2) != self.source.release_archive.is_some() {
+        if self.schema_version != 3
+            && (self.schema_version == 2) != self.source.release_archive.is_some()
+        {
             bail!("package schema 2 requires release_archive; checkout imports use schema 1");
+        }
+        if self.build.is_some() && self.schema_version != 3 {
+            bail!("build settings require package schema 3 and template 2.0.0");
         }
         if let Some(archive) = &self.source.release_archive {
             crate::package::validate_archive(archive)?;
@@ -449,6 +531,39 @@ pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn build_network_defaults_and_strict_stage_settings() {
+        for input in ["{}", "network: true", "network: {}"] {
+            let build: Build = serde_yaml::from_str(input).unwrap();
+            match build.network {
+                Network::All(enabled) => assert!(enabled),
+                Network::Stages(stages) => {
+                    assert!(stages.prepare && stages.build && stages.package);
+                }
+            }
+        }
+        let build: Build = serde_yaml::from_str("network:\n  build: false\n").unwrap();
+        let Network::Stages(stages) = build.network else {
+            panic!("expected stage policy");
+        };
+        assert!(stages.prepare && !stages.build && stages.package);
+        for bad in [
+            "[]",
+            "null",
+            "false",
+            "network: null",
+            "network: 'true'",
+            "network: 1",
+            "network: []",
+            "network:\n  check: false",
+            "network:\n  prepare: 'false'",
+            "network:\n  build: null",
+            "network:\n  build: true\n  build: false",
+            "unknown: true",
+        ] {
+            assert!(serde_yaml::from_str::<Build>(bad).is_err(), "{bad}");
+        }
+    }
+    #[test]
     fn pages_urls_support_custom_https_domains_and_paths() {
         for url in [
             "https://owner.github.io/repo",
@@ -520,6 +635,7 @@ mod tests {
     fn archive_package_schema_is_distinct_and_checkout_schema_unchanged() {
         let input = format!("schema_version: 1\nname: tool\nsource:\n  repository: owner/tool\n  imported_revision: {}\n  pkgbuild_path: PKGBUILD\nupdates:\n  source: github-releases\n  version_pattern: '^v?(?P<version>.+)$'\n  include_prereleases: false\nenabled: true\n", "a".repeat(40));
         let mut package: Package = serde_yaml::from_str(&input).unwrap();
+        assert!(serde_yaml::from_str::<Package>(&format!("{input}build: null\n")).is_err());
         package.validate().unwrap();
         assert!(!serde_yaml::to_string(&package)
             .unwrap()
@@ -532,6 +648,13 @@ mod tests {
             sha256: "b".repeat(64),
             asset_patterns: vec!["tool-*-arch.src.tar.gz".into()],
         });
+        package.validate().unwrap();
+        package.schema_version = 1;
+        assert!(package.validate().is_err());
+        package.schema_version = 3;
+        package.build = Some(Build::default());
+        package.validate().unwrap();
+        package.source.release_archive = None;
         package.validate().unwrap();
         package.schema_version = 1;
         assert!(package.validate().is_err());

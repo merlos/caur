@@ -394,7 +394,11 @@ pub fn add(
         );
     }
     let entry = Package {
-        schema_version: 1,
+        schema_version: if repo.metadata.template_version == crate::TEMPLATE {
+            3
+        } else {
+            1
+        },
         name: metadata.name.clone(),
         source: Source {
             repository: slug.clone(),
@@ -409,9 +413,10 @@ pub fn add(
         },
         enabled: true,
         purge: false,
+        build: None,
     };
     entry.validate()?;
-    confirm(&format!("Add {} {}: {}\nArchitecture: {}\nLicenses: {}\nSource: {slug}@{revision}\nUpdate policy: stable GitHub Releases, strip one leading v.\nWarning: PKGBUILD code is untrusted; review the complete definition before committing.\nCreate packages/{}/ and regenerate the catalog; no commit, push, or publication.",
+    confirm(&format!("Add {} {}: {}\nArchitecture: {}\nLicenses: {}\nSource: {slug}@{revision}\nUpdate policy: stable GitHub Releases, strip one leading v.\nBuild network: enabled by default on template 2.0.0; configure package schema 3 build.network to restrict stages.\nWarning: PKGBUILD code is untrusted; review the complete definition before committing.\nCreate packages/{}/ and regenerate the catalog; no commit, push, or publication.",
         metadata.name, metadata.version, metadata.description, metadata.architectures.join(", "), metadata.licenses.join(", "), metadata.name), yes)?;
     templates_preflight(repo)?;
     crate::progress::action(&format!(
@@ -453,8 +458,8 @@ fn add_archive(
     asset: Option<&str>,
     yes: bool,
 ) -> Result<()> {
-    if repo.metadata.template_version != crate::TEMPLATE {
-        bail!("release-archive imports require template {}; run caur upgrade and review/merge its PR first", crate::TEMPLATE);
+    if !matches!(repo.metadata.template_version.as_str(), "1.1.0" | "2.0.0") {
+        bail!("release-archive imports require template 1.1.0 or newer; run caur upgrade and review/merge its PR first");
     }
     let temp = tempfile::tempdir()?;
     let destination = temp.path().join("archives");
@@ -520,7 +525,11 @@ fn add_archive(
         );
     }
     let entry = Package {
-        schema_version: 2,
+        schema_version: if repo.metadata.template_version == crate::TEMPLATE {
+            3
+        } else {
+            2
+        },
         name: metadata.name.clone(),
         source: Source {
             repository: slug.into(),
@@ -535,10 +544,11 @@ fn add_archive(
         },
         enabled: true,
         purge: false,
+        build: None,
     };
     entry.validate()?;
     let archive = entry.source.release_archive.as_ref().unwrap();
-    confirm(&format!("Add {} {} from {slug} release {}.\nAsset: {}\nSHA256: {}\nDefinition: {}\nPatterns:\n  • {}\nArchitecture: {}\nLicenses: {}\nReview the untrusted recipe and its sources. No commit, push, or publication.",
+    confirm(&format!("Add {} {} from {slug} release {}.\nAsset: {}\nSHA256: {}\nDefinition: {}\nPatterns:\n  • {}\nArchitecture: {}\nLicenses: {}\nBuild network: enabled by default on template 2.0.0; configure package schema 3 build.network to restrict stages.\nReview the untrusted recipe and its sources. No commit, push, or publication.",
         metadata.name, metadata.version, archive.tag, archive.asset, archive.sha256,
         entry.source.pkgbuild_path, archive.asset_patterns.join("\n  • "), metadata.architectures.join(", "), metadata.licenses.join(", ")), yes)?;
     templates_preflight(repo)?;

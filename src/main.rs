@@ -18,7 +18,7 @@ use std::{
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const TEMPLATE: &str = "1.1.0";
+pub const TEMPLATE: &str = "2.0.0";
 pub const AUTOMATION: &str = include_str!("../templates/automation.py");
 
 #[derive(Parser)]

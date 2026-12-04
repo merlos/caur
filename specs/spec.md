@@ -562,6 +562,31 @@ consistently in Rust and Python, including the asset's match against saved globs
 
 Each YAML document has an independent integer `schema_version`. Schema versions change only when the corresponding document structure changes; `template_version` tracks the generated repository as a whole.
 
+### 9.1 Package schema 3 (template 2.0.0)
+
+Schema 3 accepts the existing package fields, optional `source.release_archive`
+(validated exactly as schema 2), and optional `build` mapping containing only
+`network`. Schemas 1/2 remain accepted without `build`; explicit build settings
+require schema 3 and template 2.0.0. New imports on template 2.0.0 use schema 3;
+legacy templates retain schema 1 checkout/schema 2 archive imports.
+Do not rewrite provenance when changing the schema.
+
+```yaml
+schema_version: 3
+# Existing name/source/updates/enabled fields remain required.
+build:
+  network:
+    prepare: true
+    build: false
+    package: false
+```
+
+`network` accepts a boolean for all stages, or a mapping of `prepare`, `build`,
+and `package` booleans. Omitted `build`, `network`, or stages default to true.
+Reject nulls, strings, numbers, lists and unknown keys consistently in Rust and
+Python. `check()` follows the build policy; no separate check setting exists.
+`.caur.yaml` and `repository.yaml` schemas remain 1.
+
 No pull-request workflow receives the private signing key, passphrase, PAT, or Pages deployment credentials. A failed update leaves the pull request open with actionable logs and does not modify published files.
 
 Each package directory contains the reviewed `PKGBUILD`, generated `.SRCINFO`, and `package.yaml`. `.SRCINFO` is always regenerated from `PKGBUILD` and must never be edited independently.
@@ -696,7 +721,26 @@ review the diff and rerun `validate --build` CI. This is not a new format migrat
 or an automatic rewrite of already-current repositories; rebuilding/installing
 the CLI alone cannot repair the script already committed in a managed repository.
 
-Network access is limited to retrieving declared sources and dependencies. Packaging steps must not silently retrieve undeclared dependencies. Artifacts returned from an isolated build must be validated as regular files; host-side publication must not follow build-created symbolic links.
+On template 2.0.0, build containers have network access by default, including
+prepare/build/check/package scripts. This intentionally replaces version 1's
+offline packaging policy. Package schema 3 can disable networking for individual
+stages or all stages. Setup, system dependency installation and declared source
+retrieval remain online; metadata inspection and archive expansion stay offline.
+The clean build initially inherits the prepare policy, including repeated source
+verification callbacks. caur changes the container's Docker bridge connectivity
+before stage functions proceed; build/check share one policy. Keep a single
+makepkg invocation to preserve shell state, checks, fakeroot and integrity checks.
+Helpers are root-owned outside the package mount; scripts receive no Docker
+socket or network-control capabilities. Network policies are container-wide,
+not isolation between background processes or a defense against hostile recipes
+that tamper with makepkg shell internals. Top-level recipe code inherits the
+active policy. Network-enabled scripts can reach external and Docker-reachable
+local services; communicate this exposure in onboarding, upgrades and docs.
+Progress shows effective policies/stages without leaking raw logs in safe mode.
+Failures identify the stage and policy, retain bounded sanitized diagnostics,
+and suggest an explicit setting for offline failures without automatic retry.
+Artifacts returned from an isolated build must be validated as regular files;
+host-side publication must not follow build-created symbolic links.
 
 The generated default branch must be protected and require successful checks.
 The maintainer reviews changes before merging; independent PR approvals are
@@ -862,6 +906,30 @@ work. Abandoning an unmerged migration leaves main and publication unchanged.
 Live PR/publication checks remain distinct from isolated migration tests.
 When `--pages-url` is supplied, include its verified `repository.yaml` endpoint
 change in the same branch and PR.
+
+### 16.2 Migration build-network-2.0.0
+
+Template 2.0.0 is a major security-policy change: omitted build settings now
+enable network access for existing as well as newly imported packages.
+Migration `build-network-2.0.0` replaces stored automation, refreshes only marked
+maintainer guidance, updates template/provenance, regenerates derived docs and
+validates on a dedicated branch. Confirmation and PR text explicitly disclose
+the changed default and package-schema-3 offline controls. No package metadata,
+recipe, source URL, workflow permission, secret or host setting is rewritten.
+Supported 1.1.0 executable baselines are Git blobs:
+
+- `dd96591e324ca8b47aded998d68e535d8f009331` (current progress/architecture helper);
+- `e58e7f277fc802fdf3f049c008cffab9c6679e86` (reviewed earlier helper without
+  progress and multi-architecture corrections).
+
+Reject other executable variants without overwriting them. From the explicitly
+supported 1.0.0 baseline, apply `archive-assets-1.1.0` then
+`build-network-2.0.0`, writing the final combined template in one PR.
+Branch identifiers list the ordered migrations. Existing package schemas 1/2
+stay unchanged. Schema 3 is accepted only on template 2.0.0.
+Reuse clean-tree, safe-path, remote-HEAD, no-existing-branch and documentation
+preservation checks from the archive migration. Current-template upgrade is a
+no-op. Local transformation tests are not proof of live PR/publication behavior.
 
 ## 17. Failure handling and observability
 

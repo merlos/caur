@@ -32,7 +32,7 @@ if tool == "git" and args == ["remote", "get-url", "origin"]:
     sys.exit(0)
 if tool == "git" and os.environ.get("FIXTURE_UPGRADE"):
     if args[:1] == ["hash-object"]:
-        print("3fa0d898a9082c0cc575a303d0626a2356646f16")
+        print(os.environ.get("FIXTURE_BASELINE", "3fa0d898a9082c0cc575a303d0626a2356646f16"))
         sys.exit(0)
     if args[:1] == ["show-ref"]:
         sys.exit(1)
@@ -88,6 +88,9 @@ if tool == "python3" and len(args) > 1:
 class CommandOutput(unittest.TestCase):
     def setUp(self):
         progress_fixture.PackageProgress.setUp(self)
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("template_version: 1.1.0",
+                                                        "template_version: 2.0.0"))
         for tool in ("git", "gh", "python3"):
             (self.root / "tools" / tool).write_text(
                 "#!/usr/bin/python3\n" + EXTRA_FAKE + progress_fixture.FAKE)
@@ -130,7 +133,7 @@ class CommandOutput(unittest.TestCase):
             self.assertNotIn("\x1b", result.stdout + result.stderr)
         result = self.run_command(["upgrade"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Template 1.1.0 is current", result.stdout)
+        self.assertIn("Template 2.0.0 is current", result.stdout)
         self.assertNotIn("Next:", result.stdout)
 
     def test_archive_summary_and_readable_metadata_lists(self):
@@ -220,13 +223,15 @@ class CommandOutput(unittest.TestCase):
     def test_migration_summary_distinguishes_pr_from_deployment(self):
         self.env["FIXTURE_UPGRADE"] = "1"
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("1.1.0", "1.0.0"))
+        metadata.write_text(metadata.read_text().replace("2.0.0", "1.0.0"))
         (self.root / ".caur").mkdir()
         (self.root / ".caur/automation.py").write_text("Fixture baseline")
         self.env["FIXTURE_DIAGNOSTICS"] = "1"
         result = self.run_command(["upgrade", "--yes", "--verbose"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Template 1.1.0 migration pull request opened.", result.stdout)
+        self.assertIn("Template 2.0.0 migration pull request opened.", result.stdout)
+        self.assertIn("Enable network access by default", result.stdout)
+        self.assertIn("archive-assets-1.1.0+build-network-2.0.0", result.stdout)
         self.assertIn("Migration PR: https://github.com/owner/repo/pull/42", result.stdout)
         self.assertIn("Migration changes committed and pushed", result.stdout)
         self.assertIn("No automatic merge or deployment.", result.stdout)
@@ -236,6 +241,37 @@ class CommandOutput(unittest.TestCase):
         self.assertIn("container-detail", result.stderr)
         self.assertNotIn("fixture-sensitive-value", result.stdout + result.stderr)
         self.assertNotIn('"private"', result.stdout + result.stderr)
+
+    def test_network_migration_warns_and_preserves_package_metadata(self):
+        self.assertEqual(self.run_command(
+            ["package", "add", "owner/source", "--yes"]).returncode, 0)
+        package = self.root / "packages/fixture/package.yaml"
+        original = package.read_text().replace("schema_version: 3", "schema_version: 1")
+        package.write_text(original)
+        (self.root / ".caur").mkdir()
+        baseline = self.root / ".caur/automation.py"
+        metadata = self.root / ".caur.yaml"
+        self.env["FIXTURE_UPGRADE"] = "1"
+        for fingerprint in ("dd96591e324ca8b47aded998d68e535d8f009331",
+                            "e58e7f277fc802fdf3f049c008cffab9c6679e86"):
+            with self.subTest(fingerprint=fingerprint):
+                metadata.write_text(metadata.read_text().replace("2.0.0", "1.1.0"))
+                baseline.write_text("Fixture baseline")
+                self.env["FIXTURE_BASELINE"] = fingerprint
+                result = self.run_command(["upgrade", "--yes"])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("caur/upgrade/build-network-2.0.0", result.stdout)
+                self.assertIn("Enable network access by default", result.stdout)
+                self.assertEqual(package.read_text(), original)
+                self.assertIn("template_version: 2.0.0", metadata.read_text())
+        metadata.write_text(metadata.read_text().replace("2.0.0", "1.1.0"))
+        baseline.write_text("Maintainer work")
+        self.env["FIXTURE_BASELINE"] = "0" * 40
+        result = self.run_command(["upgrade", "--yes"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("differs from the supported 1.1.0 baseline", result.stderr)
+        self.assertEqual(baseline.read_text(), "Maintainer work")
+        self.assertIn("template_version: 1.1.0", metadata.read_text())
 
     def terminal_output(self, args, **overrides):
         master, slave = pty.openpty()

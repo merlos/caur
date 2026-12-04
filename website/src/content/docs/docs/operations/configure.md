@@ -11,7 +11,7 @@ with their authoritative inputs.
 | Want to change… | Authoritative file |
 | --- | --- |
 | Repository identity, update schedule, retention, signing fingerprint | `repository.yaml` |
-| Package update pattern, enabled state, provenance | `packages/NAME/package.yaml` |
+| Package update pattern, enabled state, provenance, build networking | `packages/NAME/package.yaml` |
 | Package source and build instructions | `packages/NAME/PKGBUILD` |
 | Generated consumer README layout | `templates/README.md.tmpl` |
 | Generated package catalog layout | `templates/index.html.tmpl` |
@@ -59,6 +59,30 @@ This includes the URL change and regenerated documentation in the migration PR.
 It does not change DNS, CNAME or GitHub settings. Do not add a project CNAME to
 override an account-level inherited domain merely to suppress a mismatch.
 Existing consumers need the new pacman `Server` URL; keep signature verification.
+
+### Build-stage networking (template 2.0.0)
+
+Networking defaults to enabled for all builds, including existing schema 1/2
+packages after upgrading. To restrict it, preserve existing metadata and set
+`schema_version: 3` in `packages/NAME/package.yaml`, then add:
+
+```yaml
+build:
+  network:
+    prepare: true
+    build: false
+    package: false
+```
+
+Omitted stages default to `true`. `network: false` disables all three stages.
+`check()` follows `build`; do not add a `check` key. Use unquoted booleans.
+Setup, system dependencies and declared source retrieval remain online;
+metadata and archive inspection remain offline. Policies apply to the whole
+container, including background processes, not a per-process sandbox.
+Enabled scripts can reach external and Docker-reachable local services.
+Build output shows stage policies and offline failures suggest an explicit
+setting without retrying online. Upgrading the CLI alone does not replace
+stored repository automation; review the `build-network-2.0.0` migration PR.
 
 ## 3. Preserve generated-content boundaries
 

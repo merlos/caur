@@ -75,7 +75,16 @@ class ArchIntegration(unittest.TestCase):
     def test_multi_arch_definition_builds_only_x86_64(self):
         self.build_fixture(["aarch64", "x86_64"])
 
-    def build_fixture(self, arches):
+    def test_mixed_network_stages_preserve_shell_state_and_check(self):
+        self.build_fixture(["any"], {"prepare": True, "build": False, "package": True})
+
+    def test_reconnect_for_build_and_offline_package(self):
+        self.build_fixture(["any"], {"prepare": False, "build": True, "package": False})
+
+    def test_all_stages_offline(self):
+        self.build_fixture(["any"], False)
+
+    def build_fixture(self, arches, network=True):
         with tempfile.TemporaryDirectory(prefix="caur-test-") as temp:
             root = Path(temp)
             definition = root / "definition"
@@ -83,6 +92,7 @@ class ArchIntegration(unittest.TestCase):
             source = b"caur integration fixture\n"
             (definition / "fixture-1.0.txt").write_bytes(source)
             checksum = hashlib.sha256(source).hexdigest()
+            policy = a.build_network({"build": {"network": network}})
             (definition / "PKGBUILD").write_text(f"""pkgname=caur-fixture
 pkgver=1.0
 pkgrel=1
@@ -93,7 +103,29 @@ depends_x86_64=('glibc')
 depends_aarch64=('caur-nonexistent-arm-dependency')
 source=("fixture-$pkgver.txt")
 sha256sums=('{checksum}')
+assert_network() {{
+    local connected=0
+    if awk '$2 == "00000000" {{ found=1 }} END {{ exit !found }}' /proc/net/route; then
+        connected=1
+    fi
+    test "$connected" = "$1"
+}}
+prepare() {{
+    shared_state=preserved
+    printf '%s' prepared > "$srcdir/prepared"
+    assert_network {int(policy["prepare"])}
+}}
+build() {{
+    test "$shared_state" = preserved
+    assert_network {int(policy["build"])}
+}}
+check() {{
+    test "$shared_state" = preserved
+    assert_network {int(policy["build"])}
+}}
 package() {{
+    test "$(cat "$srcdir/prepared")" = prepared
+    assert_network {int(policy["package"])}
     install -Dm644 "$srcdir/fixture-$pkgver.txt" "$pkgdir/usr/share/caur-fixture/fixture.txt"
 }}
 """)
@@ -103,6 +135,7 @@ package() {{
             self.assertEqual(info["architectures"], arches)
             self.assertNotIn("caur-nonexistent-arm-dependency", info["dependencies"])
             entry = {"name": "caur-fixture", "_path": definition, "_info": info}
+            entry["build"] = {"network": network}
             output = root / "artifacts"
             metadata = a.build(entry, output)
             self.assertEqual(metadata["name"], "caur-fixture")

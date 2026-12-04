@@ -12,7 +12,8 @@ description: Understand caur's isolation, signing policy, supported formats, and
 - Stable GitHub Releases as the automatic update source.
 - A restricted, deterministic single-output-package PKGBUILD format.
 - Template 1.1.0 archive onboarding with multi-pattern discovery and recursive
-  package-definition layouts; archive packages use schema 2.
+  package-definition layouts; legacy archive packages use schema 2 and new
+  template 2.0.0 imports use schema 3.
 
 caur is not an AUR publisher, a general PKGBUILD interpreter, or a replacement
 for pacman. Additional architectures, computed/VCS versions,
@@ -27,7 +28,11 @@ Untrusted package definitions never run on the maintainer host. Builds use
 disposable Arch containers without host home directories, signing material,
 update credentials, deployment credentials, or a mounted Docker socket.
 
-Source/dependency retrieval uses the network; packaging runs offline.
+Template 2.0.0 enables network access throughout builds by default. Package schema
+3 can restrict prepare/build/package individually; check follows build. Network
+access includes external and Docker-reachable local services. Stage policies
+apply to the whole container, not individual background processes or hostile
+recipes tampering with makepkg internals. Metadata inspection remains offline.
 Arch release archives are expanded only in isolated containers after bounded
 header validation. Links, special files, traversal and duplicate paths fail.
 Nested application archives are not automatically expanded during discovery.
@@ -75,8 +80,8 @@ account and disposable consumer environment.
   against the public HTTPS endpoint is not yet repeated by automation.
 - No automatic deduplicated update-failure tracking issues.
 - No automatic credential-expiry notifications.
-- Only migration `archive-assets-1.1.0` from the explicitly fingerprinted 1.0.0
-  executable baseline is shipped; modified/older executable automation requires
+- Migration `build-network-2.0.0` accepts the specified 1.1.0 executable baselines;
+  the supported 1.0.0 path includes `archive-assets-1.1.0` first. Other automation requires
   reconciliation. Documentation differences do not block migration.
 - Archive discovery does not fix application-specific recipe incompatibilities
   or independently authenticate an upstream signing key.

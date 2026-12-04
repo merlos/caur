@@ -18,7 +18,7 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | `caur refresh [NAME]` | Dispatches the update workflow for one or all enabled packages | [Update](../../packages/update/) |
 | `caur package remove NAME` | Disables updates/catalog entry while preserving published binaries | [Remove](../../packages/remove/) |
 | `caur package remove NAME --purge` | Requests exclusion of all its versions from the next active publication | [Purge](../../packages/remove/) |
-| `caur upgrade [--to VERSION] [--pages-url HTTPS_URL]` | Migrates the supported 1.0.0 baseline to 1.1.0 on a branch and opens a PR, optionally including a verified custom Pages endpoint; current 1.1.0 is a no-op without an override | [Upgrade](../../operations/upgrade/) |
+| `caur upgrade [--to VERSION] [--pages-url HTTPS_URL]` | Migrates supported 1.0.0/1.1.0 baselines to 2.0.0 on a branch and opens a PR, disclosing network-enabled build defaults and optionally including a verified custom Pages endpoint; current 2.0.0 is a no-op without an override | [Upgrade](../../operations/upgrade/) |
 
 ## Initialization options
 

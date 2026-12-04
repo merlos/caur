@@ -14,9 +14,21 @@ const ARCHIVE_MIGRATION: [(&str, &str); 1] = [(
     ".caur/automation.py",
     "3fa0d898a9082c0cc575a303d0626a2356646f16",
 )];
+const NETWORK_BASELINES: &[&str] = &[
+    "dd96591e324ca8b47aded998d68e535d8f009331",
+    "e58e7f277fc802fdf3f049c008cffab9c6679e86",
+];
+
+fn migration_name(version: &str) -> &'static str {
+    if version == "1.0.0" {
+        "archive-assets-1.1.0+build-network-2.0.0"
+    } else {
+        "build-network-2.0.0"
+    }
+}
 
 fn migration_preflight(repo: &config::Managed) -> Result<()> {
-    if repo.metadata.template_version != "1.0.0" {
+    if !matches!(repo.metadata.template_version.as_str(), "1.0.0" | "1.1.0") {
         bail!(
             "no tested migration from {} to {}; no files changed",
             repo.metadata.template_version,
@@ -37,8 +49,13 @@ fn migration_preflight(repo: &config::Managed) -> Result<()> {
         }
         config::regular(&path)?;
         let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
-        if actual.trim() != expected {
-            bail!("{relative} differs from the supported 1.0.0 baseline; preserve your edits and reconcile them before migration archive-assets-1.1.0");
+        let supported = if repo.metadata.template_version == "1.0.0" {
+            actual.trim() == expected
+        } else {
+            NETWORK_BASELINES.contains(&actual.trim())
+        };
+        if !supported {
+            bail!("{relative} differs from the supported {} baseline; preserve your edits and reconcile them before migration {}", repo.metadata.template_version, migration_name(&repo.metadata.template_version));
         }
     }
     Ok(())
@@ -146,6 +163,8 @@ Local changes
   • Preserve your maintainer notes and add the new guidance.
   • Regenerate README and website content.
   • Validate the updated repository.
+  • Enable network access by default for prepare/build/package.
+    Review each package; schema 3 build.network can disable individual stages.
 
 Git and GitHub
   • Create migration branch: {branch}
@@ -181,7 +200,9 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
     {
         bail!("upgrade requires a clean working tree; preserve and commit your changes first");
     }
-    let branch = "caur/upgrade/archive-assets-1.1.0";
+    let migration_id = migration_name(&repo.metadata.template_version);
+    let branch = format!("caur/upgrade/{migration_id}");
+    let branch = branch.as_str();
     // Reject an existing branch instead of resetting it.
     if crate::command_at(
         "git",
@@ -249,7 +270,7 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
             "commit.gpgsign=false",
             "commit",
             "-m",
-            "Upgrade caur template to 1.1.0 (archive-assets-1.1.0)",
+            &format!("Upgrade caur template to {TEMPLATE} ({migration_id})"),
         ],
         &repo.root,
     )?;
@@ -260,9 +281,25 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
         &repo.root,
     )?;
     crate::progress::action("Opening the migration pull request for review...");
-    let output = crate::command_at("gh", &["pr", "create", "--repo", &repo.config.slug(),
-        "--base", base, "--head", branch, "--title", "Upgrade caur template to 1.1.0",
-        "--body", "Migration archive-assets-1.1.0 adds safe Arch source-release archive discovery and saved multi-pattern update policies. Existing schema-1 checkout packages are unchanged. Review generated automation and documentation before merging. Local schema/docs validation passed; clean builds, signing and live publication remain separate checks. To abandon before merging, retain or explicitly remove this branch; main and published files have not been changed."], &repo.root)?;
+    let body = format!("Migrations: {migration_id}. Template 2.0.0 enables build networking by default, including existing packages. Package schema 3 accepts boolean or prepare/build/package network policies; omitted stages default to true. check() follows build. Existing schema-1/2 metadata stays unchanged. Review network exposure and set explicit offline policies before merging if needed. No host home, Docker socket or secrets are passed to containers. Local schema/docs validation passed; clean builds, signing and live publication remain separate checks. To abandon before merging, retain or explicitly remove this branch; main and published files have not been changed.");
+    let output = crate::command_at(
+        "gh",
+        &[
+            "pr",
+            "create",
+            "--repo",
+            &repo.config.slug(),
+            "--base",
+            base,
+            "--head",
+            branch,
+            "--title",
+            &format!("Upgrade caur template to {TEMPLATE}"),
+            "--body",
+            &body,
+        ],
+        &repo.root,
+    )?;
     crate::progress::summary(
         &format!("Template {TEMPLATE} migration pull request opened."),
         &[("Migration PR", output.trim()), ("Branch", branch)],
@@ -538,7 +575,7 @@ mod tests {
         assert!(first.starts_with("Custom introduction\n"));
         assert!(first.ends_with("Custom footer\n"));
         let metadata: Metadata = config::read(&repo.root.join(".caur.yaml")).unwrap();
-        assert_eq!(metadata.template_version, "1.1.0");
+        assert_eq!(metadata.template_version, TEMPLATE);
         assert_eq!(metadata.created_by, "1.0.0");
         assert_eq!(
             fs::read_to_string(repo.root.join(".caur/automation.py")).unwrap(),

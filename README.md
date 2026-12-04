@@ -292,8 +292,9 @@ These build and publish your packages; they are separate from the tests used
 to develop caur itself.
 
 1. **Validate changes.** Pull requests check definitions and metadata in isolated
-   Arch environments. Source/dependency retrieval has network access; the
-   packaging phase runs offline. PR builds receive no signing or update secrets.
+   Arch environments. Template 2.0.0 enables networking throughout builds by
+   default; package schema 3 can restrict individual stages. PR builds receive
+   no signing or update secrets.
 2. **Prepare updates for review.** Scheduled runs or `caur refresh` check stable
    GitHub Releases. Arch's `vercmp` determines whether a version is newer.
    For supported literal-version definitions, automation updates the version,
@@ -321,8 +322,33 @@ Third-party Actions are pinned to immutable commits. Verify actual GitHub settin
 before publishing; generated configuration is not a substitute for that check.
 
 `upgrade` concerns generated repository **templates**, not installing a newer
-caur executable. Template 1.1.0 is current; the supported 1.0.0 baseline upgrades
-through migration `archive-assets-1.1.0`. Unshipped paths fail without changes.
+caur executable. Template 2.0.0 is current; supported fingerprinted 1.1.0 baselines
+upgrade through `build-network-2.0.0`. The supported 1.0.0 path first includes
+`archive-assets-1.1.0`. Unshipped paths fail without changes. Upgrade confirmation
+discloses that existing packages also become network-enabled.
+
+### Build network settings
+
+In `packages/NAME/package.yaml`, keep the existing metadata and set
+`schema_version: 3` to configure networking:
+
+```yaml
+build:
+  network:
+    prepare: true
+    build: false
+    package: false
+```
+
+Omitted stages default to `true`. `network: true`/`false` applies to all stages;
+`check()` follows `build`. This requires template 2.0.0; update the managed
+repository through a reviewed upgrade, not just the local CLI.
+Setup/dependency/source retrieval remains online. Metadata and archive inspection
+remain offline. One makepkg invocation preserves shell state and fakeroot.
+Build progress reports policies; offline failures suggest explicit settings and
+never retry online automatically. Scripts can access external and Docker-reachable
+local services. Stage policies apply container-wide, including background tasks;
+they are not a hostile-recipe sandbox. No home, Docker socket or secrets are mounted.
 
 ## Verification status and limitations
 
@@ -330,6 +356,9 @@ Local Rust/Python tests cover schemas, parsers, templates, mocked automation,
 real GnuPG signing, hidden terminal prompts, and checkpointed initialization
 with fake GitHub/remote pushes and isolated GPG homes. Opt-in Docker tests cover
 isolated Arch metadata, clean builds, and repository database creation.
+The new stage-network controller is covered by isolated protocol/policy tests;
+real Docker verification of stage transitions and shell-state preservation is
+pending while container dependency installation completes.
 Package-add display tests use fake tools and pseudo-terminals to cover persistent
 action messages, bounded subprocess redraws, verbosity, confirmations and
 cancellation cleanup; live Git/Docker progress remains unverified.
@@ -347,9 +376,9 @@ the current defaults; `init --resume` does not reconfigure completed initializat
 The initial implementation conservatively rejects unsupported release patterns
 and computed PKGBUILDs. Release versions must also have monotonic publication
 timestamps; conflicting data is a failure, not “no update.” Container isolation
-requires a trusted Docker daemon and disposable runners. Build source retrieval
-has network access; packaging runs offline. This does not yet enforce a source-
-URL allowlist during retrieval. The consumer smoke test uses loopback HTTP for
+requires a trusted Docker daemon and disposable runners. Networking defaults to
+enabled throughout builds on template 2.0.0, with per-stage offline settings.
+This does not enforce a source-URL allowlist. The consumer smoke test uses loopback HTTP for
 the assembled artifact and separately verifies deployed HTTPS bytes/signatures;
 it does not yet repeat the full installation against the public HTTPS endpoint.
 Update errors remain in searchable workflow logs; automatic deduplicated failure

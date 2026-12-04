@@ -111,6 +111,21 @@ Do not create duplicate `agents.md` or `specs.md` files.
   `packages/*/package.yaml`; do not introduce a global package registry.
 - Generated-output changes require an explicit template-version and migration
   decision under the specification. Do not invent historical migrations.
+- Current template **2.0.0** enables networking by default for all build stages.
+  Package schema 3 adds optional `build.network` as a boolean or strict
+  prepare/build/package mapping; omitted stages default true, check follows build.
+  Schemas 1/2 remain accepted unchanged without explicit build settings.
+  New imports on template 2.0.0 use schema 3, with optional archive provenance;
+  legacy template imports retain their schema 1/2 rules.
+  `templates/automation.py` uses a single makepkg invocation with root-owned
+  configuration/supervisor helpers and host-controlled Docker network checkpoints.
+  Preserve shell state, fakeroot, checks and offline metadata/archive inspection.
+  Policies are container-wide, not a hostile-recipe/per-process sandbox.
+  `src/templates.rs` migration `build-network-2.0.0` accepts only the fingerprinted
+  1.1.0 baselines specified in specs/spec.md; the 1.0.0 path includes the archive
+  migration first. Upgrade confirmation must disclose the new network default.
+  `tests/test_build_network.py` covers strict policy parsing and protocol/progress;
+  `tests/test_docker.py` covers route changes, shell state, checks and artifacts.
 
 ## Security
 

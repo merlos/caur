@@ -237,10 +237,16 @@ class Schemas(unittest.TestCase):
                     for schema, archive, template, valid in [
                             (1, None, "1.0.0", True), (1, None, "1.1.0", True),
                             (2, policy, "1.1.0", True), (1, policy, "1.1.0", False),
-                            (2, None, "1.1.0", False), (2, policy, "1.0.0", False)]:
+                            (2, None, "1.1.0", False), (2, policy, "1.0.0", False),
+                            (1, None, "2.0.0", True), (2, policy, "2.0.0", True),
+                            (3, None, "2.0.0", True), (3, policy, "2.0.0", True),
+                            (3, None, "1.1.0", False), (3, policy, "1.0.0", False)]:
                         package["schema_version"] = schema
                         metadata["template_version"] = template
                         package["source"].pop("release_archive", None)
+                        package.pop("build", None)
+                        if schema == 3:
+                            package["build"] = {"network": {"build": False}}
                         if archive is not None:
                             package["source"]["release_archive"] = archive
                         (root / ".caur.yaml").write_text(a.yaml.safe_dump(metadata))

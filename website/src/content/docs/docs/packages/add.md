@@ -106,7 +106,9 @@ archives are not expanded during discovery.
 One supported definition is proposed. Multiple require interactive selection or
 explicit `--asset NAME` / `--pkgbuild PATH`; `--yes` never picks arbitrarily.
 Saved concrete patterns govern future updates. Archive tag, commit, asset name,
-SHA256 and definition path record onboarding provenance in package schema 2.
+SHA256 and definition path record onboarding provenance in package schema 2
+on legacy templates, or schema 3 on template 2.0.0. New checkout imports on
+template 2.0.0 also use schema 3, allowing optional build-network settings.
 
 **Discovery is not a guarantee of build compatibility.** For example, Agenthub's
 current upstream recipe also needs reviewed bundled-source, dependency-
