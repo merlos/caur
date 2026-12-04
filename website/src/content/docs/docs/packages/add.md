@@ -24,14 +24,17 @@ From the root of your managed repository, start with a clean working tree:
 
 ```sh
 git switch -c add-example
-caur package add owner/project
+caur package add github-user/project-repo
 ```
 
-A full GitHub URL also works. If multiple PKGBUILDs exist, select the relative
+Replace `github-user/project-repo` with the GitHub user or organization and
+repository containing the package definition, not your managed repository.
+A full URL such as `https://github.com/github-user/project-repo` also works.
+If multiple PKGBUILDs exist, select the relative
 path explicitly:
 
 ```sh
-caur package add owner/project --pkgbuild packaging/PKGBUILD
+caur package add github-user/project-repo --pkgbuild packaging/PKGBUILD
 ```
 
 caur inspects an immutable revision, validates the definition, generates

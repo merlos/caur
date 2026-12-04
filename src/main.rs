@@ -1,7 +1,10 @@
 mod config;
 mod doctor;
 mod github;
+mod initialization;
+mod interrupt;
 mod package;
+mod progress;
 mod signing;
 mod templates;
 
@@ -55,6 +58,9 @@ enum Commands {
         /// Optional expected full fingerprint; must match the existing signing key.
         #[arg(long)]
         expected_fingerprint: Option<String>,
+        /// Resume a checkpointed initialization from the same parent directory.
+        #[arg(long)]
+        resume: bool,
     },
     Package {
         #[command(subcommand)]
@@ -77,7 +83,10 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum PackageCommands {
+    /// Import a package definition from a public GitHub repository.
     Add {
+        /// Package source as github-user/project-repo or a full GitHub URL.
+        #[arg(value_name = "github-user/project-repo")]
         github_repository: String,
         /// Select a relative PKGBUILD path when the source contains multiple candidates.
         #[arg(long)]
@@ -112,12 +121,14 @@ fn run() -> Result<()> {
             generate_key: _,
             email,
             expected_fingerprint,
-        } => init(
+            resume,
+        } => initialization::run(
             &repository_name,
             owner,
             signing_key,
             email,
             expected_fingerprint,
+            resume,
         ),
         Commands::Package { command } => {
             let repo = config::Managed::load()?;
@@ -239,100 +250,8 @@ impl Cli {
     }
 }
 
-fn init(
-    name: &str,
-    owner: Option<String>,
-    key: Option<String>,
-    email: Option<String>,
-    expected: Option<String>,
-) -> Result<()> {
-    if !std::io::IsTerminal::is_terminal(&io::stdin()) {
-        bail!("caur init requires an interactive terminal; run it from a terminal to review and confirm repository creation");
-    }
-    config::validate_repo_name(name)?;
-    dependencies(&["git", "gh", "gpg", "docker", "python3", "vercmp", "makepkg"])?;
-    github::auth()?;
-    let owner = match owner {
-        Some(owner) => owner,
-        None => github::api("user")?["login"]
-            .as_str()
-            .context("GitHub user has no login")?
-            .to_owned(),
-    };
-    config::validate_owner(&owner)?;
-    let target = std::env::current_dir()?.join(name);
-    if target
-        .symlink_metadata()
-        .is_ok_and(|m| m.file_type().is_symlink())
-    {
-        bail!("target directory must not be a symbolic link");
-    }
-    if target.exists() && (!target.is_dir() || fs::read_dir(&target)?.next().is_some()) {
-        bail!(
-            "{} is not an empty directory; choose another repository name",
-            target.display()
-        );
-    }
-    github::ensure_absent(&format!("{owner}/{name}"))?;
-    let generate = key.is_none();
-    let secrets = signing::Inputs::read(key, email, expected)?;
-    // Permission checks happen before local files, signing keys, or remote resources are created.
-    github::validate_automation_token(&secrets.token, &owner, name)?;
-    confirm(&format!("Create {} and public GitHub repository {owner}/{name}; {};\nconfigure protected publication environment, secrets, branch review and Pages; commit and push the initial scaffold.\nUpdate schedule: 17 4 * * *; architecture: x86_64; retention: 2 versions; warning budget: 1 GiB.",
-        target.display(), if generate { "generate a passphrase-protected two-year Ed25519 key" } else { "export the confirmed existing signing key" }), false)?;
-    let mut remote_created = false;
-    let mut key_location = None;
-    let result = (|| -> Result<()> {
-        let signing = secrets.prepare(name)?;
-        key_location = Some(signing.location.clone());
-        fs::create_dir_all(&target)?;
-        command_at("git", &["init", "-b", "main"], &target)?;
-        let repo = config::Repository::new(&owner, name, &signing.fingerprint);
-        templates::scaffold(&target, &repo, &signing.public_key)?;
-        command_at(
-            "gh",
-            &[
-                "repo",
-                "create",
-                &repo.slug(),
-                "--public",
-                "--description",
-                "Signed custom Arch Linux package repository",
-                "--source",
-                ".",
-                "--remote",
-                "origin",
-            ],
-            &target,
-        )?;
-        remote_created = true;
-        github::configure(&repo, &signing, &secrets)?;
-        command_at("git", &["add", "."], &target)?;
-        command_at(
-            "git",
-            &["commit", "-m", "Initialize caur repository"],
-            &target,
-        )?;
-        command_at("git", &["push", "-u", "origin", "main"], &target)?;
-        github::protect_branch(&repo)?;
-        println!("Repository: https://github.com/{}\nPages: {}\nFingerprint: {}\nPrivate key: {}\nSecrets: CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication environment), CAUR_UPDATE_TOKEN (update-automation environment)\nNext: review docs/maintainers.md, confirm environment reviewers, and run caur package add owner/project.",
-            repo.slug(), repo.github.pages_url, signing.fingerprint, signing.location);
-        Ok(())
-    })();
-    if let Err(error) = result {
-        eprintln!("Initialization incomplete.\nLocal directory: {} ({})\nGitHub repository: https://github.com/{owner}/{name} ({})",
-            target.display(), if target.exists() { "exists" } else { "not created" },
-            if remote_created { "created" } else { "not created by this command; inspect GitHub if the request timed out" });
-        if let Some(location) = key_location {
-            eprintln!("Private key retained outside repository: {location}");
-        }
-        eprintln!("Recovery: inspect the scaffold and docs/maintainers.md; finish secret/Pages/branch setup with gh, then commit and push. No automatic cleanup was attempted. Remove only resources you have verified belong to this attempt.");
-        return Err(error);
-    }
-    Ok(())
-}
-
 pub fn confirm(plan: &str, yes: bool) -> Result<()> {
+    interrupt::check()?;
     println!("{plan}");
     if yes {
         return Ok(());
@@ -340,10 +259,11 @@ pub fn confirm(plan: &str, yes: bool) -> Result<()> {
     if !std::io::IsTerminal::is_terminal(&io::stdin()) {
         bail!("confirmation requires a terminal; provide all required inputs and --yes");
     }
-    print!("Continue? [y/N] ");
+    progress::prompt("Continue? [y/N] ");
     io::stdout().flush()?;
     let mut answer = String::new();
     io::stdin().read_line(&mut answer)?;
+    interrupt::check()?;
     if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
         bail!("cancelled; no further changes applied");
     }
@@ -367,11 +287,13 @@ pub fn command(program: &str, args: &[&str]) -> Result<String> {
 }
 
 pub fn command_at(program: &str, args: &[&str], root: &Path) -> Result<String> {
+    interrupt::check()?;
     let output = Command::new(program)
         .args(args)
         .current_dir(root)
         .output()
         .with_context(|| format!("could not run {program}; install it and retry"))?;
+    interrupt::check()?;
     if !output.status.success() {
         bail!(
             "{program} operation failed in {}: {}",
@@ -388,6 +310,7 @@ pub fn secret_command(
     input: &[u8],
     env: Option<(&str, &str)>,
 ) -> Result<String> {
+    interrupt::check()?;
     let mut cmd = Command::new(program);
     cmd.args(args)
         .stdin(Stdio::piped())
@@ -405,6 +328,7 @@ pub fn secret_command(
         .context("missing secret input pipe")?
         .write_all(input)?;
     let output = child.wait_with_output()?;
+    interrupt::check()?;
     // Intentionally discard diagnostics that might echo a credential.
     if !output.status.success() {
         bail!("{program} credential operation failed; verify credentials and permissions (secret diagnostics suppressed)");

@@ -147,6 +147,8 @@ fn init_rejects_yes_in_every_position_before_external_operations() {
         vec!["init", "--yes", "test-repo"],
         vec!["init", "--yes"],
         vec!["-y", "init"],
+        vec!["init", "--resume", "--yes"],
+        vec!["--yes", "init", "--resume"],
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_caur"))
             .args(&args)
@@ -203,6 +205,21 @@ fn init_help_does_not_offer_yes() {
     assert!(help.contains("[REPOSITORY_NAME]"), "{help}");
     assert!(help.contains("caur-repo"), "{help}");
     assert!(help.contains("default unless --signing-key"), "{help}");
+    assert!(help.contains("--resume"), "{help}");
+}
+
+#[test]
+fn package_add_help_explains_github_source_placeholder() {
+    let output = Command::new(env!("CARGO_BIN_EXE_caur"))
+        .args(["package", "add", "--help"])
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("<github-user/project-repo>"), "{help}");
+    assert!(help.contains("or a full GitHub URL"), "{help}");
+    assert!(!help.contains("GITHUB_REPOSITORY"), "{help}");
 }
 
 #[test]

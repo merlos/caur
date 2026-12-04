@@ -12,8 +12,8 @@ In your managed repository's GitHub settings, verify protection for the default
 branch recorded in `repository.yaml`:
 
 - Require the `validate` check.
-- Require at least one approving review.
-- Dismiss stale approvals when new commits arrive.
+- PR approvals are not required by default.
+- Review your own diffs and check results, including bot-created updates.
 - Disallow force pushes and deletion.
 - Enforce the protection for administrators.
 
@@ -26,12 +26,18 @@ Under **Settings → Environments**:
 
 | Environment | What to verify |
 | --- | --- |
-| `publication` | Deployments restricted to protected branches; required reviewers; private signing key and passphrase stored here only |
+| `publication` | Deployments restricted to protected branches; no mandatory reviewers; private signing key and passphrase stored here only |
 | `update-automation` | Restricted to protected branches; scoped PAT stored here only |
 
 Do not use repository-wide secrets for the PAT or signing material. A
 same-repository pull request could otherwise change a workflow to request them.
 Pull-request builds must not receive either environment's secrets.
+
+For an optional manual publication gate,
+add yourself as a required reviewer and leave **Prevent self-review** disabled:
+otherwise you cannot approve your own runs.
+Initialization does not configure reviewer rules; inspect any existing rules
+when resuming an interrupted setup.
 
 ## 3. Check Pages and token access
 
@@ -54,7 +60,7 @@ The generated files are:
 Keep third-party Actions pinned to immutable commits. Review workflow changes
 as security-sensitive code.
 
-**Done when:** protection, reviewer policy, secret placement, Pages settings,
+**Done when:** protection, any optional approval policy, secret placement, Pages settings,
 and actual credential access have been verified—not just requested.
 
 **Next:** [Add a package](../../packages/add/).

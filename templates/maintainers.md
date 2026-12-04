@@ -29,37 +29,64 @@ the revocation certificate outside this repository. Back up the private key,
 passphrase, and revocation certificate separately and securely.
 
 GitHub does not provide an API to create fine-grained PATs or introspect their
-complete configured permissions. Create one at
-https://github.com/settings/personal-access-tokens/new with only this repository
-selected and Contents and Pull requests read/write. Expiry is recommended.
+complete configured permissions. After confirming the plan, `caur init` creates
+the empty remote, then displays a supported prefilled creation link and numbered
+steps. The PAT lets trusted automation push package-update branches and open
+reviewable pull requests; it is not a signing or deployment credential.
+The link prefills name, description, owner, suggested 45-day expiry, and Contents
+and Pull requests read/write. Select only this repository manually; organization
+approval may also be required. Expiry is recommended, not mandatory; the link
+does not prove the token's actual expiry.
 Confirm that scope when prompted, or set
 `CAUR_TOKEN_SCOPE_CONFIRMED=owner/repository` after reviewing it.
-GitHub may require creation of the repository before it can be selected in the
-token settings. In that case initialization stops with a partial-resource report:
-select the new repository in the token settings and finish setup as below.
 Do not broaden the token to all repositories to work around this limitation.
 
-To resume a partial initialization, inspect `git status`, the public remote, and
-GitHub settings. Set `CAUR_UPDATE_TOKEN` with `gh secret set CAUR_UPDATE_TOKEN --env update-automation`
+Initialization displays `[N/10]` stages and announces operations before running
+them. Colors respect `NO_COLOR` and are disabled for redirected output.
+Actions remain disabled during setup and are enabled only after the scaffold
+push and branch-protection verification. Enabling Actions does not replay the
+initial push; review settings before an authorized manual workflow run.
+
+Cancellation retains created resources and reports their state. From the
+original parent directory, use `caur init REPOSITORY --resume`. The private
+`.caur-init-REPOSITORY.json` sibling checkpoint contains only non-secret
+metadata. Supply credentials again; resume verifies immutable identities,
+retained keys, local files, and remote refs before proceeding. It never
+overwrites unrelated edits, creates another valid retained key, or force-pushes.
+An uncertain creation request requires explicit confirmation before adopting
+the verified empty repository. A stale `.caur-init-REPOSITORY.lock` after an
+uncatchable termination must be inspected; remove it only when no initializer
+is running. Inspect partial keyrings/files rather than replacing them blindly.
+If you generated a token but did not paste it, retain it securely or revoke it
+in GitHub; caur cannot revoke a token it never received.
+
+For older setups without a checkpoint, inspect `git status`, the public remote,
+and GitHub settings and recover manually. Set `CAUR_UPDATE_TOKEN` with
+`gh secret set CAUR_UPDATE_TOKEN --env update-automation`
 (reads stdin). Set `CAUR_SIGNING_KEY` (armored secret export) and
 `CAUR_SIGNING_PASSPHRASE` in the **publication** environment using
 `gh secret set NAME --env publication`. Secret values must be supplied via stdin,
 never `--body`. Enable Pages with GitHub Actions as its build source. Commit and
 push only the reviewed scaffold, then configure default-branch protection:
-require `validate`, one approving review, stale-review dismissal, no force
-pushes or deletion, and administrator enforcement.
+require `validate`, no force pushes or deletion, and administrator enforcement.
+PR approvals are not required. Review your own diffs and validation results
+before merging, including bot-created updates.
 Check the publication environment restricts deployments to protected branches.
 Also restrict **update-automation** to protected branches and store the PAT only
 there, never as a repository-wide secret: same-repository PRs could otherwise
 alter a workflow to request it.
-Add required reviewers under Settings → Environments → publication. Organization
-reviewer policy and PAT approval can require an administrator. Do not report
-setup complete until all settings and credential access have been verified.
+Publication reviewers are optional. For a
+manual approval gate, add yourself under Settings → Environments → publication.
+Leave **Prevent self-review** disabled so you can approve your own runs.
+Organization policies and PAT approval may need an administrator.
+Do not report setup complete until all settings and credential access are verified.
 
 ## Daily operations
 
-- `caur package add owner/project [--pkgbuild path/PKGBUILD]`: inspect and import
-  one strict single-package definition at a pinned onboarding commit.
+- `caur package add github-user/project-repo [--pkgbuild path/PKGBUILD]`: inspect and import
+  one strict single-package definition at a pinned onboarding commit. Replace
+  `github-user/project-repo` with the package source's GitHub user or organization
+  and repository name; a full GitHub URL also works.
 - Review the complete source, local diff, and container logs; commit and open a
   pull request. Imported PKGBUILDs are now authoritative, not mirrored upstream.
 - `caur package remove NAME`: disable updates and the catalog entry while keeping

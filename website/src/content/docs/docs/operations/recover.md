@@ -11,6 +11,32 @@ logs, without broadening credentials or overwriting local work.
 `caur init` can create local files, a key, or a public GitHub repository before
 a later GitHub configuration step fails. Read its resource report first.
 
+For checkpointed setups, run from the **original parent directory**:
+
+```sh
+caur init REPOSITORY --resume
+```
+
+The private `.caur-init-REPOSITORY.json` checkpoint is beside, not inside, the
+managed repository. It stores only non-secret resource identities, signing
+choices/key location, and progress metadata. Supply credentials again on resume.
+caur verifies immutable account/repository identity and remote refs, reuses a
+validated retained signing key and initial commit, and refuses modified or
+unrelated local files instead of overwriting them.
+
+Cancellation does not delete resources. An ambiguous creation request requires
+inspection and explicit confirmation before adopting a matching empty repository.
+A partial keyring or partially written file may need manual inspection. An
+uncatchable interruption can leave `.caur-init-REPOSITORY.lock`; remove it only
+after confirming no initializer is running. If a token was generated in the
+browser but never pasted, retain it securely for resume or revoke it in GitHub.
+
+Actions stay disabled until branch protection succeeds. If cancellation happens
+during the final stage, inspect the actual Actions/protection settings before
+running workflows. Enabling Actions does not replay the initial scaffold push.
+
+For older setups **without a checkpoint**, recover manually:
+
 1. Inspect the reported local directory, `git status`, the remote, and GitHub
    settings. Preserve any key and revocation certificate already created.
 2. If GitHub now allows selecting the repository, update the fine-grained PAT
@@ -34,11 +60,20 @@ a later GitHub configuration step fails. Read its resource report first.
    in the repository. Verify the private key matches the committed fingerprint.
 5. Set Pages source to GitHub Actions, review the scaffold, and commit and push
    only the intended files if that stage was not completed.
-6. Finish the [security checklist](../../start/secure/), including reviewers
-   and actual token access.
+6. Finish the [security checklist](../../start/secure/), including branch
+   protection, any optional approval gate, and actual token access.
 
-Version 1 has no `caur resume` command. Do not rerun initialization against
-existing resources or delete them just to make the command succeed.
+There is no separate `caur resume` command: use `caur init REPOSITORY --resume`
+only for a checkpointed attempt. Do not delete existing resources just to make
+fresh initialization succeed.
+
+This build does not support resuming earlier in-progress scaffolds with the old
+maintainer document; differing files are rejected, not overwritten.
+For already-completed setups, adopt the current defaults manually in GitHub settings:
+keep `validate`, administrator enforcement, and force-push/deletion restrictions,
+but remove mandatory PR approvals. Publication reviewers are optional; leave
+self-review prevention disabled if you are your own reviewer.
+Completed `init --resume` does not reconfigure protection or reviewer rules.
 
 ## Diagnose an update failure
 

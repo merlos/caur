@@ -30,13 +30,16 @@ caur init my-repo --owner my-org
 The GitHub repository must not already exist. The local target must be absent
 or empty.
 
-## 2. Answer the setup prompts
+## 2. Confirm the plan and answer the setup prompts
 
 - **Email:** supply the identity you want on the dedicated signing key.
-- **Update PAT:** create a fine-grained token at
-  [GitHub's token settings](https://github.com/settings/personal-access-tokens/new).
-  Select **only the managed repository**, with **Contents** and
-  **Pull requests** read/write. Expiry is recommended.
+- **Plan:** review and confirm before any local or remote mutation.
+- **Update PAT:** caur creates an empty remote, then prints a prefilled
+  [GitHub creation link](https://github.com/settings/personal-access-tokens/new)
+  and numbered instructions. This token lets trusted update automation push
+  package-update branches and open reviewable pull requests; it does not sign
+  packages or deploy Pages. Select **only the managed repository**, with
+  **Contents** and **Pull requests** read/write.
 - **Signing passphrase:** enter a nonempty passphrase twice for the new key.
 - **PAT scope:** explicitly confirm that you reviewed the selected repository
   and permissions.
@@ -45,13 +48,18 @@ or empty.
 PAT and passphrase input is hidden. Cancelling a secret prompt stops setup;
 it does not switch to visible input.
 
-:::caution[New-repository PAT selection]
-GitHub may not let you select the target repository until it exists. caur cannot
-create fine-grained PATs for you or bypass that restriction. If setup creates
-resources and then reports incomplete configuration, follow
-[Recover partial initialization](../../operations/recover/#finish-partial-initialization).
-Never broaden the PAT to all repositories.
+:::note[Supported PAT prefill]
+The link prefills token name, description, resource owner, a suggested 45-day
+expiry, and the required permissions. Repository selection and organization
+approval remain manual. Review the expiration; organization policy may restrict
+it, and the suggested link does not establish the generated token's actual expiry.
+The repository exists before the PAT prompt, so you can select it without
+broadening access. Never select all repositories.
 :::
+
+Initialization shows ten `[N/10]` stages and announces operations before running
+them. Colors are terminal-aware; set `NO_COLOR=1` to disable them. Cancellation
+retains completed resources and prints a recovery report, not an automatic deletion.
 
 Initialization is interactive-only: stdin must be a terminal, and `--yes` / `-y`
 are rejected even before `init`. Supplying credentials through environment
@@ -104,8 +112,19 @@ Initialization is the exception to caur's no-commit/no-push rule: it creates
 GitHub resources and commits and pushes the scaffold after confirmation.
 Read `docs/maintainers.md` in the new repository.
 
-If setup failed, inspect the resources listed in the error report before doing
-anything else. **Do not rerun `init` blindly** against an existing target.
+GitHub Actions remain disabled until the scaffold is pushed and branch protection
+is verified. Enabling Actions does not replay the initial push; inspect the
+security settings before an authorized manual workflow run.
+
+If setup failed, inspect the resource report, then resume from the original
+parent directory:
+
+```sh
+caur init my-repo --resume
+```
+
+Resume rereads credentials, checks remote identity/history, reuses retained keys,
+and refuses modified local files. See [recovery](../../operations/recover/).
 
 **Next:** [Secure GitHub settings](../secure/), then
 [add a package](../../packages/add/).

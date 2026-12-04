@@ -23,6 +23,13 @@ The binary is `target/release/caur`. Put the built binary on your `PATH` using
 your preferred installation method, or use its absolute path in the guides.
 This builds **caur itself**, not packages for your managed repository.
 
+Alternatively, install into `~/.cargo/bin` from the source checkout:
+
+```sh
+cargo install --path . --locked
+caur --help
+```
+
 For an installable local Arch package, follow
 [Package and release caur](../../development/package/).
 
@@ -57,6 +64,11 @@ gh auth status
 
 The account needs permission to create and configure a public repository.
 An organization may require administrator approval.
+
+Run `caur doctor` from any directory to check runtime tools, Python's PyYAML
+module, GitHub authentication, and Docker engine access. It reports all failures
+with corrective instructions and exits nonzero if prerequisites fail. It does
+not install anything or validate your update PAT, signing keys, or live publication.
 
 The GitHub CLI login and the update automation PAT serve different purposes:
 your login lets caur manage GitHub settings; the scoped PAT lets trusted update

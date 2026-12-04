@@ -24,7 +24,7 @@ validation. Missing or ambiguous required input fails instead of prompting.
 Run commands from the root of your managed repository:
 
 ```sh
-caur package add owner/project --yes
+caur package add github-user/project-repo --yes
 caur refresh --yes
 caur package remove example --yes
 caur upgrade --yes
@@ -51,5 +51,6 @@ historical CI artifacts. See [Disable or purge](../../packages/remove/).
 Check exit statuses and preserve actionable diagnostics. Do not treat API,
 validation, or permission failures as successful no-ops.
 For partial initialization, inspect the resource report and follow
-[recovery](../recover/) rather than retrying blindly. Initialization is not an
-idempotent resume command.
+[recovery](../recover/) rather than retrying blindly. Checkpointed attempts can
+use `caur init REPOSITORY --resume` from the original parent directory; resume
+still requires terminal input and explicit confirmation.

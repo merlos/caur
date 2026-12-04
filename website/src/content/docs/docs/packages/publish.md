@@ -26,7 +26,7 @@ a PR. Maintenance commands do not do that for you.
 ## 2. Review and merge
 
 Check [branch and environment protection](../../start/secure/). Require a
-successful `validate` check and approving review before merging into the
+successful `validate` check and review the diff yourself before merging into the
 protected default branch.
 
 A PR does not publish. Merging the reviewed change triggers `publish.yml`.
@@ -45,8 +45,9 @@ The generated workflow:
 6. **Assembles and tests** a complete catalog and pacman-compatible Pages artifact.
 7. **Deploys** the artifact and verifies its HTTPS bytes and signatures.
 
-Approve protected-environment requests only for the reviewed commit you intend
-to publish. Workflows serialize publication; do not weaken those controls.
+If you configured an optional environment approval gate, approve requests only
+for the reviewed commit you intend to publish. Leave self-review prevention
+disabled if you approve your own runs. Workflows serialize publication; do not weaken those controls.
 
 ## 4. Check the published result
 

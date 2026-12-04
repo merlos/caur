@@ -74,6 +74,21 @@ pub fn validate_automation_token(token: &str, owner: &str, name: &str) -> Result
     }
     Ok(())
 }
+pub fn validate_token_access(token: &str, slug: &str) -> Result<()> {
+    crate::progress::action("Checking update-token access to the selected repository...");
+    let info: Value = serde_json::from_str(&secret_command(
+        "gh",
+        &["api", &format!("repos/{slug}")],
+        b"",
+        Some(("GH_TOKEN", token)),
+    )?)?;
+    if info["full_name"].as_str().map(str::to_ascii_lowercase) != Some(slug.to_ascii_lowercase())
+        || info["permissions"]["push"] != true
+    {
+        bail!("automation PAT lacks access to the selected repository; review repository selection, permissions, and organization approval");
+    }
+    Ok(())
+}
 fn mutate(endpoint: &str, method: &str, body: Value) -> Result<()> {
     secret_command(
         "gh",
@@ -85,14 +100,18 @@ fn mutate(endpoint: &str, method: &str, body: Value) -> Result<()> {
 }
 pub fn configure(config: &Repository, signing: &Prepared, inputs: &Inputs) -> Result<()> {
     let slug = config.slug();
+    validate_token_access(&inputs.token, &slug)?;
+    crate::progress::action("Configuring the protected publication environment...");
+    // Solo maintainers need no external approval. Leave environment reviewers
+    // optional; GitHub also rejects prevent_self_review without reviewers.
     mutate(
         &format!("repos/{slug}/environments/publication"),
         "PUT",
         json!({
-            "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false},
-            "prevent_self_review": true
+            "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false}
         }),
     )?;
+    crate::progress::action("Configuring the protected update-automation environment...");
     mutate(
         &format!("repos/{slug}/environments/update-automation"),
         "PUT",
@@ -100,6 +119,15 @@ pub fn configure(config: &Repository, signing: &Prepared, inputs: &Inputs) -> Re
             "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false}
         }),
     )?;
+    crate::progress::action("Verifying protected environment branch policies...");
+    for environment in ["publication", "update-automation"] {
+        let info = api(&format!("repos/{slug}/environments/{environment}"))?;
+        if info["deployment_branch_policy"]["protected_branches"] != true
+            || info["deployment_branch_policy"]["custom_branch_policies"] != false
+        {
+            bail!("protected {environment} environment policy could not be verified; no secrets uploaded");
+        }
+    }
     for (name, value, environment) in [
         (
             "CAUR_SIGNING_KEY",
@@ -119,23 +147,54 @@ pub fn configure(config: &Repository, signing: &Prepared, inputs: &Inputs) -> Re
     ] {
         let mut args = vec!["secret", "set", name, "--repo", &slug];
         args.extend(["--env", environment]);
+        crate::progress::action(&format!(
+            "Uploading {name} to {environment} (value hidden)..."
+        ));
         secret_command("gh", &args, value.as_bytes(), None)?;
     }
-    // Verify write/read access to the actual target, without mutating repository contents.
-    let token_info: Value = serde_json::from_str(&secret_command(
-        "gh",
-        &["api", &format!("repos/{slug}")],
-        b"",
-        Some(("GH_TOKEN", &inputs.token)),
-    )?)?;
-    if token_info["permissions"]["push"] != true {
-        bail!("automation PAT lacks access to the newly created repository; select it in the token settings and follow recovery instructions");
-    }
+    crate::progress::action("Configuring GitHub Pages to use GitHub Actions...");
+    let method = match api(&format!("repos/{slug}/pages")) {
+        Ok(_) => "PUT",
+        Err(error) if error.to_string().contains("HTTP 404") => "POST",
+        Err(error) => return Err(error),
+    };
     mutate(
         &format!("repos/{slug}/pages"),
-        "POST",
+        method,
         json!({"build_type": "workflow"}),
     )?;
+    if api(&format!("repos/{slug}/pages"))?["build_type"] != "workflow" {
+        bail!("GitHub Pages workflow build source could not be verified");
+    }
+    Ok(())
+}
+pub fn actions(slug: &str, enabled: bool) -> Result<()> {
+    crate::progress::action(if enabled {
+        "Enabling GitHub Actions after branch protection..."
+    } else {
+        "Disabling GitHub Actions during initialization; no workflows will run..."
+    });
+    mutate(
+        &format!("repos/{slug}/actions/permissions"),
+        "PUT",
+        json!({"enabled": enabled}),
+    )?;
+    let info = api(&format!("repos/{slug}/actions/permissions"))?;
+    if info["enabled"] != enabled {
+        bail!("could not verify GitHub Actions enabled={enabled}; inspect repository settings");
+    }
+    Ok(())
+}
+pub fn default_branch(slug: &str) -> Result<()> {
+    crate::progress::action("Setting the GitHub default branch to main...");
+    mutate(
+        &format!("repos/{slug}"),
+        "PATCH",
+        json!({"default_branch": "main"}),
+    )?;
+    if api(&format!("repos/{slug}"))?["default_branch"] != "main" {
+        bail!("GitHub default branch could not be verified as main");
+    }
     Ok(())
 }
 pub fn protect_branch(config: &Repository) -> Result<()> {
@@ -149,7 +208,7 @@ pub fn protect_branch(config: &Repository) -> Result<()> {
         json!({
             "required_status_checks": {"strict": true, "contexts": ["validate"]},
             "enforce_admins": true,
-            "required_pull_request_reviews": {"required_approving_review_count": 1, "dismiss_stale_reviews": true},
+            "required_pull_request_reviews": null,
             "restrictions": null,
             "allow_force_pushes": false,
             "allow_deletions": false

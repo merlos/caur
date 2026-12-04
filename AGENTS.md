@@ -3,6 +3,7 @@
 ## Project
 
 `caur` manages signed custom Arch Linux binary repositories on GitHub Pages.
+Its primary target is a solo maintainer; independent approvals are optional.
 The authoritative specification is **`specs/spec.md`** (not a separate
 `specs.md` file). Read it before changing behavior.
 
@@ -10,6 +11,10 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   operations, signing, and scaffold generation.
 - `src/doctor.rs`: read-only `caur doctor` host prerequisite checks; suppress
   subprocess diagnostics and never install tools or mutate host/GitHub state.
+- `src/initialization.rs`: ten-stage interactive setup, supported PAT prefill
+  links, and private non-secret sibling checkpoints for `init --resume`.
+- `src/progress.rs` and `src/interrupt.rs`: terminal-aware colors and Linux
+  SIGINT/SIGTERM cancellation; signal handlers only set an atomic flag.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
@@ -70,7 +75,23 @@ Do not create duplicate `agents.md` or `specs.md` files.
   Initialization defaults to repository name `caur-repo` and dedicated key
   generation unless `--signing-key` is supplied; preserve explicit names and
   `--generate-key` compatibility and their signing-option conflict checks.
+  After plan confirmation, create the empty remote before PAT entry; do not
+  generate signing keys or upload secrets until PAT validation succeeds.
+  Keep Actions disabled until branch protection succeeds. Resume must verify
+  immutable resource identity and preserve local edits and retained keys.
+  Never persist credentials in checkpoints or automatically delete resources.
+  Publication environment initialization sends only protected-branch policy;
+  do not set `prevent_self_review` without required reviewers (GitHub HTTP 422).
+  Defaults require strict `validate`, administrator enforcement, and no
+  force pushes/deletion, but no mandatory PR approvals or publication reviewers.
+  Optional self-approval gates leave self-review prevention disabled. Regression
+  tests must model GitHub's reviewer validation and verify the approval policy
+  before enabling Actions. The approval-policy document correction has no
+  compatibility exception for earlier in-progress scaffolds; differing files must block resume.
   `tests/test_secret_prompt.py` exercises this helper with isolated pseudo-terminals.
+  `tests/test_init.py` exercises initialization with fake GitHub/remote pushes and
+  isolated GPG homes; build the CLI first or set `CAUR_TEST_BINARY` to the rebuilt
+  binary. It requires Git and GnuPG and never accesses live GitHub.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.
 - Preserve required package/database signature verification. Never recommend
