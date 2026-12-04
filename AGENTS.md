@@ -21,7 +21,8 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 - `src/initialization.rs`: ten-stage interactive setup, supported PAT prefill
   links, and private non-secret sibling checkpoints for `init --resume`.
 - `src/progress.rs` and `src/interrupt.rs`: terminal-aware colors and Linux
-  SIGINT/SIGTERM cancellation; signal handlers only set an atomic flag.
+  SIGINT/SIGTERM cancellation and the five-line package-add live panel;
+  signal handlers only set an atomic flag.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
@@ -71,8 +72,17 @@ Do not create duplicate `agents.md` or `specs.md` files.
 - Package addition must announce activity before repository validation and each
   slow upstream/clone/archive/container operation. Stream controlled, flushed
   Python progress on stderr via `CAUR_PROGRESS=1`; keep JSON stdout captured and
-  never stream raw credential or package subprocess logs. Progress is opt-in for
+  stream only safe statuses by default. `package add --verbose` additionally
+  streams sanitized non-credential Git/Docker output; never stream credential
+  operations or command arguments. The CLI sets `CAUR_VERBOSE` explicitly and
+  routes subprocess content through the bounded live panel, keeping JSON stdout
+  captured. High-level Rust action announcements stay outside the panel as
+  ordinary persistent output; clear the subprocess panel before a new action.
+  Redirected output, CI and `TERM=dumb` use ordinary lines. Clear the panel before
+  prompts/summaries and retain failure diagnostics. Progress is opt-in for
   standalone automation and does not alter its machine-readable output contract.
+  `tests/test_package_progress.py` uses fake tools/pseudo-terminals to verify
+  redraws, fallback, verbosity, credential suppression and interruption cleanup.
 - Checkout imports keep package schema 1; archive imports require schema 2 and
   template 1.1.0. Existing template 1.0.0 checkout maintenance remains supported.
   Asset globs use only `*` and `?`, contain `-arch`, and end `.tar.gz`; explicit

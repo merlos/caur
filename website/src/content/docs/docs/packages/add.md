@@ -47,6 +47,25 @@ caur inspects an immutable revision, validates the definition, generates
 metadata in an isolated Arch environment, and asks you to confirm.
 Never source an imported PKGBUILD or run its build functions on your host.
 
+### Progress and detailed output
+
+High-level action messages stay visible as ordinary output. Only subprocess
+content uses a five-line panel that updates in place on supported terminals,
+instead of continuously scrolling. By default only safe progress messages appear.
+Dependency installation can take several minutes.
+
+To also see sanitized Git and isolated container output, use:
+
+```sh
+caur package add github-user/project-repo --verbose
+```
+
+Credential operations remain hidden in both modes. The subprocess panel clears
+before each new high-level action, as well as for
+selection/confirmation prompts and the completion summary; the last visible
+diagnostics remain on failure. Redirected output, CI and `TERM=dumb` use normal
+line-by-line output without terminal redraw commands.
+
 ### Arch source-release archives
 
 Template 1.1.0 supports archives. Upgrade an existing 1.0.0 managed repository

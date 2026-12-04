@@ -1,5 +1,4 @@
 use crate::{
-    command,
     config::{self, Managed, Package, Policy, ReleaseArchive, Source},
     confirm,
 };
@@ -251,6 +250,7 @@ fn choose(candidates: &[String], yes: bool, corrective: &str) -> Result<usize> {
     if candidates.len() == 1 {
         return Ok(0);
     }
+    crate::progress::suspend();
     for (index, candidate) in candidates.iter().enumerate() {
         println!("{}. {candidate}", index + 1);
     }
@@ -316,7 +316,7 @@ pub fn add(
     let temp = tempfile::tempdir()?;
     let checkout = temp.path().join("source");
     crate::progress::action(&format!("Cloning {slug} into temporary staging..."));
-    command(
+    crate::package_command_at(
         "git",
         &[
             "clone",
@@ -326,15 +326,16 @@ pub fn add(
             &format!("https://github.com/{slug}.git"),
             checkout.to_str().unwrap(),
         ],
+        Path::new("."),
     )?;
     crate::progress::action(&format!("Fetching pinned upstream commit {revision}..."));
-    crate::command_at(
+    crate::package_command_at(
         "git",
         &["fetch", "--depth", "1", "origin", &revision],
         &checkout,
     )?;
     crate::progress::action("Checking out the pinned commit with Git hooks disabled...");
-    crate::command_at(
+    crate::package_command_at(
         "git",
         &[
             "-c",
@@ -425,6 +426,7 @@ pub fn add(
     Managed::load().context(
         "package was written, but validation failed; review local changes before committing",
     )?;
+    crate::progress::suspend();
     println!(
         "Added {}. Review git diff, commit, and open a pull request. Nothing published.",
         entry.name
@@ -477,6 +479,7 @@ fn add_archive(
     ));
     let output = crate::automation_with_progress(&args, &repo.root)?;
     let mut discovery: ArchiveDiscovery = serde_json::from_str(&output)?;
+    crate::progress::suspend();
     for warning in &discovery.warnings {
         println!("Warning: unsupported archive definition: {warning}");
     }
@@ -551,6 +554,7 @@ fn add_archive(
     crate::progress::action("Regenerating documentation and validating the managed repository...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
     Managed::load().context("package was written but validation failed; review local changes")?;
+    crate::progress::suspend();
     println!("Added {}. Review git diff and run caur validate --build before committing. Nothing published.", entry.name);
     Ok(())
 }

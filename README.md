@@ -88,7 +88,13 @@ creates and pushes a migration branch and opens a PR after confirmation.
 Template 1.1.0 discovers definitions recursively inside matching release assets.
 `caur package add` reports progress immediately and announces GitHub, checkout,
 archive and isolated-container steps as it runs. Dependency installation can take
-several minutes; raw package logs and credentials are not streamed.
+several minutes. High-level action messages remain visible as ordinary output.
+Only subprocess output uses a five-line live panel on supported terminals,
+replacing older contents instead of continuously scrolling. By default only safe
+progress messages appear. Add `--verbose` to include sanitized Git and isolated
+container output (including dependency installation); credential operations remain hidden.
+Redirected output, CI and `TERM=dumb` use ordinary lines. The panel clears for
+prompts/completion and retains the last visible diagnostics on failure.
 Smart defaults try common package-specific names and `*-arch*.tar.gz`.
 Explicit patterns replace those defaults; repeated patterns form a deduplicated
 union. Quote globs, which support `*` and `?`, contain `-arch`, and end `.tar.gz`:
@@ -300,6 +306,9 @@ Local Rust/Python tests cover schemas, parsers, templates, mocked automation,
 real GnuPG signing, hidden terminal prompts, and checkpointed initialization
 with fake GitHub/remote pushes and isolated GPG homes. Opt-in Docker tests cover
 isolated Arch metadata, clean builds, and repository database creation.
+Package-add display tests use fake tools and pseudo-terminals to cover persistent
+action messages, bounded subprocess redraws, verbosity, confirmations and
+cancellation cleanup; live Git/Docker progress remains unverified.
 These checks do **not** establish that live GitHub creation, PAT permissions,
 protected environments, Pages rollback, and public consumer installation work
 end to end. Those acceptance checks still need a dedicated GitHub test account

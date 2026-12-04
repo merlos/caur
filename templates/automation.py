@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import selectors
 import shlex
 import shutil
 import stat
@@ -43,23 +44,104 @@ def fail(message):
     raise RuntimeError(message)
 
 
+def safe_diagnostic(message):
+    for name, value in os.environ.items():
+        if value and any(part in name.upper() for part in
+                         ("TOKEN", "PASSWORD", "PASSPHRASE", "SECRET", "PRIVATE_KEY")):
+            message = message.replace(value, "[REDACTED]")
+    for pattern in (r"(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)",
+                    r"""(?i)(?:authorization|password|passphrase|token|secret)["']?\s*[:=].*""",
+                    r"https?://[^/\s@]+@"):
+        message = re.sub(pattern, "[REDACTED]", message)
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+
+
 def progress(message):
-    # Opt-in status only: never print commands, credentials or raw package logs.
     # stdout remains reserved for inspect/archive-discover JSON responses.
     if os.environ.get("CAUR_PROGRESS") == "1":
-        safe = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
-        print(f"  {safe}", file=sys.stderr, flush=True)
+        print(f"  {safe_diagnostic(message)}", file=sys.stderr, flush=True)
+
+
+def streamed_run(args, *, cwd=None, env=None, input=None):
+    """Stream only explicitly allowed, non-secret Docker operations.
+
+    Drain both pipes concurrently, preserve stdout for metadata callers, bound
+    diagnostic buffers, and retain the existing 30-minute timeout.
+    """
+    stdout, stderr = bytearray(), bytearray()
+    buffers = {}
+    discarded = set()
+    with subprocess.Popen([str(a) for a in args], cwd=cwd, env=env,
+                          stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        try:
+            if input is not None:
+                process.stdin.write(input.encode())
+                process.stdin.close()
+            deadline = time.monotonic() + 1800
+            with selectors.DefaultSelector() as selector:
+                for pipe in (process.stdout, process.stderr):
+                    selector.register(pipe, selectors.EVENT_READ)
+                    buffers[pipe] = bytearray()
+                while selector.get_map():
+                    if time.monotonic() >= deadline:
+                        raise subprocess.TimeoutExpired(args, 1800)
+                    for key, _ in selector.select(timeout=0.1):
+                        pipe = key.fileobj
+                        data = os.read(pipe.fileno(), 4096)
+                        if not data:
+                            selector.unregister(pipe)
+                            if buffers[pipe] and pipe not in discarded:
+                                progress(buffers[pipe].decode("utf-8", errors="replace"))
+                            continue
+                        if pipe is process.stdout:
+                            stdout.extend(data)
+                        else:
+                            stderr.extend(data)
+                            del stderr[:-6000]
+                        # CR-delimited download progress is also a display line.
+                        for byte in data:
+                            if byte in (10, 13):
+                                if buffers[pipe] and pipe not in discarded:
+                                    progress(buffers[pipe].decode("utf-8", errors="replace"))
+                                buffers[pipe].clear()
+                                discarded.discard(pipe)
+                            elif pipe not in discarded:
+                                buffers[pipe].append(byte)
+                                if len(buffers[pipe]) > 8192:
+                                    # Never display fragments of oversized lines;
+                                    # a credential could straddle the boundary.
+                                    buffers[pipe].clear()
+                                    discarded.add(pipe)
+            return subprocess.CompletedProcess(args, process.wait(timeout=max(
+                0.001, deadline - time.monotonic())),
+                stdout.decode("utf-8", errors="replace"),
+                stderr.decode("utf-8", errors="replace"))
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
 
 
 def run(args, *, cwd=None, env=None, input=None, secret=False):
     try:
-        result = subprocess.run([str(a) for a in args], cwd=cwd, env=env, input=input,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                timeout=1800)
+        if (not secret and input is None and str(args[0]) == "docker"
+                and os.environ.get("CAUR_PROGRESS") == "1"
+                and os.environ.get("CAUR_VERBOSE") == "1"):
+            result = streamed_run(args, cwd=cwd, env=env, input=input)
+        else:
+            result = subprocess.run([str(a) for a in args], cwd=cwd, env=env, input=input,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                    timeout=1800)
     except subprocess.TimeoutExpired:
         fail(f"{args[0]} operation timed out; inspect the isolated build logs and retry")
     if result.returncode:
-        detail = "credential diagnostics suppressed" if secret else result.stderr[-6000:]
+        detail = ("credential diagnostics suppressed" if secret else
+                  "rerun package add with --verbose for sanitized diagnostics"
+                  if os.environ.get("CAUR_PROGRESS") == "1" and os.environ.get("CAUR_VERBOSE") != "1"
+                  else "see sanitized verbose output above"
+                  if str(args[0]) == "docker" and os.environ.get("CAUR_PROGRESS") == "1"
+                  else safe_diagnostic(result.stderr)[-6000:])
         fail(f"{args[0]} operation failed: {detail}")
     return result.stdout
 
@@ -1479,5 +1561,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        print(f"caur automation: {error}", file=sys.stderr)
+        print(f"caur automation: {safe_diagnostic(str(error))}", file=sys.stderr)
         sys.exit(1)

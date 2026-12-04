@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 pub fn auth() -> Result<()> {
     crate::dependencies(&["gh"])?;
-    command("gh", &["auth", "status"]).context("GitHub authentication failed; run gh auth login with only the permissions needed for this operation")?;
+    secret_command("gh", &["auth", "status"], b"", None).context("GitHub authentication failed; run gh auth login with only the permissions needed for this operation")?;
     Ok(())
 }
 pub fn api(endpoint: &str) -> Result<Value> {

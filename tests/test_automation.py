@@ -4,8 +4,10 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 spec = importlib.util.spec_from_file_location("automation", Path(__file__).parents[1] / "templates/automation.py")
 a = importlib.util.module_from_spec(spec)
@@ -81,6 +83,63 @@ class Architectures(unittest.TestCase):
 
 
 class Safety(unittest.TestCase):
+    def test_verbose_is_explicit_and_never_streams_credential_commands(self):
+        result = subprocess.CompletedProcess([], 0, "metadata", "")
+        for progress, verbose, secret, program, expected in (
+                ("1", "0", False, "docker", False),
+                ("0", "1", False, "docker", False),
+                ("1", "1", True, "docker", False),
+                ("1", "1", False, "gh", False),
+                ("1", "1", False, "docker", True)):
+            with self.subTest(progress=progress, verbose=verbose, secret=secret, program=program), \
+                    patch.dict(a.os.environ, {"CAUR_PROGRESS": progress, "CAUR_VERBOSE": verbose}), \
+                    patch.object(a, "streamed_run", return_value=result) as streaming, \
+                    patch.object(a.subprocess, "run", return_value=result):
+                self.assertEqual(a.run([program, "fixture"], secret=secret), "metadata")
+                self.assertEqual(streaming.called, expected)
+
+    def test_verbose_drains_both_pipes_and_keeps_returned_stdout_unchanged(self):
+        output = io.StringIO()
+        code = ("import os, sys\n"
+                "sys.stdout.write('metadata\\n'); sys.stdout.flush()\n"
+                "sys.stderr.write('installing\\r' + 'x' * 20000 + '\\n')\n"
+                "sys.stderr.write(os.environ['FIXTURE_TOKEN'] + '\\n\\x1b[2J\\n')\n")
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1", "FIXTURE_TOKEN": "credential-fixture"}), \
+                contextlib.redirect_stderr(output):
+            result = a.streamed_run([sys.executable, "-c", code])
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "metadata\n")
+        self.assertIn("installing", output.getvalue())
+        self.assertIn("metadata", output.getvalue())
+        self.assertIn("[REDACTED]", output.getvalue())
+        self.assertNotIn("credential-fixture", output.getvalue())
+        self.assertNotIn("x" * 100, output.getvalue())
+        self.assertNotIn("\x1b", output.getvalue())
+
+    def test_default_failure_does_not_expose_raw_package_logs(self):
+        result = subprocess.CompletedProcess([], 1, "", "untrusted raw package output")
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1", "CAUR_VERBOSE": "0"}), \
+                patch.object(a.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "--verbose") as error:
+                a.run(["docker", "exec", "fixture"])
+        self.assertNotIn("untrusted raw package output", str(error.exception))
+
+    def test_verbose_timeout_kills_and_reaps_process(self):
+        process = Mock()
+        process.__enter__ = Mock(return_value=process)
+        process.__exit__ = Mock(return_value=False)
+        process.poll.return_value = None
+        with patch.object(a.subprocess, "Popen", return_value=process), \
+                patch.object(a.selectors, "DefaultSelector", a.selectors.SelectSelector), \
+                patch.object(a.time, "monotonic", side_effect=[0, 1801]):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                # Use real, readable pipes for selector registration.
+                with open(__file__, "rb") as stdout, open(__file__, "rb") as stderr:
+                    process.stdout, process.stderr = stdout, stderr
+                    a.streamed_run(["docker", "fixture"])
+        process.kill.assert_called_once()
+        process.wait.assert_called_once()
+
     def test_progress_is_opt_in_and_keeps_json_stdout_clean(self):
         stdout, stderr = io.StringIO(), io.StringIO()
         with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1"}), \

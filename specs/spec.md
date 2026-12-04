@@ -199,7 +199,7 @@ The generated README explains how consumers verify the signing-key fingerprint, 
 ### 8.2 Add a package
 
 ```bash
-caur package add <github-user/project-repo> [--pkgbuild PATH] [--asset-pattern GLOB ...] [--asset NAME] [--yes]
+caur package add <github-user/project-repo> [--pkgbuild PATH] [--asset-pattern GLOB ...] [--asset NAME] [--verbose] [--yes]
 ```
 
 `<github-user/project-repo>` accepts either
@@ -228,13 +228,32 @@ and announces slow stages before executing them: authentication, upstream metada
 clone/fetch/checkout, recursive discovery, archive download/checksum verification,
 container startup/dependency installation, extraction/metadata inspection, and
 post-confirmation file/documentation validation. Status messages are flushed.
+High-level action/status announcements remain visible as ordinary output.
+Only subprocess content uses a fixed five-line panel on supported interactive
+terminals (reduced for small terminals), replacing its contents without growing
+scrollback after initial reservation. Default subprocess content consists of
+controlled safe progress messages; detailed logs require `--verbose`.
+Clip panel lines to avoid wrapping. Clear the panel before each new high-level
+action, as well as
+candidate lists, confirmations and completion summaries; restore normal output
+on failures and handled SIGINT/SIGTERM, retaining the last visible diagnostics.
+Redirected streams, CI and `TERM=dumb` use ordinary line-by-line output.
+The default displays only safe high-level progress. `--verbose`, scoped to
+`package add`, additionally streams sanitized non-credential Git and isolated
+Docker stdout/stderr. Never display command arguments or credential-operation
+output, even in verbose mode. Redact known secret environment values,
+recognizable tokens, credential labels and URL credentials; escape terminal
+controls and discard oversized diagnostic lines rather than display fragments.
+Drain both subprocess pipes concurrently, bound diagnostic buffers, and keep
+automation JSON stdout captured unchanged.
 The local CLI enables controlled Python progress on stderr with `CAUR_PROGRESS=1`
-while capturing JSON stdout unchanged. Standalone automation remains quiet by
-default. Escape terminal control characters and do not stream raw subprocess
-logs, command arguments or credential diagnostics. Progress must not bypass
-confirmation or trigger commits/pushes/publication.
+and explicitly sets `CAUR_VERBOSE=1` only for `--verbose` (otherwise `0`).
+Standalone automation remains quiet by default; verbose Docker diagnostics
+require both opt-ins. Progress must not bypass confirmation or trigger
+commits/pushes/publication.
 Compatibility decision: this local-CLI presentation change and optional stderr
-diagnostics preserve the template 1.1.0 format, schema and JSON contract; no
+diagnostics, including the opt-in verbose helper, preserve the template 1.1.0
+format, schema and JSON contract; no
 automatic migration/rewrite of existing managed automation is needed. Rebuild
 the CLI to embed the helper changes.
 
@@ -840,6 +859,10 @@ Version 1 is complete when all of the following are demonstrably true:
    steps; progress and cancellation diagnostics contain no secret values.
 5. `caur package add` accepts a public GitHub repository with exactly one supported `PKGBUILD`, records its source and immutable onboarding revision in `packages/<name>/package.yaml`, regenerates matching `.SRCINFO` in isolation, and passes validation without a global package registry file.
 6. Package addition rejects a missing or unresolved ambiguous `PKGBUILD`, a duplicate package, invalid metadata, or unsupported computed update structure without guessing. Non-interactive mode reports what explicit input is needed.
+   Progress tests verify persistent action announcements, bounded subprocess
+   terminal redraws, non-terminal fallback,
+   default-safe/explicit-verbose output, credential suppression, clean JSON
+   stdout, concurrent pipe drainage, and restoration around prompts/failures.
    Archive fixtures exercise all supported directory layouts, optional sibling
    metadata, pattern unions/overrides, sidecar exclusion, selection, unsafe
    extraction rejection, provenance validation and fail-closed update policies.

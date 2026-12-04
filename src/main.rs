@@ -12,7 +12,7 @@ use anyhow::{bail, Context, Result};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, BufRead, Read, Write},
     path::Path,
     process::{Command, Stdio},
 };
@@ -100,6 +100,9 @@ enum PackageCommands {
         /// Select an exact release asset when several archives contain definitions.
         #[arg(long, value_name = "NAME")]
         asset: Option<String>,
+        /// Show sanitized Git and isolated container output in the progress panel.
+        #[arg(long)]
+        verbose: bool,
     },
     Remove {
         package_name: String,
@@ -140,6 +143,16 @@ fn run() -> Result<()> {
             resume,
         ),
         Commands::Package { command } => {
+            let _signals = if matches!(&command, PackageCommands::Add { .. }) {
+                Some(interrupt::Guard::install()?)
+            } else {
+                None
+            };
+            let _panel = if let PackageCommands::Add { verbose, .. } = &command {
+                Some(progress::PanelGuard::start(*verbose))
+            } else {
+                None
+            };
             if matches!(&command, PackageCommands::Add { .. }) {
                 progress::action("Loading managed repository and checking package definitions...");
             }
@@ -150,6 +163,7 @@ fn run() -> Result<()> {
                     pkgbuild,
                     asset_pattern,
                     asset,
+                    verbose: _,
                 } => package::add(
                     &repo,
                     &github_repository,
@@ -276,6 +290,7 @@ impl Cli {
 
 pub fn confirm(plan: &str, yes: bool) -> Result<()> {
     interrupt::check()?;
+    progress::suspend();
     println!("{plan}");
     if yes {
         return Ok(());
@@ -368,6 +383,92 @@ pub fn automation_with_progress(args: &[&str], root: &Path) -> Result<String> {
     automation_mode(args, root, true)
 }
 
+/// Only use for non-credential operations. stdout remains available to callers;
+/// automation JSON must never be routed into the display.
+pub fn package_command_at(program: &str, args: &[&str], root: &Path) -> Result<String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args).current_dir(root);
+    displayed_command(cmd, progress::verbose(), progress::verbose())
+}
+
+fn displayed_command(mut cmd: Command, show_stdout: bool, show_stderr: bool) -> Result<String> {
+    use std::{sync::mpsc, thread, time::Duration};
+    interrupt::check()?;
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("could not start package subprocess")?;
+    let stdout = child.stdout.take().context("missing stdout pipe")?;
+    let stderr = child.stderr.take().context("missing stderr pipe")?;
+    let (sender, receiver) = mpsc::sync_channel(256);
+    let stdout_sender = sender.clone();
+    let output = thread::spawn(move || -> io::Result<Vec<u8>> {
+        if show_stdout {
+            display_lines(stdout, stdout_sender, true, true)
+        } else {
+            let mut bytes = Vec::new();
+            io::BufReader::new(stdout).read_to_end(&mut bytes)?;
+            Ok(bytes)
+        }
+    });
+    let diagnostics = thread::spawn(move || display_lines(stderr, sender, false, show_stderr));
+    let status = loop {
+        if interrupt::cancelled() {
+            let _ = interrupt::stop(&mut child);
+            progress::retain();
+            anyhow::bail!("package addition cancelled; review any local changes before retrying");
+        }
+        match receiver.recv_timeout(Duration::from_millis(50)) {
+            Ok(line) => progress::status(&line),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break child.wait()?,
+        }
+    };
+    let bytes = output
+        .join()
+        .map_err(|_| anyhow::anyhow!("package stdout reader failed"))??;
+    diagnostics
+        .join()
+        .map_err(|_| anyhow::anyhow!("package diagnostic reader failed"))??;
+    interrupt::check()?;
+    if !status.success() {
+        progress::retain();
+        bail!("package subprocess failed; see diagnostics above");
+    }
+    Ok(String::from_utf8(bytes)?)
+}
+
+fn display_lines(
+    pipe: impl Read,
+    sender: std::sync::mpsc::SyncSender<String>,
+    capture: bool,
+    display: bool,
+) -> io::Result<Vec<u8>> {
+    let mut reader = io::BufReader::new(pipe);
+    let mut captured = Vec::new();
+    let mut oversized = false;
+    loop {
+        let mut chunk = Vec::new();
+        let size = reader.by_ref().take(8193).read_until(b'\n', &mut chunk)?;
+        if size == 0 {
+            break;
+        }
+        if capture {
+            captured.extend_from_slice(&chunk);
+        }
+        if !oversized && size <= 8192 {
+            let text = String::from_utf8_lossy(&chunk);
+            if display {
+                let _ = sender.send(text.trim_end_matches(['\r', '\n']).to_owned());
+            }
+        }
+        oversized = !chunk.ends_with(b"\n") && (oversized || size > 8192);
+    }
+    Ok(captured)
+}
+
 fn automation_mode(args: &[&str], root: &Path, progress: bool) -> Result<String> {
     let temp = tempfile::NamedTempFile::new()?;
     fs::write(temp.path(), AUTOMATION)?;
@@ -378,27 +479,53 @@ fn automation_mode(args: &[&str], root: &Path, progress: bool) -> Result<String>
         return command_at("python3", &full, root);
     }
     interrupt::check()?;
-    // Keep machine-readable stdout captured, but deliver controlled Python
-    // progress messages immediately. Subprocess/package logs stay captured.
-    let output = Command::new("python3")
-        .args(&full)
+    let mut cmd = Command::new("python3");
+    cmd.args(&full)
         .current_dir(root)
         .env("CAUR_PROGRESS", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .output()
-        .context("could not run python3; install it and retry")?;
-    interrupt::check()?;
-    if !output.status.success() {
-        bail!("isolated automation failed; see diagnostics above");
-    }
-    Ok(String::from_utf8(output.stdout)?)
+        // Override inherited values: verbosity is enabled only by the CLI flag.
+        .env("CAUR_VERBOSE", if progress::verbose() { "1" } else { "0" });
+    displayed_command(cmd, false, true)
 }
 
 #[cfg(test)]
 mod cli_tests {
     use super::*;
+    #[test]
+    fn verbose_is_package_add_only_and_defaults_off() {
+        for verbose in [false, true] {
+            let mut args = vec!["caur", "package", "add", "owner/repo"];
+            if verbose {
+                args.push("--verbose");
+            }
+            let cli = Cli::try_parse_from(args).unwrap();
+            let Commands::Package {
+                command:
+                    PackageCommands::Add {
+                        verbose: actual, ..
+                    },
+            } = cli.command
+            else {
+                panic!("expected package add");
+            };
+            assert_eq!(actual, verbose);
+        }
+        assert!(Cli::try_parse_from(["caur", "init", "--verbose"]).is_err());
+    }
+
+    #[test]
+    fn pipe_drain_preserves_stdout_and_suppresses_oversized_display_lines() {
+        let input = format!("first\n{}\nlast\n", "x".repeat(20000));
+        let (sender, receiver) = std::sync::mpsc::sync_channel(256);
+        let captured = display_lines(input.as_bytes(), sender, true, true).unwrap();
+        assert_eq!(captured, input.as_bytes());
+        assert_eq!(receiver.into_iter().collect::<Vec<_>>(), ["first", "last"]);
+        let (sender, receiver) = std::sync::mpsc::sync_channel(256);
+        assert!(display_lines(input.as_bytes(), sender, false, false)
+            .unwrap()
+            .is_empty());
+        assert!(receiver.into_iter().next().is_none());
+    }
     #[test]
     fn upgrade_accepts_explicit_pages_url_for_reviewed_migration() {
         let cli = Cli::try_parse_from([

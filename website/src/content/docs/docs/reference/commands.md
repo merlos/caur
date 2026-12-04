@@ -33,6 +33,10 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 
 `--pkgbuild RELATIVE_PATH` selects a PKGBUILD when importing. Unattended purge
 also requires `--confirm-purge NAME`.
+`package add --verbose` adds sanitized Git/container output to its live subprocess
+panel; high-level action messages remain outside it as ordinary output.
+Without the flag only safe progress messages are displayed. Credential
+operations remain hidden. Redirected output and CI use ordinary lines.
 
 Archive onboarding supports repeated `--asset-pattern GLOB` values, replacing
 smart defaults, and `--asset NAME` for exact asset selection. Globs use `*`/`?`,
