@@ -96,8 +96,72 @@ Do not report setup complete until all settings and credential access are verifi
   Arch `vercmp` ordering, literal pkgver/pkgrel updates, checksums and metadata
   regenerated in isolation, clean build before one PR per package.
 - `caur validate --build`: check schemas, matching metadata, clean builds and docs.
-- `caur upgrade`: version 1.0.0 is the first template; there are no historical
-  migrations or downgrades. Future versions must ship tested ordered migrations.
+- `caur upgrade`: migration `archive-assets-1.1.0` upgrades the supported 1.0.0
+  baseline on a dedicated branch, validates it, pushes without force and opens a
+  reviewable PR. Start at the current remote default-branch commit with a clean
+  working tree. Modified executable automation blocks migration; documentation
+  differences do not. Preserve and reconcile executable edits first. Main and published files are unchanged until review
+  and merge. Failed branches are retained for inspection; no automatic reset.
+
+<!-- caur:archive-maintenance:start -->
+
+## Template 1.1.0 maintenance
+
+This section supersedes older template-specific upgrade/archive instructions
+elsewhere in this document. caur preserves all text outside these markers.
+Documentation differences do not block upgrades. The executable automation
+baseline, clean-working-tree and file-safety checks still apply.
+`caur upgrade` proposes migration `archive-assets-1.1.0` on a dedicated branch,
+validates it and opens a PR; review and merge before archive onboarding.
+
+## Import Arch release archives
+
+Template 1.1.0 adds archive onboarding when the upstream checkout contains no
+`PKGBUILD`. Explicit `--asset-pattern` or `--asset` opts into release archives
+even if checkout definitions exist. Only stable GitHub Releases are considered.
+caur tries package-specific conventions such as `NAME-*-arch.src.tar.gz`,
+`NAME-*-arch-source.tar.gz`, `NAME-*-arch.tar.gz`, `NAME-*-arch-*.tar.gz`, and
+`NAME-arch-*.tar.gz`, then the broader `*-arch*.tar.gz` fallback. All matches
+are combined and deduplicated; priority orders inspection, not ambiguous selection.
+
+```sh
+caur package add merlos/agenthub
+caur package add merlos/agenthub \
+  --asset-pattern 'agenthub-*-arch.src.tar.gz' \
+  --asset-pattern 'agenthub-*-arch-source.tar.gz' \
+  --asset agenthub-0.2.0-1-arch.src.tar.gz \
+  --pkgbuild agenthub/PKGBUILD
+```
+
+Repeated explicit patterns replace the defaults. Patterns are case-sensitive
+basename globs supporting `*` and `?`, must contain `-arch` and end `.tar.gz`.
+Quote them to avoid shell expansion. Sidecar checksums/signatures do not match.
+The example selects an asset; it does not certify that Agenthub's upstream
+recipe meets caur's architecture, sources, license-file or offline-build rules.
+
+Archives are expanded only inside isolated containers. Every regular `PKGBUILD`
+is discovered recursively: root, `src/`, named or arbitrary nested directories.
+Sibling `.SRCINFO` is optional and is always regenerated in isolation. The
+selected definition directory and supporting files are copied, not the whole
+archive. Nested application-source archives are not expanded during discovery.
+One supported definition is proposed; multiple require a terminal choice or
+explicit `--asset NAME` / `--pkgbuild PATH`. `--yes` never chooses arbitrarily.
+
+Archive imports use package schema 2 and record release tag, asset basename,
+SHA256, concrete patterns, internal definition path, and tag commit SHA. Existing
+checkout imports keep schema 1. Recorded archive values are onboarding provenance,
+not current-release state. The managed recipe remains authoritative.
+Updates require exactly one matching archive and the saved definition path.
+Missing assets, ambiguity or layout changes fail for review. Updates do not
+import new upstream recipes or guess changed source URLs.
+
+Archive limits: 256 MiB download, 1 GiB expanded contents, 20,000 entries, depth
+32, at most 16 matching assets and 64 inspected definitions. Traversal paths,
+links, special files and duplicate normalized paths are rejected. GitHub asset
+digests are checked when provided; a computed checksum is integrity provenance,
+not independent upstream-signature authentication.
+
+<!-- caur:archive-maintenance:end -->
 
 Pull-request builds must never receive publication secrets or the update PAT.
 They run disposable containers with only a temporary package directory mounted,

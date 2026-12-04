@@ -2,11 +2,175 @@ use crate::{
     config::{self, Metadata, Repository},
     TEMPLATE, VERSION,
 };
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use std::{fs, path::Path};
 
 pub const START: &str = "<!-- caur:generated:start -->";
 pub const END: &str = "<!-- caur:generated:end -->";
+const MAINTENANCE_START: &str = "<!-- caur:archive-maintenance:start -->";
+const MAINTENANCE_END: &str = "<!-- caur:archive-maintenance:end -->";
+
+const ARCHIVE_MIGRATION: [(&str, &str); 1] = [(
+    ".caur/automation.py",
+    "3fa0d898a9082c0cc575a303d0626a2356646f16",
+)];
+
+fn migration_preflight(repo: &config::Managed) -> Result<()> {
+    if repo.metadata.template_version != "1.0.0" {
+        bail!(
+            "no tested migration from {} to {}; no files changed",
+            repo.metadata.template_version,
+            TEMPLATE
+        );
+    }
+    // Documentation content is not an executable compatibility boundary.
+    // Regeneration repairs stale generated README content, preserving handwriting.
+    check_markers(&repo.root)?;
+    for (relative, expected) in ARCHIVE_MIGRATION {
+        let path = repo.root.join(relative);
+        let parent = path.parent().unwrap();
+        if !fs::symlink_metadata(parent)?.file_type().is_dir() {
+            bail!(
+                "migration parent {} must be a real directory",
+                parent.display()
+            );
+        }
+        config::regular(&path)?;
+        let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
+        if actual.trim() != expected {
+            bail!("{relative} differs from the supported 1.0.0 baseline; preserve your edits and reconcile them before migration archive-assets-1.1.0");
+        }
+    }
+    Ok(())
+}
+
+fn apply_archive_migration(repo: &config::Managed) -> Result<()> {
+    migration_preflight(repo)?;
+    write_archive_migration(repo)
+}
+
+fn write_archive_migration(repo: &config::Managed) -> Result<()> {
+    fs::write(repo.root.join(".caur/automation.py"), crate::AUTOMATION)?;
+    let docs = repo.root.join("docs/maintainers.md");
+    let parent = docs.parent().unwrap();
+    match fs::symlink_metadata(parent) {
+        Ok(metadata) if metadata.file_type().is_dir() => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => fs::create_dir(parent)?,
+        _ => bail!("{} must be a real directory", parent.display()),
+    }
+    let previous = match fs::symlink_metadata(&docs) {
+        Ok(_) => {
+            config::regular(&docs)?;
+            fs::read_to_string(&docs)?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    fs::write(&docs, maintenance_documentation(&previous))?;
+    let mut metadata = repo.metadata.clone();
+    metadata.template_version = TEMPLATE.into();
+    metadata.last_upgraded_by = VERSION.into();
+    config::write(&repo.root.join(".caur.yaml"), &metadata)?;
+    regenerate(&repo.root, &repo.config)?;
+    Ok(())
+}
+
+fn maintenance_documentation(previous: &str) -> String {
+    let template = include_str!("../templates/maintainers.md");
+    let section = template
+        .split_once(MAINTENANCE_START)
+        .unwrap()
+        .1
+        .split_once(MAINTENANCE_END)
+        .unwrap()
+        .0
+        .trim();
+    let starts = previous.matches(MAINTENANCE_START).count();
+    let ends = previous.matches(MAINTENANCE_END).count();
+    if starts == 0 && ends == 0 {
+        return format!("{previous}\n\n{MAINTENANCE_START}\n{section}\n{MAINTENANCE_END}\n");
+    }
+    if starts == 1 && ends == 1 {
+        let start = previous.find(MAINTENANCE_START).unwrap() + MAINTENANCE_START.len();
+        let end = previous.find(MAINTENANCE_END).unwrap();
+        if start <= end {
+            return format!("{}\n{section}\n{}", &previous[..start], &previous[end..]);
+        }
+    }
+    // Do not make handwritten documentation or malformed optional markers a gate.
+    println!("Warning: maintainer documentation markers are ambiguous; preserved the file unchanged. See the current caur archive/upgrade guide.");
+    previous.to_owned()
+}
+
+pub fn upgrade(repo: &config::Managed, yes: bool) -> Result<()> {
+    migration_preflight(repo)?;
+    if !crate::command_at("git", &["status", "--porcelain"], &repo.root)?
+        .trim()
+        .is_empty()
+    {
+        bail!("upgrade requires a clean working tree; preserve and commit your changes first");
+    }
+    let branch = "caur/upgrade/archive-assets-1.1.0";
+    // Reject an existing branch instead of resetting it.
+    if crate::command_at(
+        "git",
+        &["show-ref", "--verify", &format!("refs/heads/{branch}")],
+        &repo.root,
+    )
+    .is_ok()
+    {
+        bail!("migration branch {branch} already exists; inspect/resume it manually");
+    }
+    crate::github::verify(&repo.config)?;
+    let base = &repo.config.github.default_branch;
+    let local = crate::command_at("git", &["rev-parse", "HEAD"], &repo.root)?;
+    let remote = crate::github::api(&format!("repos/{}/commits/{base}", repo.config.slug()))?;
+    if remote["sha"].as_str() != Some(local.trim()) {
+        bail!("upgrade must start at the current remote default-branch commit");
+    }
+    crate::confirm("Migration archive-assets-1.1.0: replace .caur/automation.py, preserve maintainer documentation and add/update its marked maintenance section, update .caur.yaml, regenerate derived docs, validate, commit on a dedicated branch, push it without force, and open a reviewable PR. No merge or deployment.", yes)?;
+    crate::command_at("git", &["switch", "-c", branch], &repo.root)?;
+    apply_archive_migration(repo)
+        .context("migration failed; branch retained for inspection, no automatic rollback")?;
+    crate::automation(&["validate"], &repo.root)?;
+    crate::command_at(
+        "git",
+        &[
+            "add",
+            "--",
+            ".caur/automation.py",
+            "docs/maintainers.md",
+            ".caur.yaml",
+            "README.md",
+            "site/index.html",
+            "site/packages.json",
+        ],
+        &repo.root,
+    )?;
+    crate::command_at(
+        "git",
+        &[
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-m",
+            "Upgrade caur template to 1.1.0 (archive-assets-1.1.0)",
+        ],
+        &repo.root,
+    )?;
+    crate::command_at(
+        "git",
+        &["push", "--set-upstream", "origin", branch],
+        &repo.root,
+    )?;
+    let output = crate::command_at("gh", &["pr", "create", "--repo", &repo.config.slug(),
+        "--base", base, "--head", branch, "--title", "Upgrade caur template to 1.1.0",
+        "--body", "Migration archive-assets-1.1.0 adds safe Arch source-release archive discovery and saved multi-pattern update policies. Existing schema-1 checkout packages are unchanged. Review generated automation and documentation before merging. Local schema/docs validation passed; clean builds, signing and live publication remain separate checks. To abandon before merging, retain or explicitly remove this branch; main and published files have not been changed."], &repo.root)?;
+    println!("Migration PR: {}", output.trim());
+    Ok(())
+}
 
 pub fn scaffold(root: &Path, config: &Repository, public_key: &str) -> Result<()> {
     config::write(
@@ -170,6 +334,106 @@ pub fn regenerate(root: &Path, config: &Repository) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn migration_fixture() -> (tempfile::TempDir, config::Managed) {
+        let temp = tempfile::tempdir().unwrap();
+        let settings = Repository::new("owner", "repo", &"A".repeat(40));
+        scaffold(temp.path(), &settings, "public key fixture").unwrap();
+        crate::command_at("git", &["init", "-b", "main"], temp.path()).unwrap();
+        let metadata = Metadata {
+            schema_version: 1,
+            template_version: "1.0.0".into(),
+            created_by: "1.0.0".into(),
+            last_upgraded_by: "1.0.0".into(),
+        };
+        config::write(&temp.path().join(".caur.yaml"), &metadata).unwrap();
+        let repo = config::Managed {
+            root: temp.path().into(),
+            metadata,
+            config: settings,
+            packages: vec![],
+        };
+        (temp, repo)
+    }
+    #[test]
+    fn archive_migration_writes_idempotently_and_preserves_handwritten_docs() {
+        let (_temp, repo) = migration_fixture();
+        let readme = repo.root.join("README.md");
+        fs::write(
+            &readme,
+            format!(
+                "Custom introduction\n{}\nCustom footer\n",
+                fs::read_to_string(&readme).unwrap()
+            ),
+        )
+        .unwrap();
+        write_archive_migration(&repo).unwrap();
+        let first = fs::read_to_string(&readme).unwrap();
+        assert!(first.starts_with("Custom introduction\n"));
+        assert!(first.ends_with("Custom footer\n"));
+        let metadata: Metadata = config::read(&repo.root.join(".caur.yaml")).unwrap();
+        assert_eq!(metadata.template_version, "1.1.0");
+        assert_eq!(metadata.created_by, "1.0.0");
+        assert_eq!(
+            fs::read_to_string(repo.root.join(".caur/automation.py")).unwrap(),
+            crate::AUTOMATION
+        );
+        write_archive_migration(&repo).unwrap();
+        assert_eq!(first, fs::read_to_string(&readme).unwrap());
+    }
+    #[test]
+    fn maintenance_documentation_accepts_older_and_custom_text() {
+        for previous in [
+            "# Maintainer notes\n\ncaur package add owner/project\n",
+            "# My custom instructions\n\nKeep these bytes.\n\n",
+            "",
+        ] {
+            let updated = maintenance_documentation(previous);
+            assert!(updated.starts_with(previous));
+            assert_eq!(updated.matches(MAINTENANCE_START).count(), 1);
+            assert!(updated.contains("## Template 1.1.0 maintenance"));
+            assert_eq!(maintenance_documentation(&updated), updated);
+        }
+    }
+    #[test]
+    fn malformed_optional_documentation_markers_preserve_text_without_blocking() {
+        for previous in [
+            format!("custom\n{MAINTENANCE_START}\nunclosed"),
+            format!("{MAINTENANCE_END}\ncustom\n{MAINTENANCE_START}"),
+            format!("{MAINTENANCE_START}\n{MAINTENANCE_START}\n{MAINTENANCE_END}"),
+        ] {
+            assert_eq!(maintenance_documentation(&previous), previous);
+        }
+    }
+    #[test]
+    fn migration_preserves_custom_maintainer_documentation_and_handles_missing_file() {
+        let (_temp, repo) = migration_fixture();
+        let docs = repo.root.join("docs/maintainers.md");
+        let original = "# My repository\n\ncaur package add owner/project\nCustom instructions.\n";
+        fs::write(&docs, original).unwrap();
+        write_archive_migration(&repo).unwrap();
+        let first = fs::read_to_string(&docs).unwrap();
+        assert!(first.starts_with(original));
+        write_archive_migration(&repo).unwrap();
+        assert_eq!(fs::read_to_string(&docs).unwrap(), first);
+        fs::remove_file(&docs).unwrap();
+        write_archive_migration(&repo).unwrap();
+        assert!(fs::read_to_string(&docs)
+            .unwrap()
+            .contains("## Template 1.1.0 maintenance"));
+    }
+    #[test]
+    fn archive_migration_refuses_nonbaseline_files_without_overwriting() {
+        let (_temp, repo) = migration_fixture();
+        let path = repo.root.join(".caur/automation.py");
+        fs::write(&path, "maintainer work\n").unwrap();
+        assert!(apply_archive_migration(&repo)
+            .unwrap_err()
+            .to_string()
+            .contains("differs"));
+        assert_eq!(fs::read_to_string(path).unwrap(), "maintainer work\n");
+        let metadata: Metadata = config::read(&repo.root.join(".caur.yaml")).unwrap();
+        assert_eq!(metadata.template_version, "1.0.0");
+    }
     #[test]
     fn maintainer_documentation_describes_secure_prompts() {
         let docs = include_str!("../templates/maintainers.md");

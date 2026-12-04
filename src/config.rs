@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Metadata {
     pub schema_version: u32,
@@ -75,6 +75,16 @@ pub struct Source {
     pub repository: String,
     pub imported_revision: String,
     pub pkgbuild_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_archive: Option<ReleaseArchive>,
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseArchive {
+    pub tag: String,
+    pub asset: String,
+    pub sha256: String,
+    pub asset_patterns: Vec<String>,
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -196,7 +206,10 @@ impl Managed {
         let version = semver::Version::parse(&metadata.template_version)?;
         semver::Version::parse(&metadata.created_by)?;
         semver::Version::parse(&metadata.last_upgraded_by)?;
-        if version != semver::Version::parse(crate::TEMPLATE)? && !upgrade {
+        if version != semver::Version::parse(crate::TEMPLATE)?
+            && version != semver::Version::parse("1.0.0")?
+            && !upgrade
+        {
             bail!("template {version} is unsupported by this command; run caur upgrade or use an intermediate CLI for older template majors");
         }
         let config: Repository = read(&root.join("repository.yaml"))?;
@@ -226,6 +239,10 @@ impl Managed {
                 }
                 let package: Package = read(&entry.path().join("package.yaml"))?;
                 package.validate()?;
+                if package.source.release_archive.is_some() && metadata.template_version == "1.0.0"
+                {
+                    bail!("release-archive packages require template 1.1.0; run caur upgrade");
+                }
                 if entry.file_name().to_str() != Some(&package.name) {
                     bail!("package directory and metadata name mismatch");
                 }
@@ -263,7 +280,15 @@ impl Managed {
 
 impl Package {
     pub fn validate(&self) -> Result<()> {
-        schema(self.schema_version)?;
+        if self.schema_version != 1 && self.schema_version != 2 {
+            bail!("unsupported package schema version {}", self.schema_version);
+        }
+        if (self.schema_version == 2) != self.source.release_archive.is_some() {
+            bail!("package schema 2 requires release_archive; checkout imports use schema 1");
+        }
+        if let Some(archive) = &self.source.release_archive {
+            crate::package::validate_archive(archive)?;
+        }
         validate_package_name(&self.name)?;
         if source_slug(&self.source.repository)? != self.source.repository {
             bail!("source repository must use owner/repository form");
@@ -338,6 +363,10 @@ pub fn source_slug(input: &str) -> Result<String> {
 }
 pub fn safe_relative(path: &str) -> Result<()> {
     if path.is_empty()
+        || path.chars().any(|c| c.is_control() || c == '\\')
+        || path
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == "..")
         || Path::new(path)
             .components()
             .any(|c| !matches!(c, std::path::Component::Normal(_)))
@@ -394,9 +423,38 @@ mod tests {
     }
     #[test]
     fn paths_cannot_escape() {
-        for bad in ["/PKGBUILD", "../PKGBUILD", "foo/../PKGBUILD", ""] {
+        for bad in [
+            "/PKGBUILD",
+            "../PKGBUILD",
+            "foo/../PKGBUILD",
+            "",
+            "./PKGBUILD",
+            "foo//PKGBUILD",
+            "foo\\PKGBUILD",
+            "foo\nPKGBUILD",
+        ] {
             assert!(safe_relative(bad).is_err());
         }
         assert!(safe_relative("packaging/PKGBUILD").is_ok());
+    }
+    #[test]
+    fn archive_package_schema_is_distinct_and_checkout_schema_unchanged() {
+        let input = format!("schema_version: 1\nname: tool\nsource:\n  repository: owner/tool\n  imported_revision: {}\n  pkgbuild_path: PKGBUILD\nupdates:\n  source: github-releases\n  version_pattern: '^v?(?P<version>.+)$'\n  include_prereleases: false\nenabled: true\n", "a".repeat(40));
+        let mut package: Package = serde_yaml::from_str(&input).unwrap();
+        package.validate().unwrap();
+        assert!(!serde_yaml::to_string(&package)
+            .unwrap()
+            .contains("release_archive"));
+        package.schema_version = 2;
+        assert!(package.validate().is_err());
+        package.source.release_archive = Some(ReleaseArchive {
+            tag: "v1".into(),
+            asset: "tool-1-arch.src.tar.gz".into(),
+            sha256: "b".repeat(64),
+            asset_patterns: vec!["tool-*-arch.src.tar.gz".into()],
+        });
+        package.validate().unwrap();
+        package.schema_version = 1;
+        assert!(package.validate().is_err());
     }
 }

@@ -18,7 +18,7 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | `caur refresh [NAME]` | Dispatches the update workflow for one or all enabled packages | [Update](../../packages/update/) |
 | `caur package remove NAME` | Disables updates/catalog entry while preserving published binaries | [Remove](../../packages/remove/) |
 | `caur package remove NAME --purge` | Requests exclusion of all its versions from the next active publication | [Purge](../../packages/remove/) |
-| `caur upgrade [--to VERSION]` | Checks template target and tested migration availability; 1.0.0 is currently a no-op | [Upgrade](../../operations/upgrade/) |
+| `caur upgrade [--to VERSION]` | Migrates the supported 1.0.0 baseline to 1.1.0 on a branch and opens a PR; current 1.1.0 is a no-op | [Upgrade](../../operations/upgrade/) |
 
 ## Initialization options
 
@@ -34,6 +34,11 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 `--pkgbuild RELATIVE_PATH` selects a PKGBUILD when importing. Unattended purge
 also requires `--confirm-purge NAME`.
 
+Archive onboarding supports repeated `--asset-pattern GLOB` values, replacing
+smart defaults, and `--asset NAME` for exact asset selection. Globs use `*`/`?`,
+contain `-arch`, and end `.tar.gz`. Quote them to avoid shell expansion.
+`--pkgbuild` paths are relative to the checkout or expanded archive root.
+
 ## Local versus remote effects
 
 Maintenance commands run in the root of a managed Git working tree.
@@ -41,8 +46,10 @@ Add/remove edit local definitions and derived files; they do not commit or push.
 `refresh` is a remote workflow dispatch. `validate` performs checks and isolated
 work, not publication.
 
-Initialization is the documented exception: after confirmation it creates
+Initialization is a documented exception: after confirmation it creates
 GitHub resources, configures settings/secrets, commits, and pushes the scaffold.
+`upgrade` also explicitly creates/pushes a migration branch and opens a PR after
+confirmation; it does not merge, change secrets/settings, or deploy.
 Publishing otherwise happens through the reviewed default-branch workflow.
 
 There are no standalone `caur publish`, `resume`, `rollback`, `rotate`, or

@@ -18,7 +18,7 @@ use std::{
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const TEMPLATE: &str = "1.0.0";
+pub const TEMPLATE: &str = "1.1.0";
 pub const AUTOMATION: &str = include_str!("../templates/automation.py");
 
 #[derive(Parser)]
@@ -91,6 +91,12 @@ enum PackageCommands {
         /// Select a relative PKGBUILD path when the source contains multiple candidates.
         #[arg(long)]
         pkgbuild: Option<String>,
+        /// Release asset basename glob; repeat to replace smart defaults.
+        #[arg(long, value_name = "GLOB")]
+        asset_pattern: Vec<String>,
+        /// Select an exact release asset when several archives contain definitions.
+        #[arg(long, value_name = "NAME")]
+        asset: Option<String>,
     },
     Remove {
         package_name: String,
@@ -136,7 +142,16 @@ fn run() -> Result<()> {
                 PackageCommands::Add {
                     github_repository,
                     pkgbuild,
-                } => package::add(&repo, &github_repository, pkgbuild.as_deref(), cli.yes),
+                    asset_pattern,
+                    asset,
+                } => package::add(
+                    &repo,
+                    &github_repository,
+                    pkgbuild.as_deref(),
+                    &asset_pattern,
+                    asset.as_deref(),
+                    cli.yes,
+                ),
                 PackageCommands::Remove {
                     package_name,
                     purge,
@@ -208,7 +223,7 @@ fn run() -> Result<()> {
                 println!("Template {target} is current; no changes or pull request needed.");
                 return Ok(());
             }
-            bail!("no tested migration from {current} to {target}; use an intermediate CLI or a documented manual migration; no files changed");
+            templates::upgrade(&repo, cli.yes)
         }
         Commands::Validate { build } => {
             let repo = config::Managed::load()?;
@@ -348,6 +363,41 @@ pub fn automation(args: &[&str], root: &Path) -> Result<String> {
 #[cfg(test)]
 mod cli_tests {
     use super::*;
+
+    #[test]
+    fn package_add_accepts_repeated_patterns_and_archive_path() {
+        let cli = Cli::try_parse_from([
+            "caur",
+            "package",
+            "add",
+            "merlos/agenthub",
+            "--asset-pattern",
+            "agenthub-*-arch.src.tar.gz",
+            "--asset-pattern",
+            "agenthub-*-arch-source.tar.gz",
+            "--asset",
+            "agenthub-0.2.0-1-arch.src.tar.gz",
+            "--pkgbuild",
+            "random/src/PKGBUILD",
+            "--yes",
+        ])
+        .unwrap();
+        let Commands::Package {
+            command:
+                PackageCommands::Add {
+                    asset_pattern,
+                    pkgbuild,
+                    asset,
+                    ..
+                },
+        } = cli.command
+        else {
+            panic!("expected package add");
+        };
+        assert_eq!(asset_pattern.len(), 2);
+        assert_eq!(pkgbuild.as_deref(), Some("random/src/PKGBUILD"));
+        assert_eq!(asset.as_deref(), Some("agenthub-0.2.0-1-arch.src.tar.gz"));
+    }
 
     #[test]
     fn init_defaults_and_explicit_signing_modes() {

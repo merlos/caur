@@ -54,6 +54,13 @@ Merge only after the required checks and review.
 conflicting version data, or failed builds are failures, not “no update.”
 Release publication timestamps must increase with version order.
 
+For archive packages, the saved pattern union must match exactly one upstream
+asset and its archive must still contain the saved internal `PKGBUILD` path.
+Missing assets, multiple matches or changed layout fail for review. Updates do
+not import new upstream build functions, change onboarding provenance, or guess
+changed source URLs. Narrow `source.release_archive.asset_patterns` in a reviewed
+package change if the upstream now publishes several matching archives.
+
 ## Update a package manually
 
 If a release scheme or computed definition is unsupported, make a reviewed

@@ -10,6 +10,8 @@ description: Understand caur's isolation, signing policy, supported formats, and
 - GitHub Actions builds and standard GitHub Pages repository URLs over HTTPS.
 - Stable GitHub Releases as the automatic update source.
 - A restricted, deterministic single-output-package PKGBUILD format.
+- Template 1.1.0 archive onboarding with multi-pattern discovery and recursive
+  package-definition layouts; archive packages use schema 2.
 
 caur is not an AUR publisher, a general PKGBUILD interpreter, or a replacement
 for pacman. Custom domains, additional architectures, computed/VCS versions,
@@ -22,6 +24,9 @@ disposable Arch containers without host home directories, signing material,
 update credentials, deployment credentials, or a mounted Docker socket.
 
 Source/dependency retrieval uses the network; packaging runs offline.
+Arch release archives are expanded only in isolated containers after bounded
+header validation. Links, special files, traversal and duplicate paths fail.
+Nested application archives are not automatically expanded during discovery.
 The Docker daemon is trusted infrastructure, and containers are not a complete
 defense against kernel escapes. Use disposable runners.
 
@@ -66,7 +71,11 @@ account and disposable consumer environment.
   against the public HTTPS endpoint is not yet repeated by automation.
 - No automatic deduplicated update-failure tracking issues.
 - No automatic credential-expiry notifications.
-- No shipped historical template migrations; template 1.0.0 is current.
+- Only migration `archive-assets-1.1.0` from the explicitly fingerprinted 1.0.0
+  executable baseline is shipped; modified/older executable automation requires
+  reconciliation. Documentation differences do not block migration.
+- Archive discovery does not fix application-specific recipe incompatibilities
+  or independently authenticate an upstream signing key.
 - No standalone config/documentation regeneration command.
 - Key rotation needs explicit staging because old-key predecessor verification
   fails after changing the configured fingerprint.

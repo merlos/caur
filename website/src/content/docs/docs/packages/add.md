@@ -8,7 +8,8 @@ publish a binary immediately.
 
 ## 1. Check that the source is supported
 
-Use a **public GitHub repository containing a PKGBUILD**. Version 1 supports
+Use a **public GitHub repository supplying a PKGBUILD in its checkout or an
+Arch source-release archive**. Version 1 supports
 one output package for x86_64 (or an architecture-independent package usable
 there), a literal `pkgver`, a literal numeric `pkgrel`, and standard source and
 checksum arrays.
@@ -40,6 +41,53 @@ caur package add github-user/project-repo --pkgbuild packaging/PKGBUILD
 caur inspects an immutable revision, validates the definition, generates
 metadata in an isolated Arch environment, and asks you to confirm.
 Never source an imported PKGBUILD or run its build functions on your host.
+
+### Arch source-release archives
+
+Template 1.1.0 supports archives. Upgrade an existing 1.0.0 managed repository
+with [the template migration](../../operations/upgrade/) before onboarding one.
+When no checkout `PKGBUILD` exists, caur tries common package-specific filenames:
+
+```text
+NAME-*-arch.src.tar.gz
+NAME-*-arch-source.tar.gz
+NAME-*-arch.tar.gz
+NAME-*-arch-*.tar.gz
+NAME-arch-*.tar.gz
+*-arch*.tar.gz
+```
+
+All matching assets form a deduplicated union. Priority orders inspection, not
+selection. Repeated explicit patterns replace defaults and also request archive
+onboarding when checkout definitions exist:
+
+```sh
+caur package add merlos/agenthub \
+  --asset-pattern 'agenthub-*-arch.src.tar.gz' \
+  --asset-pattern 'agenthub-*-arch-source.tar.gz' \
+  --asset agenthub-0.2.0-1-arch.src.tar.gz \
+  --pkgbuild agenthub/PKGBUILD
+```
+
+Quote globs so your shell does not expand them. They are case-sensitive basename
+patterns using `*` and `?`, containing `-arch`, and ending `.tar.gz`. Checksum and
+signature sidecars are not candidates.
+
+caur safely expands archives in disposable containers and recursively discovers
+regular `PKGBUILD` files in the root, `src/`, a package-named directory, or any
+other nested directory. A sibling `.SRCINFO` is optional and always regenerated.
+The selected directory and supporting files are imported; nested application
+archives are not expanded during discovery.
+
+One supported definition is proposed. Multiple require interactive selection or
+explicit `--asset NAME` / `--pkgbuild PATH`; `--yes` never picks arbitrarily.
+Saved concrete patterns govern future updates. Archive tag, commit, asset name,
+SHA256 and definition path record onboarding provenance in package schema 2.
+
+**Discovery is not a guarantee of build compatibility.** For example, Agenthub's
+current upstream recipe also needs reviewed x86_64, bundled-source, dependency-
+fetch and license/LTO adjustments. caur does not silently rewrite application
+recipes or weaken architecture/integrity checks.
 
 ## 3. Inspect the imported files
 

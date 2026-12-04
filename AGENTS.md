@@ -9,6 +9,13 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 
 - `src/`: Rust CLI, configuration validation, package management, GitHub
   operations, signing, and scaffold generation.
+- `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
+  release-archive onboarding, safe container-only expansion, recursive definition
+  discovery, and schema-2 archive provenance/update asset policies.
+- `src/templates.rs`: template 1.1.0 migration `archive-assets-1.1.0` from the
+  explicitly fingerprinted 1.0.0 executable-automation baseline. Documentation
+  differences never gate compatibility: preserve maintainer text outside the
+  marked archive-maintenance section; malformed optional markers warn and preserve.
 - `src/doctor.rs`: read-only `caur doctor` host prerequisite checks; suppress
   subprocess diagnostics and never install tools or mutate host/GitHub state.
 - `src/initialization.rs`: ten-stage interactive setup, supported PAT prefill
@@ -52,6 +59,13 @@ Do not create duplicate `agents.md` or `specs.md` files.
 - Rust embeds files from `templates/` at compile time; rebuild the CLI after
   modifying templates or Python automation.
 - Keep Rust and Python schema/PKGBUILD validation consistent; test both.
+- Checkout imports keep package schema 1; archive imports require schema 2 and
+  template 1.1.0. Existing template 1.0.0 checkout maintenance remains supported.
+  Asset globs use only `*` and `?`, contain `-arch`, and end `.tar.gz`; explicit
+  repeated globs replace concrete inferred defaults. Never resolve ambiguous
+  assets or definitions by pattern priority or automatically replace build code.
+  Archive provenance is onboarding-only; updates verify required assets/layout.
+  Never silently fix package architectures, source URLs or application recipes.
 - Preserve handwritten documentation outside generated markers. Never overwrite
   unrelated local changes.
 - Each YAML document has its own integer schema version. Discover packages from
@@ -94,6 +108,10 @@ Do not create duplicate `agents.md` or `specs.md` files.
   binary. It requires Git and GnuPG and never accesses live GitHub.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.
+- Archive expansion must run inside disposable containers, using bounded,
+  validated regular-file extraction, not host-side `extractall`. Reject links,
+  special files, traversal and duplicate normalized paths. Do not recursively
+  unpack nested application sources during onboarding discovery.
 - Preserve required package/database signature verification. Never recommend
   disabling checks.
 - Pin third-party GitHub Actions to immutable commit identifiers.
@@ -116,6 +134,10 @@ python3 -m unittest discover -s tests -v
 
 Python tests require PyYAML; signing tests require GnuPG. Arch version comparison
 uses host `vercmp` or disposable Docker containers.
+`tests/test_archives.py` covers pattern unions, archive layouts and rejection
+fixtures, discovery and update policy without live GitHub/Docker. Use an installed
+Python with PyYAML (for example `/usr/bin/python3`) rather than installing host
+dependencies merely to run checks.
 
 For marketing-site or user-documentation changes, use Node.js **22.23.4+** and
 npm in `website/`:

@@ -1,6 +1,6 @@
 use crate::{
     command,
-    config::{self, Managed, Package, Policy, Source},
+    config::{self, Managed, Package, Policy, ReleaseArchive, Source},
     confirm,
 };
 use anyhow::{bail, Context, Result};
@@ -184,7 +184,96 @@ fn literal(text: &str, field: &str) -> Result<String> {
     Ok(value.to_owned())
 }
 
-pub fn add(repo: &Managed, source: &str, selected: Option<&str>, yes: bool) -> Result<()> {
+pub fn validate_archive(archive: &ReleaseArchive) -> Result<()> {
+    if archive.tag.is_empty()
+        || archive
+            .tag
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+        || !Regex::new(r"^[A-Za-z0-9@._+\-]+$")?.is_match(&archive.asset)
+        || !archive.asset.contains("-arch")
+        || !archive.asset.ends_with(".tar.gz")
+        || !Regex::new(r"^[a-f0-9]{64}$")?.is_match(&archive.sha256)
+    {
+        bail!("invalid release archive tag, asset filename, or SHA256");
+    }
+    validate_asset_patterns(&archive.asset_patterns)?;
+    if !archive
+        .asset_patterns
+        .iter()
+        .any(|p| glob_matches(p, &archive.asset))
+    {
+        bail!("archive asset does not match saved asset_patterns");
+    }
+    Ok(())
+}
+
+pub fn validate_asset_patterns(patterns: &[String]) -> Result<()> {
+    let allowed = Regex::new(r"^[A-Za-z0-9@._+*?\-]+$")?;
+    let mut seen = std::collections::HashSet::new();
+    if patterns.is_empty() || patterns.len() > 32 {
+        bail!("provide between 1 and 32 asset patterns");
+    }
+    for pattern in patterns {
+        if pattern.len() > 256
+            || !allowed.is_match(pattern)
+            || !pattern.contains("-arch")
+            || !pattern.ends_with(".tar.gz")
+            || !seen.insert(pattern)
+        {
+            bail!("asset patterns must be unique basename globs containing -arch and ending .tar.gz; use * and ?");
+        }
+    }
+    Ok(())
+}
+
+fn glob_matches(pattern: &str, name: &str) -> bool {
+    let expression = pattern
+        .chars()
+        .map(|c| match c {
+            '*' => ".*".to_owned(),
+            '?' => ".".to_owned(),
+            _ => regex::escape(&c.to_string()),
+        })
+        .collect::<String>();
+    Regex::new(&format!("^{expression}$"))
+        .unwrap()
+        .is_match(name)
+}
+
+fn choose(candidates: &[String], yes: bool, corrective: &str) -> Result<usize> {
+    if candidates.len() == 1 {
+        return Ok(0);
+    }
+    for (index, candidate) in candidates.iter().enumerate() {
+        println!("{}. {candidate}", index + 1);
+    }
+    use std::io::{self, IsTerminal, Write};
+    if candidates.is_empty() || yes || !io::stdin().is_terminal() {
+        bail!("expected one supported definition; {corrective}");
+    }
+    print!("Choose a definition [1-{}]: ", candidates.len());
+    io::stdout().flush()?;
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer)?;
+    let selected = answer
+        .trim()
+        .parse::<usize>()
+        .context("enter a candidate number")?;
+    if selected == 0 || selected > candidates.len() {
+        bail!("invalid definition selection; no files changed");
+    }
+    Ok(selected - 1)
+}
+
+pub fn add(
+    repo: &Managed,
+    source: &str,
+    selected: Option<&str>,
+    patterns: &[String],
+    asset: Option<&str>,
+    yes: bool,
+) -> Result<()> {
     crate::dependencies(&["git", "gh", "python3", "docker"])?;
     let slug = config::source_slug(source)?;
     if repo
@@ -198,6 +287,12 @@ pub fn add(repo: &Managed, source: &str, selected: Option<&str>, yes: bool) -> R
     let info = crate::github::api(&format!("repos/{slug}"))?;
     if info["private"] != false {
         bail!("package-definition repositories must be public");
+    }
+    if !patterns.is_empty() {
+        validate_asset_patterns(patterns)?;
+    }
+    if !patterns.is_empty() || asset.is_some() {
+        return add_archive(repo, &slug, selected, patterns, asset, yes);
     }
     let revision = crate::github::api(&format!(
         "repos/{slug}/commits/{}",
@@ -240,6 +335,9 @@ pub fn add(repo: &Managed, source: &str, selected: Option<&str>, yes: bool) -> R
     let mut candidates = Vec::new();
     find_pkgbuilds(&checkout, &checkout, &mut candidates)?;
     candidates.sort();
+    if candidates.is_empty() {
+        return add_archive(repo, &slug, selected, patterns, asset, yes);
+    }
     let path = if let Some(selected) = selected {
         config::safe_relative(selected)?;
         if !candidates.iter().any(|p| p == selected) {
@@ -249,10 +347,8 @@ pub fn add(repo: &Managed, source: &str, selected: Option<&str>, yes: bool) -> R
             );
         }
         selected.to_owned()
-    } else if candidates.len() == 1 {
-        candidates[0].clone()
     } else {
-        bail!("expected exactly one PKGBUILD; found {}. Review candidates and pass --pkgbuild PATH: {}", candidates.len(), candidates.join(", "));
+        candidates[choose(&candidates, yes, "select --pkgbuild PATH")?].clone()
     };
     // Inspection executes shell metadata in a disposable container, never on the host.
     let definition = checkout.join(&path).parent().unwrap().to_path_buf();
@@ -283,6 +379,7 @@ pub fn add(repo: &Managed, source: &str, selected: Option<&str>, yes: bool) -> R
             repository: slug.clone(),
             imported_revision: revision.clone(),
             pkgbuild_path: path,
+            release_archive: None,
         },
         updates: Policy {
             source: "github-releases".into(),
@@ -307,6 +404,122 @@ pub fn add(repo: &Managed, source: &str, selected: Option<&str>, yes: bool) -> R
         "Added {}. Review git diff, commit, and open a pull request. Nothing published.",
         entry.name
     );
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct ArchiveDefinition {
+    directory: String,
+    pkgbuild_path: String,
+    srcinfo: String,
+    name: String,
+    archive: ReleaseArchive,
+}
+#[derive(Deserialize)]
+struct ArchiveDiscovery {
+    definitions: Vec<ArchiveDefinition>,
+    warnings: Vec<String>,
+    revision: String,
+}
+
+fn add_archive(
+    repo: &Managed,
+    slug: &str,
+    selected: Option<&str>,
+    patterns: &[String],
+    asset: Option<&str>,
+    yes: bool,
+) -> Result<()> {
+    if repo.metadata.template_version != crate::TEMPLATE {
+        bail!("release-archive imports require template {}; run caur upgrade and review/merge its PR first", crate::TEMPLATE);
+    }
+    let temp = tempfile::tempdir()?;
+    let destination = temp.path().join("archives");
+    let encoded = serde_json::to_string(patterns)?;
+    let mut args = vec![
+        "archive-discover",
+        slug,
+        "--destination",
+        destination.to_str().context("non-UTF8 staging path")?,
+        "--asset-patterns",
+        &encoded,
+    ];
+    if let Some(asset) = asset {
+        args.extend(["--asset", asset]);
+    }
+    println!("Discovering supported Arch definitions in stable release archives for {slug}.");
+    let output = crate::automation(&args, &repo.root)?;
+    let mut discovery: ArchiveDiscovery = serde_json::from_str(&output)?;
+    for warning in &discovery.warnings {
+        println!("Warning: unsupported archive definition: {warning}");
+    }
+    if let Some(path) = selected {
+        config::safe_relative(path)?;
+        discovery.definitions.retain(|d| d.pkgbuild_path == path);
+    }
+    let labels: Vec<_> = discovery
+        .definitions
+        .iter()
+        .map(|d| format!("{}: {} ({})", d.archive.asset, d.pkgbuild_path, d.name))
+        .collect();
+    let index = choose(&labels, yes, "select --asset NAME and --pkgbuild PATH")?;
+    let definition = &discovery.definitions[index];
+    let directory = Path::new(&definition.directory);
+    // Container-returned paths must stay in our staging tree, without symlink ancestors.
+    let relative = directory
+        .strip_prefix(&destination)
+        .context("archive returned an unsafe definition path")?;
+    let mut checked = destination.clone();
+    for component in relative.components() {
+        if !matches!(component, std::path::Component::Normal(_)) {
+            bail!("unsafe archive definition directory");
+        }
+        checked.push(component);
+        if !fs::symlink_metadata(&checked)?.file_type().is_dir() {
+            bail!("archive definition path contains a symlink or non-directory");
+        }
+    }
+    let metadata = SrcInfo::parse(&definition.srcinfo)?;
+    validate_pkgbuild(&fs::read_to_string(directory.join("PKGBUILD"))?, &metadata)?;
+    if repo.packages.iter().any(|p| p.name == metadata.name) {
+        bail!("package {} is already tracked", metadata.name);
+    }
+    let dest = repo.root.join("packages").join(&metadata.name);
+    if dest.exists() || dest.symlink_metadata().is_ok() {
+        bail!(
+            "{} already exists; refusing to overwrite local work",
+            dest.display()
+        );
+    }
+    let entry = Package {
+        schema_version: 2,
+        name: metadata.name.clone(),
+        source: Source {
+            repository: slug.into(),
+            imported_revision: discovery.revision,
+            pkgbuild_path: definition.pkgbuild_path.clone(),
+            release_archive: Some(definition.archive.clone()),
+        },
+        updates: Policy {
+            source: "github-releases".into(),
+            version_pattern: "^v?(?P<version>.+)$".into(),
+            include_prereleases: false,
+        },
+        enabled: true,
+        purge: false,
+    };
+    entry.validate()?;
+    let archive = entry.source.release_archive.as_ref().unwrap();
+    confirm(&format!("Add {} {} from {slug} release {}.\nAsset: {}; SHA256: {}\nDefinition: {}\nPatterns: {:?}\nArchitecture: {:?}; licenses: {:?}\nReview the untrusted recipe and its sources. No commit, push, or publication.",
+        metadata.name, metadata.version, archive.tag, archive.asset, archive.sha256,
+        entry.source.pkgbuild_path, archive.asset_patterns, metadata.architectures, metadata.licenses), yes)?;
+    templates_preflight(repo)?;
+    copy_definition(directory, &dest)?;
+    fs::write(dest.join(".SRCINFO"), &definition.srcinfo)?;
+    config::write(&dest.join("package.yaml"), &entry)?;
+    crate::templates::regenerate(&repo.root, &repo.config)?;
+    Managed::load().context("package was written but validation failed; review local changes")?;
+    println!("Added {}. Review git diff and run caur validate --build before committing. Nothing published.", entry.name);
     Ok(())
 }
 pub fn remove(
@@ -451,6 +664,49 @@ mod tests {
         ] {
             assert!(validate_pkgbuild(&text, &info()).is_err(), "{text}");
         }
+    }
+    #[test]
+    fn archive_patterns_are_portable_and_constrained() {
+        for valid in [
+            "*-arch*.tar.gz",
+            "agenthub-*-arch.src.tar.gz",
+            "tool-?-arch-source.tar.gz",
+        ] {
+            validate_asset_patterns(&[valid.into()]).unwrap();
+        }
+        for bad in [
+            "*.tar.gz",
+            "../*-arch.tar.gz",
+            "*-arch*.tar.gz.sha256",
+            "[ab]-arch.tar.gz",
+            "https://example/-arch.tar.gz",
+            "a -arch.tar.gz",
+        ] {
+            assert!(validate_asset_patterns(&[bad.into()]).is_err(), "{bad}");
+        }
+        assert!(
+            validate_asset_patterns(&["*-arch.tar.gz".into(), "*-arch.tar.gz".into()]).is_err()
+        );
+        assert!(glob_matches(
+            "agenthub-*-arch.src.tar.gz",
+            "agenthub-0.2.0-1-arch.src.tar.gz"
+        ));
+        assert!(!glob_matches(
+            "*-arch*.tar.gz",
+            "agenthub-arch.tar.gz.sha256"
+        ));
+    }
+    #[test]
+    fn archive_provenance_must_match_policy() {
+        let mut archive = ReleaseArchive {
+            tag: "v0.2.0".into(),
+            asset: "agenthub-0.2.0-1-arch.src.tar.gz".into(),
+            sha256: "a".repeat(64),
+            asset_patterns: vec!["agenthub-*-arch.src.tar.gz".into()],
+        };
+        validate_archive(&archive).unwrap();
+        archive.asset_patterns = vec!["other-*-arch.src.tar.gz".into()];
+        assert!(validate_archive(&archive).is_err());
     }
     #[test]
     fn arch_version_is_not_semver() {
