@@ -14,6 +14,11 @@ one output package for x86_64 (or an architecture-independent package usable
 there), a literal `pkgver`, a literal numeric `pkgrel`, and standard source and
 checksum arrays.
 
+Multi-architecture definitions such as `arch=('x86_64' 'aarch64')` are accepted
+without rewriting their architecture list. caur builds and publishes only the
+x86_64-compatible artifact and selects generic plus `_x86_64` dependencies.
+Definitions supporting neither `x86_64` nor `any` are rejected.
+
 Split packages, VCS versions, epochs, `pkgver()` functions, computed version
 assignments, and ambiguous definitions are unsupported. Automatic updates
 require source URLs deriving their version from `$pkgver` or `${pkgver}`.
@@ -85,7 +90,7 @@ Saved concrete patterns govern future updates. Archive tag, commit, asset name,
 SHA256 and definition path record onboarding provenance in package schema 2.
 
 **Discovery is not a guarantee of build compatibility.** For example, Agenthub's
-current upstream recipe also needs reviewed x86_64, bundled-source, dependency-
+current upstream recipe also needs reviewed bundled-source, dependency-
 fetch and license/LTO adjustments. caur does not silently rewrite application
 recipes or weaken architecture/integrity checks.
 

@@ -52,12 +52,18 @@ impl SrcInfo {
             bail!("epoch is unsupported");
         }
         let architectures = fields.get("arch").context("missing architectures")?.clone();
-        if architectures.is_empty()
-            || architectures
-                .iter()
-                .any(|arch| arch != "any" && arch != "x86_64")
+        let architecture_pattern = Regex::new(r"^[a-z0-9][a-z0-9_]*$")?;
+        if architectures
+            .iter()
+            .any(|arch| !architecture_pattern.is_match(arch))
         {
-            bail!("only any and x86_64 architectures are supported");
+            bail!("invalid architecture declaration");
+        }
+        if !architectures
+            .iter()
+            .any(|arch| arch == "any" || arch == "x86_64")
+        {
+            bail!("package must support x86_64 or declare arch=any");
         }
         let licenses = fields.get("license").context("missing license")?.clone();
         if licenses.iter().any(String::is_empty) {
@@ -90,7 +96,7 @@ impl SrcInfo {
             Regex::new(r"^[a-z0-9][a-z0-9@._+\-]*(?:[<>=]+[^\s]+)?(?:: .+)?$")?;
         for (key, values) in &fields {
             if matches!(
-                key.as_str(),
+                key.strip_suffix("_x86_64").unwrap_or(key.as_str()),
                 "depends" | "makedepends" | "checkdepends" | "optdepends"
             ) {
                 for value in values {
@@ -667,6 +673,41 @@ fn copy_definition(source: &Path, dest: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn metadata(arches: &[&str]) -> String {
+        format!(
+            "pkgbase = example\npkgname = example\npkgver = 1.2\npkgrel = 1\npkgdesc = Example\nlicense = MIT\nsource = https://example.org/1.2.tar.gz\nsha256sums = {}\n{}",
+            "a".repeat(64),
+            arches.iter().map(|arch| format!("arch = {arch}\n")).collect::<String>()
+        )
+    }
+    #[test]
+    fn accepts_multi_arch_definitions_without_rewriting_architectures() {
+        for arches in [
+            vec!["x86_64"],
+            vec!["any"],
+            vec!["x86_64", "aarch64"],
+            vec!["aarch64", "armv7h", "x86_64"],
+        ] {
+            let parsed = SrcInfo::parse(&metadata(&arches)).unwrap();
+            assert_eq!(parsed.architectures, arches);
+        }
+        for arches in [
+            vec![],
+            vec!["aarch64"],
+            vec!["i686", "armv7h"],
+            vec!["x86_64", "bad arch"],
+            vec!["x86_64", "../aarch64"],
+            vec!["x86_64", ""],
+        ] {
+            assert!(SrcInfo::parse(&metadata(&arches)).is_err(), "{arches:?}");
+        }
+    }
+    #[test]
+    fn validates_x86_64_specific_dependencies() {
+        let text = metadata(&["x86_64", "aarch64"]);
+        assert!(SrcInfo::parse(&format!("{text}depends_x86_64 = openssl>=3\n")).is_ok());
+        assert!(SrcInfo::parse(&format!("{text}depends_x86_64 = bad dependency\n")).is_err());
+    }
     fn info() -> SrcInfo {
         SrcInfo {
             name: "example".into(),

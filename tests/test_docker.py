@@ -70,6 +70,12 @@ class ArchIntegration(unittest.TestCase):
                               "src/PKGBUILD"])
 
     def test_isolated_metadata_clean_build_and_database(self):
+        self.build_fixture(["any"])
+
+    def test_multi_arch_definition_builds_only_x86_64(self):
+        self.build_fixture(["aarch64", "x86_64"])
+
+    def build_fixture(self, arches):
         with tempfile.TemporaryDirectory(prefix="caur-test-") as temp:
             root = Path(temp)
             definition = root / "definition"
@@ -81,8 +87,10 @@ class ArchIntegration(unittest.TestCase):
 pkgver=1.0
 pkgrel=1
 pkgdesc='Disposable caur integration fixture'
-arch=('any')
+arch=({' '.join(repr(arch) for arch in arches)})
 license=('MIT')
+depends_x86_64=('glibc')
+depends_aarch64=('caur-nonexistent-arm-dependency')
 source=("fixture-$pkgver.txt")
 sha256sums=('{checksum}')
 package() {{
@@ -92,11 +100,14 @@ package() {{
             text = a.inspect(definition)
             (definition / ".SRCINFO").write_text(text)
             info = a.srcinfo(text)
+            self.assertEqual(info["architectures"], arches)
+            self.assertNotIn("caur-nonexistent-arm-dependency", info["dependencies"])
             entry = {"name": "caur-fixture", "_path": definition, "_info": info}
             output = root / "artifacts"
             metadata = a.build(entry, output)
             self.assertEqual(metadata["name"], "caur-fixture")
             self.assertEqual(metadata["version"], "1.0-1")
+            self.assertEqual(metadata["architecture"], "any" if arches == ["any"] else "x86_64")
             config = {"repository": {"database_name": "fixture"}}
             a.database(config, output)
             self.assertTrue((output / "fixture.db").is_file())

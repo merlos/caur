@@ -47,6 +47,39 @@ class Releases(unittest.TestCase):
                 a.pattern(pattern)
 
 
+class Architectures(unittest.TestCase):
+    def metadata(self, arches):
+        return ("pkgbase = example\npkgname = example\npkgver = 1.2\npkgrel = 1\n"
+                "pkgdesc = Example\nlicense = MIT\nsource = https://example.org/1.2.tar.gz\n"
+                "sha256sums = " + "a" * 64 + "\n" +
+                "".join(f"arch = {arch}\n" for arch in arches))
+
+    def test_accepts_multi_arch_without_rewriting_metadata(self):
+        for arches in (["x86_64"], ["any"], ["x86_64", "aarch64"],
+                       ["aarch64", "armv7h", "x86_64"]):
+            with self.subTest(arches=arches):
+                info = a.srcinfo(self.metadata(arches))
+                self.assertEqual(info["architectures"], arches)
+                a.subset('pkgname=example\npkgver=1.2\npkgrel=1\n'
+                         'source_x86_64=("https://example.org/$pkgver/x86.tar.gz")\n', info)
+
+    def test_rejects_incompatible_or_malformed_architectures(self):
+        for arches in ([], ["aarch64"], ["i686", "armv7h"], ["x86_64", "bad arch"],
+                       ["x86_64", "../aarch64"], ["x86_64", ""]):
+            with self.subTest(arches=arches), self.assertRaises(RuntimeError):
+                a.srcinfo(self.metadata(arches))
+
+    def test_selects_only_generic_and_x86_64_dependencies(self):
+        text = self.metadata(["aarch64", "x86_64"])
+        text += ("depends = shared\nmakedepends_x86_64 = compiler\n"
+                 "depends_x86_64 = openssl>=3\ncheckdepends_x86_64 = tester\n"
+                 "depends_aarch64 = arm-library\noptdepends_x86_64 = optional: Feature\n")
+        self.assertEqual(a.srcinfo(text)["dependencies"],
+                         ["compiler", "openssl>=3", "shared", "tester"])
+        with self.assertRaisesRegex(RuntimeError, "invalid dependency"):
+            a.srcinfo(text + "depends_x86_64 = bad dependency\n")
+
+
 class Safety(unittest.TestCase):
     def test_progress_is_opt_in_and_keeps_json_stdout_clean(self):
         stdout, stderr = io.StringIO(), io.StringIO()

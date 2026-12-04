@@ -63,6 +63,11 @@ Do not create duplicate `agents.md` or `specs.md` files.
   no-merge/no-deployment/no-DNS-setting-change statements. Describe unchanged
   URLs accurately; let the shared confirmation helper add the prompt once.
 - Keep Rust and Python schema/PKGBUILD validation consistent; test both.
+  Accept multi-architecture definitions containing `x86_64`, and `arch=any`;
+  preserve their full architecture lists. Build/publish only x86_64-compatible
+  artifacts and install generic plus `_x86_64` build dependencies, not other
+  architectures' dependencies. This correction retains template 1.1.0 and schemas;
+  existing managed automation needs a reviewed manual backport.
 - Package addition must announce activity before repository validation and each
   slow upstream/clone/archive/container operation. Stream controlled, flushed
   Python progress on stderr via `CAUR_PROGRESS=1`; keep JSON stdout captured and

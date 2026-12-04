@@ -4,7 +4,10 @@ Authoritative settings: `repository.yaml`; format/provenance: `.caur.yaml`;
 definitions: `packages/*/{PKGBUILD,.SRCINFO,package.yaml}`. There is no global
 package registry. Edit README outside its marked generated section. Edit
 `templates/` to customize generated content. Never edit `.SRCINFO` independently.
-The version 1 template supports x86_64 only.
+The version 1 template builds and publishes for x86_64 only. Package definitions
+may list additional architectures if they include `x86_64`; `arch=any` is also
+accepted. Keep the full upstream architecture list. Builds use generic and
+`_x86_64` dependencies, not dependencies for the other declared architectures.
 
 ## Credentials and initialization recovery
 

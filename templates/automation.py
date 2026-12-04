@@ -197,8 +197,10 @@ def srcinfo(text):
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", rel):
         fail("pkgrel must be numeric")
     arches = fields.get("arch", [])
-    if not arches or any(a not in ("any", "x86_64") for a in arches):
-        fail("only any and x86_64 architectures are supported")
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9_]*", arch) for arch in arches):
+        fail("invalid architecture declaration")
+    if not any(arch in ("any", "x86_64") for arch in arches):
+        fail("package must support x86_64 or declare arch=any")
     if not fields.get("license") or any(not v for v in fields["license"]):
         fail("licenses are required")
     sources = [v for k, values in fields.items() if k == "source" or k.startswith("source_") for v in values]
@@ -209,7 +211,7 @@ def srcinfo(text):
         fail("VCS sources are unsupported")
     dependencies = []
     for key in ("depends", "makedepends", "checkdepends", "optdepends"):
-        for dep in fields.get(key, []):
+        for dep in fields.get(key, []) + fields.get(key + "_x86_64", []):
             if not re.fullmatch(r"[a-z0-9][a-z0-9@._+\-]*(?:[<>=]+[^\s]+)?(?:: .+)?", dep):
                 fail(f"invalid dependency declaration {dep!r}")
             if key != "optdepends":

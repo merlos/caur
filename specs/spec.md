@@ -60,6 +60,11 @@ Once the generated repository is configured in `/etc/pacman.conf`, packages are 
 - GitHub Actions performs builds in a clean Arch Linux environment.
 - GitHub Pages serves the generated pacman repository and static site over HTTPS.
 - Version 1 supports `x86_64`. Additional architectures require a future explicit design for runners, artifact layout, and publication.
+  Package definitions may declare multiple architectures as long as `x86_64`
+  is included; architecture-independent `arch=any` remains supported. Preserve
+  the upstream architecture list rather than rewriting it. Definitions without
+  either supported target are rejected. Builds install generic and `_x86_64`
+  dependencies only; artifacts remain restricted to `x86_64` or `any`.
 - GitHub Releases are the only automatic update source in version 1. Drafts and prereleases are excluded.
 - Release versions are normalized and validated as Arch `pkgver` values, then compared with `vercmp`.
 - Managed GitHub repositories are public in version 1.
@@ -282,6 +287,13 @@ immutable commit SHA, internal definition path, asset basename, computed SHA256,
 and concrete pattern list. These are onboarding provenance, not synchronized
 current-release metadata. Do not infer arbitrary build instructions or silently
 rewrite architectures, sources or application-specific build code.
+
+Multi-architecture admission and x86_64-specific dependency selection correct
+the not-yet-published template 1.1.0 automation without changing schemas,
+workflow permissions, artifact layout or template version. No new migration
+is introduced. Existing managed repositories need a reviewed manual backport
+of the matching `srcinfo` correction to `.caur/automation.py`; rebuilding the
+CLI alone does not change their stored automation.
 
 ### 8.3 Remove or disable a package
 
