@@ -140,6 +140,9 @@ fn run() -> Result<()> {
             resume,
         ),
         Commands::Package { command } => {
+            if matches!(&command, PackageCommands::Add { .. }) {
+                progress::action("Loading managed repository and checking package definitions...");
+            }
             let repo = config::Managed::load()?;
             match command {
                 PackageCommands::Add {
@@ -358,12 +361,39 @@ pub fn secret_command(
 }
 
 pub fn automation(args: &[&str], root: &Path) -> Result<String> {
+    automation_mode(args, root, false)
+}
+
+pub fn automation_with_progress(args: &[&str], root: &Path) -> Result<String> {
+    automation_mode(args, root, true)
+}
+
+fn automation_mode(args: &[&str], root: &Path, progress: bool) -> Result<String> {
     let temp = tempfile::NamedTempFile::new()?;
     fs::write(temp.path(), AUTOMATION)?;
     let path = temp.path().to_str().context("non-UTF8 temporary path")?;
     let mut full = vec![path];
     full.extend(args);
-    command_at("python3", &full, root)
+    if !progress {
+        return command_at("python3", &full, root);
+    }
+    interrupt::check()?;
+    // Keep machine-readable stdout captured, but deliver controlled Python
+    // progress messages immediately. Subprocess/package logs stay captured.
+    let output = Command::new("python3")
+        .args(&full)
+        .current_dir(root)
+        .env("CAUR_PROGRESS", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .output()
+        .context("could not run python3; install it and retry")?;
+    interrupt::check()?;
+    if !output.status.success() {
+        bail!("isolated automation failed; see diagnostics above");
+    }
+    Ok(String::from_utf8(output.stdout)?)
 }
 
 #[cfg(test)]

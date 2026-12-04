@@ -43,6 +43,14 @@ def fail(message):
     raise RuntimeError(message)
 
 
+def progress(message):
+    # Opt-in status only: never print commands, credentials or raw package logs.
+    # stdout remains reserved for inspect/archive-discover JSON responses.
+    if os.environ.get("CAUR_PROGRESS") == "1":
+        safe = "".join(c if c.isprintable() else repr(c)[1:-1] for c in message)
+        print(f"  {safe}", file=sys.stderr, flush=True)
+
+
 def run(args, *, cwd=None, env=None, input=None, secret=False):
     try:
         result = subprocess.run([str(a) for a in args], cwd=cwd, env=env, input=input,
@@ -350,6 +358,7 @@ def arch(directory, *, network=True):
     """No HOME, Docker socket, token, signing key, or host checkout is mounted."""
     directory = Path(directory).resolve()
     identity = builder_identity_setup(os.getuid(), os.getgid())
+    progress("Starting an isolated Arch container (the image may need downloading)...")
     container = run(["docker", "run", "-d", "--rm", "--init", "--cap-drop=ALL",
                      "--cap-add=CHOWN", "--cap-add=SETUID", "--cap-add=SETGID",
                      "--cap-add=DAC_OVERRIDE", "--cap-add=FOWNER",
@@ -357,6 +366,7 @@ def arch(directory, *, network=True):
                      "--cpus=2", "--network=bridge" if network else "--network=none",
                      "-v", f"{directory}:/work:rw", IMAGE, "sleep", "infinity"]).strip()
     try:
+        progress("Installing/updating Arch build dependencies; first setup can take several minutes...")
         run(["docker", "exec", container, "bash", "-euc",
              "pacman -Syu --noconfirm --needed base-devel pacman-contrib python "
              "&& " + identity + " && printf '\\nOPTIONS+=(!debug)\\n' >> /etc/makepkg.conf"])
@@ -374,9 +384,11 @@ def exec_arch(container, script, *, user="builder"):
 def inspect(directory):
     with tempfile.TemporaryDirectory(prefix="caur-inspect-") as temp:
         scratch = Path(temp) / "definition"
+        progress("Copying definition files into isolated inspection staging...")
         copy_regular_tree(directory, scratch)
         with arch(scratch) as container:
             run(["docker", "network", "disconnect", "bridge", container])
+            progress("Generating .SRCINFO offline with makepkg and validating the recipe...")
             text = exec_arch(container, "makepkg --printsrcinfo")
             info = srcinfo(text)
             subset(regular(scratch / "PKGBUILD").read_text(), info)
@@ -420,6 +432,7 @@ def release_assets(source, release):
         fail("release has no valid immutable API id")
     result, page = [], 1
     while True:
+        progress(f"Querying release asset metadata (page {page})...")
         batch = gh_api(f"repos/{source}/releases/{identifier}/assets?per_page=100&page={page}")
         if not isinstance(batch, list):
             fail("malformed release assets response")
@@ -538,8 +551,10 @@ def discover_archives(source, destination, patterns, selected=None):
     slug(source)
     patterns = patterns or asset_patterns(source.split("/")[1])
     validate_asset_patterns(patterns)
+    progress("Using asset patterns: " + ", ".join(patterns))
     releases, page = [], 1
     while True:
+        progress(f"Querying stable GitHub Releases (page {page})...")
         batch = gh_api(f"repos/{source}/releases?per_page=100&page={page}")
         if not isinstance(batch, list):
             fail("malformed GitHub Releases response")
@@ -552,21 +567,27 @@ def discover_archives(source, destination, patterns, selected=None):
         fail("upstream has no eligible stable release")
     release_version, release = candidate
     tag = release["tag_name"]
+    progress(f"Selected stable release {tag}; looking for matching Arch assets...")
     assets = matching_assets(release_assets(source, release), patterns, selected)
+    progress(f"Found {len(assets)} matching Arch archive(s).")
     destination = Path(destination)
     destination.mkdir()
     definitions, errors, inspected = [], [], 0
     # Expansion uses no host extraction and no package shell code.
     for index, asset in enumerate(assets):
+        progress(f"Downloading archive {index + 1}/{len(assets)}: {asset['name']}...")
         data, digest = fetch_archive(source, tag, asset)
+        progress(f"Downloaded {len(data):,} bytes; SHA256 integrity checks passed.")
         scratch = destination / str(index)
         scratch.mkdir()
         (scratch / "asset.tar.gz").write_bytes(data)
         with arch(scratch) as container:
             run(["docker", "network", "disconnect", "bridge", container])
+            progress(f"Safely expanding {asset['name']} offline...")
             exec_arch(container, "python -c " + shlex.quote(ARCHIVE_UNPACK) + " asset.tar.gz expanded")
         expanded = scratch / "expanded"
         paths = sorted(expanded.rglob("PKGBUILD"))
+        progress(f"Searching expanded archive: found {sum(not p.is_dir() for p in paths)} PKGBUILD candidate(s).")
         if not any(not path.is_dir() for path in paths):
             errors.append(f'{asset["name"]}: no regular PKGBUILD found')
         for path in paths:
@@ -580,6 +601,7 @@ def discover_archives(source, destination, patterns, selected=None):
             if inspected > 64:
                 fail("more than 64 PKGBUILD candidates; narrow --asset-pattern or --asset")
             try:
+                progress(f"Inspecting {asset['name']}:{relative}...")
                 text = inspect(path.parent)
                 info = srcinfo(text)
                 if info["version"] != release_version:
@@ -588,10 +610,13 @@ def discover_archives(source, destination, patterns, selected=None):
                                     "srcinfo": text, "name": info["name"],
                                     "archive": {"tag": tag, "asset": asset["name"], "sha256": digest,
                                                 "asset_patterns": patterns}})
+                progress(f"Validated definition: {info['name']} {info['version']}.")
             except Exception as error:
+                progress(f"Skipping unsupported definition {asset['name']}:{relative}.")
                 errors.append(f'{asset["name"]}:{relative}: {error}')
     if not definitions:
         fail("no supported PKGBUILD found in matching archives; " + "; ".join(errors))
+    progress(f"Resolved {len(definitions)} supported definition(s); recording the release commit...")
     return {"definitions": definitions, "warnings": errors,
             "revision": gh_api(f"repos/{source}/commits/{urllib.parse.quote(tag, safe='')}")["sha"]}
 

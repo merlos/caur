@@ -1,4 +1,6 @@
 import importlib.util
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -46,6 +48,25 @@ class Releases(unittest.TestCase):
 
 
 class Safety(unittest.TestCase):
+    def test_progress_is_opt_in_and_keeps_json_stdout_clean(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1"}), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            a.progress("Installing Arch dependencies...")
+            print(json.dumps({"srcinfo": "fixture"}))
+            a.progress("Inspecting metadata...")
+        self.assertEqual(json.loads(stdout.getvalue()), {"srcinfo": "fixture"})
+        self.assertEqual(stderr.getvalue(), "  Installing Arch dependencies...\n  Inspecting metadata...\n")
+
+    def test_progress_is_quiet_by_default_and_escapes_terminal_controls(self):
+        output = io.StringIO()
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "0"}), contextlib.redirect_stderr(output):
+            a.progress("quiet")
+        self.assertEqual(output.getvalue(), "")
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1"}), contextlib.redirect_stderr(output):
+            a.progress("release\n\x1b[31m")
+        self.assertEqual(output.getvalue(), "  release\\n\\x1b[31m\n")
+
     def test_builder_matches_host_uid_gid_without_chowning_workspace(self):
         for uid in (1000, 1001):
             setup = a.builder_identity_setup(uid, uid)

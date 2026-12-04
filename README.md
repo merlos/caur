@@ -86,6 +86,9 @@ creates and pushes a migration branch and opens a PR after confirmation.
 ### Arch source-release archives
 
 Template 1.1.0 discovers definitions recursively inside matching release assets.
+`caur package add` reports progress immediately and announces GitHub, checkout,
+archive and isolated-container steps as it runs. Dependency installation can take
+several minutes; raw package logs and credentials are not streamed.
 Smart defaults try common package-specific names and `*-arch*.tar.gz`.
 Explicit patterns replace those defaults; repeated patterns form a deduplicated
 union. Quote globs, which support `*` and `?`, contain `-arch`, and end `.tar.gz`:

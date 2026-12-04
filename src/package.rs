@@ -274,6 +274,7 @@ pub fn add(
     asset: Option<&str>,
     yes: bool,
 ) -> Result<()> {
+    crate::progress::action("Checking required tools...");
     crate::dependencies(&["git", "gh", "python3", "docker"])?;
     let slug = config::source_slug(source)?;
     if repo
@@ -283,7 +284,9 @@ pub fn add(
     {
         bail!("source {slug} is already tracked");
     }
+    crate::progress::action("Checking GitHub authentication...");
     crate::github::auth()?;
+    crate::progress::action(&format!("Checking public upstream repository {slug}..."));
     let info = crate::github::api(&format!("repos/{slug}"))?;
     if info["private"] != false {
         bail!("package-definition repositories must be public");
@@ -294,6 +297,7 @@ pub fn add(
     if !patterns.is_empty() || asset.is_some() {
         return add_archive(repo, &slug, selected, patterns, asset, yes);
     }
+    crate::progress::action("Resolving the upstream default branch to an immutable commit...");
     let revision = crate::github::api(&format!(
         "repos/{slug}/commits/{}",
         info["default_branch"]
@@ -305,6 +309,7 @@ pub fn add(
         .to_owned();
     let temp = tempfile::tempdir()?;
     let checkout = temp.path().join("source");
+    crate::progress::action(&format!("Cloning {slug} into temporary staging..."));
     command(
         "git",
         &[
@@ -316,11 +321,13 @@ pub fn add(
             checkout.to_str().unwrap(),
         ],
     )?;
+    crate::progress::action(&format!("Fetching pinned upstream commit {revision}..."));
     crate::command_at(
         "git",
         &["fetch", "--depth", "1", "origin", &revision],
         &checkout,
     )?;
+    crate::progress::action("Checking out the pinned commit with Git hooks disabled...");
     crate::command_at(
         "git",
         &[
@@ -333,9 +340,13 @@ pub fn add(
         &checkout,
     )?;
     let mut candidates = Vec::new();
+    crate::progress::action("Searching the checkout recursively for PKGBUILD files...");
     find_pkgbuilds(&checkout, &checkout, &mut candidates)?;
     candidates.sort();
     if candidates.is_empty() {
+        crate::progress::action(
+            "No checkout PKGBUILD found; switching to Arch release archives...",
+        );
         return add_archive(repo, &slug, selected, patterns, asset, yes);
     }
     let path = if let Some(selected) = selected {
@@ -353,8 +364,11 @@ pub fn add(
     // Inspection executes shell metadata in a disposable container, never on the host.
     let definition = checkout.join(&path).parent().unwrap().to_path_buf();
     let staging = temp.path().join("reviewed");
+    crate::progress::action(&format!("Staging {path} and its supporting files..."));
     copy_definition(&definition, &staging)?;
-    let output = crate::automation(&["inspect", staging.to_str().unwrap()], &repo.root)?;
+    crate::progress::action("Inspecting package metadata in an isolated Arch container...");
+    let output =
+        crate::automation_with_progress(&["inspect", staging.to_str().unwrap()], &repo.root)?;
     let discovered: serde_json::Value =
         serde_json::from_str(&output).context("invalid isolated inspection output")?;
     let srcinfo = discovered["srcinfo"]
@@ -393,9 +407,14 @@ pub fn add(
     confirm(&format!("Add {} {}: {}\nArchitecture: {:?}; licenses: {:?}\nSource: {slug}@{revision}\nUpdate policy: stable GitHub Releases, strip one leading v.\nWarning: PKGBUILD code is untrusted; review the complete definition before committing.\nCreate packages/{}/ and regenerate the catalog; no commit, push, or publication.",
         metadata.name, metadata.version, metadata.description, metadata.architectures, metadata.licenses, metadata.name), yes)?;
     templates_preflight(repo)?;
+    crate::progress::action(&format!(
+        "Writing reviewed definition to packages/{}/...",
+        metadata.name
+    ));
     copy_definition(&staging, &dest)?;
     fs::write(dest.join(".SRCINFO"), srcinfo)?;
     config::write(&dest.join("package.yaml"), &entry)?;
+    crate::progress::action("Regenerating documentation and validating the managed repository...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
     Managed::load().context(
         "package was written, but validation failed; review local changes before committing",
@@ -447,8 +466,10 @@ fn add_archive(
     if let Some(asset) = asset {
         args.extend(["--asset", asset]);
     }
-    println!("Discovering supported Arch definitions in stable release archives for {slug}.");
-    let output = crate::automation(&args, &repo.root)?;
+    crate::progress::action(&format!(
+        "Discovering Arch definitions in stable releases for {slug}..."
+    ));
+    let output = crate::automation_with_progress(&args, &repo.root)?;
     let mut discovery: ArchiveDiscovery = serde_json::from_str(&output)?;
     for warning in &discovery.warnings {
         println!("Warning: unsupported archive definition: {warning}");
@@ -514,9 +535,14 @@ fn add_archive(
         metadata.name, metadata.version, archive.tag, archive.asset, archive.sha256,
         entry.source.pkgbuild_path, archive.asset_patterns, metadata.architectures, metadata.licenses), yes)?;
     templates_preflight(repo)?;
+    crate::progress::action(&format!(
+        "Writing reviewed definition to packages/{}/...",
+        metadata.name
+    ));
     copy_definition(directory, &dest)?;
     fs::write(dest.join(".SRCINFO"), &definition.srcinfo)?;
     config::write(&dest.join("package.yaml"), &entry)?;
+    crate::progress::action("Regenerating documentation and validating the managed repository...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
     Managed::load().context("package was written but validation failed; review local changes")?;
     println!("Added {}. Review git diff and run caur validate --build before committing. Nothing published.", entry.name);

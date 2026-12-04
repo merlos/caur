@@ -63,6 +63,11 @@ Do not create duplicate `agents.md` or `specs.md` files.
   no-merge/no-deployment/no-DNS-setting-change statements. Describe unchanged
   URLs accurately; let the shared confirmation helper add the prompt once.
 - Keep Rust and Python schema/PKGBUILD validation consistent; test both.
+- Package addition must announce activity before repository validation and each
+  slow upstream/clone/archive/container operation. Stream controlled, flushed
+  Python progress on stderr via `CAUR_PROGRESS=1`; keep JSON stdout captured and
+  never stream raw credential or package subprocess logs. Progress is opt-in for
+  standalone automation and does not alter its machine-readable output contract.
 - Checkout imports keep package schema 1; archive imports require schema 2 and
   template 1.1.0. Existing template 1.0.0 checkout maintenance remains supported.
   Asset globs use only `*` and `?`, contain `-arch`, and end `.tar.gz`; explicit

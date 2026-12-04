@@ -218,6 +218,21 @@ The command:
 
 Adding a package does not publish it immediately. The maintainer reviews and commits the local changes. After the changes reach the protected default branch, the trusted publication workflow builds, signs, and publishes the package.
 
+Package addition displays an initial status before managed-repository validation
+and announces slow stages before executing them: authentication, upstream metadata,
+clone/fetch/checkout, recursive discovery, archive download/checksum verification,
+container startup/dependency installation, extraction/metadata inspection, and
+post-confirmation file/documentation validation. Status messages are flushed.
+The local CLI enables controlled Python progress on stderr with `CAUR_PROGRESS=1`
+while capturing JSON stdout unchanged. Standalone automation remains quiet by
+default. Escape terminal control characters and do not stream raw subprocess
+logs, command arguments or credential diagnostics. Progress must not bypass
+confirmation or trigger commits/pushes/publication.
+Compatibility decision: this local-CLI presentation change and optional stderr
+diagnostics preserve the template 1.1.0 format, schema and JSON contract; no
+automatic migration/rewrite of existing managed automation is needed. Rebuild
+the CLI to embed the helper changes.
+
 In `--yes` mode, adding succeeds only when there is exactly one supported `PKGBUILD`, all required metadata is unambiguous, and defaults produce a valid package entry. Otherwise it fails and lists the arguments or configuration required to continue.
 
 #### 8.2.1 Arch source-release archives (template 1.1.0)
