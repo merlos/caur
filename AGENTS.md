@@ -83,6 +83,10 @@ Do not create duplicate `agents.md` or `specs.md` files.
   Arch containers without host home directories, Docker sockets, or secrets.
 - Keep untrusted builds separate from signing, update credentials, and deployment.
   Store secrets only in appropriately protected GitHub environments.
+- Container builders must use the non-root host UID/GID, including runner UID
+  1001. Reuse an existing numeric GID when present. Never recursively chown the
+  mounted workspace or broaden permissions to fix cleanup: sticky /tmp ownership
+  must remain with the host user. Test both UID 1000 and 1001 behavior.
 - Never print secrets or accept secret CLI arguments or ordinary config files.
 - Interactive secret input uses the embedded `src/secret_prompt.py` terminal
   helper (Python standard library only). Keep echo disabled, restore terminal
@@ -153,6 +157,12 @@ uses host `vercmp` or disposable Docker containers.
 fixtures, discovery and update policy without live GitHub/Docker. Use an installed
 Python with PyYAML (for example `/usr/bin/python3`) rather than installing host
 dependencies merely to run checks.
+`tests/test_docker.py::ArchIntegration.test_runner_uid_1001_can_cleanup_sticky_temp_directory`
+is a fast, network-disabled identity/cleanup regression with no package downloads.
+The compatibility-preserving `host-builder-identity-hotfix` is a reviewed manual
+backport for existing 1.1.0 automation; it does not change template/schema versions.
+Updating the local CLI alone does not update a managed repository's stored
+`.caur/automation.py` used by Actions.
 
 For marketing-site or user-documentation changes, use Node.js **22.23.4+** and
 npm in `website/`:

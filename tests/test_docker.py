@@ -16,6 +16,39 @@ spec.loader.exec_module(a)
 
 @unittest.skipUnless(os.environ.get("CAUR_TEST_DOCKER") == "1", "set CAUR_TEST_DOCKER=1 for Arch container test")
 class ArchIntegration(unittest.TestCase):
+    def test_runner_uid_1001_can_cleanup_sticky_temp_directory(self):
+        # No package downloads or nested Docker. This reproduces the hosted
+        # runner's sticky-directory ownership boundary in an isolated container.
+        with tempfile.TemporaryDirectory(prefix="caur-uid-test-") as temp:
+            workspace = Path(temp) / "workspace"
+            workspace.mkdir()
+            owner = workspace.stat()
+            container = a.run(["docker", "run", "-d", "--rm", "--network=none",
+                               "--cap-drop=ALL", "--cap-add=CHOWN", "--cap-add=SETUID",
+                               "--cap-add=SETGID", "--cap-add=DAC_OVERRIDE", "--cap-add=FOWNER",
+                               "--security-opt=no-new-privileges",
+                               "-v", f"{workspace}:/work:rw", a.IMAGE, "sleep", "infinity"]).strip()
+            try:
+                a.run(["docker", "exec", container, "bash", "-euc",
+                       a.builder_identity_setup(1001, 1001) +
+                       " && chown 0:0 /work && chmod 1777 /work"
+                       " && install -d -m 700 -o 1000 -g 1000 /work/legacy-temp"
+                       " && install -d -m 700 -o 1001 -g 1001 /work/runner-temp"])
+                a.run(["docker", "exec", "--user", "builder", container, "bash", "-euc",
+                       "test \"$(id -u)\" = 1001 && test \"$(id -g)\" = 1001"
+                       " && if rmdir /work/legacy-temp; then exit 1; fi"
+                       " && touch /work/runner-temp/output"
+                       " && rm /work/runner-temp/output && rmdir /work/runner-temp"])
+                self.assertEqual(workspace.stat().st_uid, 0)
+            finally:
+                try:
+                    a.run(["docker", "exec", container, "bash", "-euc",
+                           "rm -f /work/runner-temp/output\n"
+                           "rmdir /work/runner-temp /work/legacy-temp 2>/dev/null || true\n"
+                           f"chown {owner.st_uid}:{owner.st_gid} /work\nchmod 700 /work"])
+                finally:
+                    a.run(["docker", "rm", "-f", container])
+
     def test_archive_expansion_and_recursive_layouts_in_container(self):
         with tempfile.TemporaryDirectory(prefix="caur-archive-test-") as temp:
             root = Path(temp)

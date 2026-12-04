@@ -588,6 +588,23 @@ Every pull request that changes package definitions, per-package metadata, gener
 
 Builds run in disposable Arch environments. Package definitions and upstream sources are untrusted input. Untrusted builds receive no signing credentials, deployment credentials, host home directory, or Docker socket. Build logs must not contain secrets.
 
+The container builder's numeric UID/GID must match the non-root host user. Reuse
+existing groups by numeric GID and do not recursively change ownership of the
+bind-mounted workspace. In particular, GitHub runner UID 1001 must retain
+ownership of directly mounted temporary directories under sticky `/tmp`, so
+database validation, archive-layout inspection and consumer cleanup succeed.
+Do not use sudo, root package builds or world-writable permissions as a workaround.
+The network-disabled UID-1001 regression must reproduce denial for a foreign-owned
+temporary directory and successful cleanup for the correctly owned directory.
+
+Compatibility decision: `host-builder-identity-hotfix` is a manual, reviewed
+bug-fix backport to existing template 1.1.0 automation, with unchanged schemas,
+commands, workflow permissions and template version. Apply the matching
+`builder_identity_setup`/`arch` correction to the stored `.caur/automation.py`,
+review the diff and rerun `validate --build` CI. This is not a new format migration
+or an automatic rewrite of already-current repositories; rebuilding/installing
+the CLI alone cannot repair the script already committed in a managed repository.
+
 Network access is limited to retrieving declared sources and dependencies. Packaging steps must not silently retrieve undeclared dependencies. Artifacts returned from an isolated build must be validated as regular files; host-side publication must not follow build-created symbolic links.
 
 The generated default branch must be protected and require successful checks.

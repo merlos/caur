@@ -46,6 +46,40 @@ class Releases(unittest.TestCase):
 
 
 class Safety(unittest.TestCase):
+    def test_builder_matches_host_uid_gid_without_chowning_workspace(self):
+        for uid in (1000, 1001):
+            setup = a.builder_identity_setup(uid, uid)
+            self.assertIn(f"getent group {uid}", setup)
+            self.assertIn(f"--uid {uid} --gid {uid} builder", setup)
+            self.assertNotIn("chown", setup)
+            self.assertNotIn("chmod", setup)
+
+    def test_builder_reuses_existing_group_without_assuming_gid_is_free(self):
+        setup = a.builder_identity_setup(1001, 1234)
+        self.assertIn("(getent group 1234 >/dev/null || groupadd --gid 1234 builder)", setup)
+        self.assertIn("--gid 1234", setup)
+
+    def test_builder_rejects_root_and_invalid_ids_before_docker(self):
+        for uid, gid in [(0, 1001), (-1, 1001), (1001, -1), (True, 1001),
+                         ("1001;echo", 1001), (1001, 4294967295)]:
+            with self.assertRaises(RuntimeError):
+                a.builder_identity_setup(uid, gid)
+
+    def test_arch_uses_host_identity_and_keeps_cleanup_on_setup_failure(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(a.os, "getuid", return_value=1001), \
+                patch.object(a.os, "getgid", return_value=1234), \
+                patch.object(a, "run", side_effect=["fixture-container", RuntimeError("setup failed")]) as run, \
+                patch.object(a.subprocess, "run") as cleanup:
+            with self.assertRaisesRegex(RuntimeError, "setup failed"):
+                with a.arch(Path(temp)):
+                    self.fail("setup must fail before yielding")
+            script = run.call_args_list[1].args[0][-1]
+            self.assertIn("--uid 1001 --gid 1234 builder", script)
+            self.assertNotIn("chown", script)
+            cleanup.assert_called_once()
+            self.assertEqual(cleanup.call_args.args[0], ["docker", "rm", "-f", "fixture-container"])
+
     def test_symlink_artifacts_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "file"
