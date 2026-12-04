@@ -33,10 +33,27 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 
 `--pkgbuild RELATIVE_PATH` selects a PKGBUILD when importing. Unattended purge
 also requires `--confirm-purge NAME`.
-`package add --verbose` adds sanitized Git/container output to its live subprocess
-panel; high-level action messages remain outside it as ordinary output.
-Without the flag only safe progress messages are displayed. Credential
-operations remain hidden. Redirected output and CI use ordinary lines.
+
+## Output modes
+
+Every command accepts global `--safe` and `--verbose` flags, before or after the
+command. Safe progress output is the default; `--safe` selects it explicitly.
+`--verbose` adds sanitized non-credential Git/GitHub diagnostics and isolated
+container logs to the bounded live subprocess panel. High-level action messages
+remain outside it as ordinary output. The flags conflict.
+
+```sh
+caur validate --build --verbose
+caur --verbose refresh --yes
+caur upgrade --safe
+```
+
+Safe mode is **not a dry run**: neither flag changes mutations, confirmations,
+or security checks. Credential operations, GPG output, and GitHub API response
+bodies stay hidden even in verbose mode. `doctor --verbose` adds probe
+announcements but suppresses all tool diagnostics. Redirected output, CI and
+`TERM=dumb` use ordinary lines. The panel clears before prompts and completion
+summaries, and retains visible diagnostics on failure or cancellation.
 
 Archive onboarding supports repeated `--asset-pattern GLOB` values, replacing
 smart defaults, and `--asset NAME` for exact asset selection. Globs use `*`/`?`,

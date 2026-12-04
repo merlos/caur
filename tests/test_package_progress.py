@@ -110,13 +110,15 @@ class PackageProgress(unittest.TestCase):
         self.assertIn("GitHub authentication failed", result.stderr)
         self.assertNotIn("credential-operation-hidden", result.stderr)
 
-    def terminal_run(self, *, verbose=True, cancel=False, review=False, term="xterm-256color"):
+    def terminal_run(self, *, verbose=True, cancel=False, review=False,
+                     term="xterm-256color", args=None):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
         env = dict(self.env, TERM=term, NO_COLOR="1")
-        process = subprocess.Popen(self.command(verbose), cwd=self.root, env=env,
+        command = [str(BINARY), *args] if args is not None else self.command(verbose)
+        process = subprocess.Popen(command, cwd=self.root, env=env,
                                    stdin=slave, stdout=slave, stderr=slave)
         self.addCleanup(lambda: process.kill() if process.poll() is None else None)
         output = bytearray()

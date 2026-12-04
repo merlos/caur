@@ -30,6 +30,12 @@ struct Cli {
     /// Skip maintenance confirmations; not supported by init.
     #[arg(short, long, global = true)]
     yes: bool,
+    /// Show sanitized non-credential subprocess details.
+    #[arg(long, global = true, conflicts_with = "safe")]
+    verbose: bool,
+    /// Show only safe progress messages (the default); not a dry run.
+    #[arg(long, global = true)]
+    safe: bool,
     #[command(subcommand)]
     command: Commands,
 }
@@ -100,9 +106,6 @@ enum PackageCommands {
         /// Select an exact release asset when several archives contain definitions.
         #[arg(long, value_name = "NAME")]
         asset: Option<String>,
-        /// Show sanitized Git and isolated container output in the progress panel.
-        #[arg(long)]
-        verbose: bool,
     },
     Remove {
         package_name: String,
@@ -124,6 +127,13 @@ fn main() {
 fn run() -> Result<()> {
     let cli = parse_cli();
     cli.validate()?;
+    // Initialization owns its signal guard and installs it after its terminal check.
+    let _signals = if matches!(cli.command, Commands::Init { .. }) {
+        None
+    } else {
+        Some(interrupt::Guard::install()?)
+    };
+    let _panel = progress::PanelGuard::start(cli.verbose);
     match cli.command {
         Commands::Doctor => doctor::run(),
         Commands::Init {
@@ -143,19 +153,7 @@ fn run() -> Result<()> {
             resume,
         ),
         Commands::Package { command } => {
-            let _signals = if matches!(&command, PackageCommands::Add { .. }) {
-                Some(interrupt::Guard::install()?)
-            } else {
-                None
-            };
-            let _panel = if let PackageCommands::Add { verbose, .. } = &command {
-                Some(progress::PanelGuard::start(*verbose))
-            } else {
-                None
-            };
-            if matches!(&command, PackageCommands::Add { .. }) {
-                progress::action("Loading managed repository and checking package definitions...");
-            }
+            progress::action("Loading managed repository and checking package definitions...");
             let repo = config::Managed::load()?;
             match command {
                 PackageCommands::Add {
@@ -163,7 +161,6 @@ fn run() -> Result<()> {
                     pkgbuild,
                     asset_pattern,
                     asset,
-                    verbose: _,
                 } => package::add(
                     &repo,
                     &github_repository,
@@ -186,6 +183,7 @@ fn run() -> Result<()> {
             }
         }
         Commands::Refresh { package_name } => {
+            progress::action("Loading managed repository and checking package definitions...");
             let repo = config::Managed::load()?;
             if let Some(name) = &package_name {
                 let entry = repo
@@ -197,6 +195,7 @@ fn run() -> Result<()> {
                     bail!("package {name} is disabled; enable it before refreshing");
                 }
             }
+            progress::action("Verifying GitHub authentication and managed repository identity...");
             github::verify(&repo.config)?;
             confirm(
                 &format!(
@@ -217,6 +216,7 @@ fn run() -> Result<()> {
             ];
             let field = format!("package={}", package_name.unwrap_or_default());
             args.extend(["-f", &field]);
+            progress::action("Dispatching the package-update workflow...");
             let output = command("gh", &args)?;
             let pattern = regex::Regex::new(&format!(
                 r"https://github\.com/{}/actions/runs/[0-9]+",
@@ -234,6 +234,7 @@ fn run() -> Result<()> {
             bail!("dispatch accepted, but gh did not return its run URL. Update GitHub CLI to a version supporting workflow-dispatch run details, or inspect gh run list --repo {target} --workflow check-updates.yml; caur will not guess a concurrent run's URL");
         }
         Commands::Upgrade { to, pages_url } => {
+            progress::action("Loading managed repository and checking template compatibility...");
             let repo = config::Managed::load_for_upgrade()?;
             let target = to.unwrap_or_else(|| TEMPLATE.to_owned());
             let target_version = semver::Version::parse(&target)?;
@@ -259,6 +260,7 @@ fn run() -> Result<()> {
             templates::upgrade(&repo, pages_url.as_deref(), cli.yes)
         }
         Commands::Validate { build } => {
+            progress::action("Loading managed repository and checking package definitions...");
             let repo = config::Managed::load()?;
             dependencies(&["python3", "docker"])?;
             let args = if build {
@@ -266,6 +268,11 @@ fn run() -> Result<()> {
             } else {
                 vec!["validate"]
             };
+            progress::action(if build {
+                "Validating repository metadata and performing clean, isolated builds..."
+            } else {
+                "Validating repository documentation and isolated package metadata..."
+            });
             automation(&args, &repo.root)?;
             let next = format!(
                 "For clean, isolated builds, run {}.",
@@ -353,6 +360,26 @@ pub fn command(program: &str, args: &[&str]) -> Result<String> {
 }
 
 pub fn command_at(program: &str, args: &[&str], root: &Path) -> Result<String> {
+    // Only these non-credential callers may opt into diagnostic streaming.
+    // GitHub stdout is API/machine data and must stay captured; GPG never streams.
+    if matches!(program, "git" | "gh") {
+        let mut cmd = Command::new(program);
+        cmd.args(args).current_dir(root);
+        return displayed_command(
+            cmd,
+            program == "git"
+                && args.iter().any(|arg| {
+                    matches!(
+                        *arg,
+                        "clone" | "fetch" | "checkout" | "switch" | "commit" | "push"
+                    )
+                })
+                && progress::verbose(),
+            progress::verbose(),
+            &format!("{program} operation in {}", root.display()),
+            true,
+        );
+    }
     interrupt::check()?;
     let output = Command::new(program)
         .args(args)
@@ -361,10 +388,13 @@ pub fn command_at(program: &str, args: &[&str], root: &Path) -> Result<String> {
         .with_context(|| format!("could not run {program}; install it and retry"))?;
     interrupt::check()?;
     if !output.status.success() {
+        if program == "gpg" {
+            bail!("gpg operation failed in {}; verify the signing key and keyring permissions (GPG diagnostics suppressed)", root.display());
+        }
         bail!(
             "{program} operation failed in {}: {}",
             root.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
+            progress::sanitize(String::from_utf8_lossy(&output.stderr).trim())
         );
     }
     Ok(String::from_utf8(output.stdout)?)
@@ -403,11 +433,11 @@ pub fn secret_command(
 }
 
 pub fn automation(args: &[&str], root: &Path) -> Result<String> {
-    automation_mode(args, root, false)
+    automation_mode(args, root)
 }
 
 pub fn automation_with_progress(args: &[&str], root: &Path) -> Result<String> {
-    automation_mode(args, root, true)
+    automation_mode(args, root)
 }
 
 /// Only use for non-credential operations. stdout remains available to callers;
@@ -415,10 +445,22 @@ pub fn automation_with_progress(args: &[&str], root: &Path) -> Result<String> {
 pub fn package_command_at(program: &str, args: &[&str], root: &Path) -> Result<String> {
     let mut cmd = Command::new(program);
     cmd.args(args).current_dir(root);
-    displayed_command(cmd, progress::verbose(), progress::verbose())
+    displayed_command(
+        cmd,
+        progress::verbose(),
+        progress::verbose(),
+        "package subprocess",
+        false,
+    )
 }
 
-fn displayed_command(mut cmd: Command, show_stdout: bool, show_stderr: bool) -> Result<String> {
+fn displayed_command(
+    mut cmd: Command,
+    show_stdout: bool,
+    show_stderr: bool,
+    operation: &str,
+    failure_details: bool,
+) -> Result<String> {
     use std::{sync::mpsc, thread, time::Duration};
     interrupt::check()?;
     let mut child = cmd
@@ -426,26 +468,32 @@ fn displayed_command(mut cmd: Command, show_stdout: bool, show_stderr: bool) -> 
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .context("could not start package subprocess")?;
+        .with_context(|| format!("could not start {operation}"))?;
     let stdout = child.stdout.take().context("missing stdout pipe")?;
     let stderr = child.stderr.take().context("missing stderr pipe")?;
     let (sender, receiver) = mpsc::sync_channel(256);
     let stdout_sender = sender.clone();
     let output = thread::spawn(move || -> io::Result<Vec<u8>> {
         if show_stdout {
-            display_lines(stdout, stdout_sender, true, true)
+            display_lines(stdout, stdout_sender, true, true, usize::MAX)
         } else {
             let mut bytes = Vec::new();
             io::BufReader::new(stdout).read_to_end(&mut bytes)?;
             Ok(bytes)
         }
     });
-    let diagnostics = thread::spawn(move || display_lines(stderr, sender, false, show_stderr));
+    let diagnostics =
+        thread::spawn(move || display_lines(stderr, sender, true, show_stderr, 65536));
     let status = loop {
         if interrupt::cancelled() {
             let _ = interrupt::stop(&mut child);
             progress::retain();
-            anyhow::bail!("package addition cancelled; review any local changes before retrying");
+            if operation == "package subprocess" {
+                anyhow::bail!(
+                    "package addition cancelled; review any local changes before retrying"
+                );
+            }
+            anyhow::bail!("{operation} cancelled; review any local changes before retrying");
         }
         match receiver.recv_timeout(Duration::from_millis(50)) {
             Ok(line) => progress::status(&line),
@@ -455,14 +503,18 @@ fn displayed_command(mut cmd: Command, show_stdout: bool, show_stderr: bool) -> 
     };
     let bytes = output
         .join()
-        .map_err(|_| anyhow::anyhow!("package stdout reader failed"))??;
-    diagnostics
+        .map_err(|_| anyhow::anyhow!("{operation} stdout reader failed"))??;
+    let diagnostics = diagnostics
         .join()
-        .map_err(|_| anyhow::anyhow!("package diagnostic reader failed"))??;
+        .map_err(|_| anyhow::anyhow!("{operation} diagnostic reader failed"))??;
     interrupt::check()?;
     if !status.success() {
         progress::retain();
-        bail!("package subprocess failed; see diagnostics above");
+        if failure_details {
+            let details = progress::sanitize(String::from_utf8_lossy(&diagnostics).trim());
+            bail!("{operation} failed: {details}");
+        }
+        bail!("{operation} failed; see diagnostics above");
     }
     Ok(String::from_utf8(bytes)?)
 }
@@ -472,6 +524,7 @@ fn display_lines(
     sender: std::sync::mpsc::SyncSender<String>,
     capture: bool,
     display: bool,
+    capture_limit: usize,
 ) -> io::Result<Vec<u8>> {
     let mut reader = io::BufReader::new(pipe);
     let mut captured = Vec::new();
@@ -482,7 +535,11 @@ fn display_lines(
         if size == 0 {
             break;
         }
-        if capture {
+        // Diagnostic capture is bounded and drops oversized lines in their entirety.
+        if capture && (capture_limit == usize::MAX || (!oversized && size <= 8192)) {
+            if captured.len().saturating_add(chunk.len()) > capture_limit {
+                captured.clear();
+            }
             captured.extend_from_slice(&chunk);
         }
         if !oversized && size <= 8192 {
@@ -496,15 +553,12 @@ fn display_lines(
     Ok(captured)
 }
 
-fn automation_mode(args: &[&str], root: &Path, progress: bool) -> Result<String> {
+fn automation_mode(args: &[&str], root: &Path) -> Result<String> {
     let temp = tempfile::NamedTempFile::new()?;
     fs::write(temp.path(), AUTOMATION)?;
     let path = temp.path().to_str().context("non-UTF8 temporary path")?;
     let mut full = vec![path];
     full.extend(args);
-    if !progress {
-        return command_at("python3", &full, root);
-    }
     interrupt::check()?;
     let mut cmd = Command::new("python3");
     cmd.args(&full)
@@ -512,47 +566,75 @@ fn automation_mode(args: &[&str], root: &Path, progress: bool) -> Result<String>
         .env("CAUR_PROGRESS", "1")
         // Override inherited values: verbosity is enabled only by the CLI flag.
         .env("CAUR_VERBOSE", if progress::verbose() { "1" } else { "0" });
-    displayed_command(cmd, false, true)
+    displayed_command(cmd, false, true, "automation subprocess", true)
 }
 
 #[cfg(test)]
 mod cli_tests {
     use super::*;
     #[test]
-    fn verbose_is_package_add_only_and_defaults_off() {
-        for verbose in [false, true] {
-            let mut args = vec!["caur", "package", "add", "owner/repo"];
-            if verbose {
-                args.push("--verbose");
+    fn output_modes_are_global_and_default_safe() {
+        for command in [
+            vec!["doctor"],
+            vec!["init"],
+            vec!["package", "add", "owner/repo"],
+            vec!["package", "remove", "fixture"],
+            vec!["refresh"],
+            vec!["upgrade"],
+            vec!["validate"],
+        ] {
+            let mut args = vec!["caur"];
+            args.extend(command);
+            assert!(!Cli::try_parse_from(&args).unwrap().verbose);
+            for flag in ["--safe", "--verbose"] {
+                let mut after = args.clone();
+                after.push(flag);
+                let cli = Cli::try_parse_from(after).unwrap();
+                assert_eq!(cli.verbose, flag == "--verbose");
+                let mut before = vec!["caur", flag];
+                before.extend_from_slice(&args[1..]);
+                assert_eq!(Cli::try_parse_from(before).unwrap().verbose, cli.verbose);
             }
-            let cli = Cli::try_parse_from(args).unwrap();
-            let Commands::Package {
-                command:
-                    PackageCommands::Add {
-                        verbose: actual, ..
-                    },
-            } = cli.command
-            else {
-                panic!("expected package add");
-            };
-            assert_eq!(actual, verbose);
+            args.extend(["--safe", "--verbose"]);
+            assert!(Cli::try_parse_from(args).is_err());
         }
-        assert!(Cli::try_parse_from(["caur", "init", "--verbose"]).is_err());
     }
 
     #[test]
     fn pipe_drain_preserves_stdout_and_suppresses_oversized_display_lines() {
         let input = format!("first\n{}\nlast\n", "x".repeat(20000));
         let (sender, receiver) = std::sync::mpsc::sync_channel(256);
-        let captured = display_lines(input.as_bytes(), sender, true, true).unwrap();
+        let captured = display_lines(input.as_bytes(), sender, true, true, usize::MAX).unwrap();
         assert_eq!(captured, input.as_bytes());
         assert_eq!(receiver.into_iter().collect::<Vec<_>>(), ["first", "last"]);
         let (sender, receiver) = std::sync::mpsc::sync_channel(256);
-        assert!(display_lines(input.as_bytes(), sender, false, false)
+        assert!(display_lines(input.as_bytes(), sender, false, false, 65536)
             .unwrap()
             .is_empty());
         assert!(receiver.into_iter().next().is_none());
+        let (sender, _) = std::sync::mpsc::sync_channel(256);
+        let diagnostics = display_lines(input.as_bytes(), sender, true, false, 65536).unwrap();
+        assert_eq!(diagnostics, b"first\nlast\n");
+        let input = format!("{}last\n", "diagnostic\n".repeat(10000));
+        let (sender, _) = std::sync::mpsc::sync_channel(256);
+        let diagnostics = display_lines(input.as_bytes(), sender, true, false, 65536).unwrap();
+        assert!(diagnostics.len() <= 65536);
+        assert!(diagnostics.ends_with(b"last\n"));
     }
+
+    #[test]
+    fn output_modes_do_not_bypass_initialization_confirmation() {
+        for flag in ["--safe", "--verbose"] {
+            for args in [
+                vec!["caur", flag, "--yes", "init"],
+                vec!["caur", "init", flag, "--yes"],
+            ] {
+                let matches = cli_command().try_get_matches_from(args).unwrap();
+                assert!(Cli::from_arg_matches(&matches).unwrap().validate().is_err());
+            }
+        }
+    }
+
     #[test]
     fn upgrade_accepts_explicit_pages_url_for_reviewed_migration() {
         let cli = Cli::try_parse_from([

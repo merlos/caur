@@ -603,6 +603,9 @@ pub fn remove(
     .version;
     let mut versions = vec![version];
     if purge {
+        crate::progress::action(
+            "Verifying GitHub identity and inspecting published versions before purge...",
+        );
         crate::github::verify(&repo.config)?;
         // Published versions must be inspected rather than inferred from local definitions.
         let published = crate::automation(&["published-versions", name], &repo.root)?;
@@ -624,6 +627,9 @@ pub fn remove(
             bail!("purge not confirmed; no changes applied");
         }
     }
+    crate::progress::action(
+        "Checking generated documentation before updating local package metadata...",
+    );
     templates_preflight(repo)?;
     entry.enabled = false;
     entry.purge |= purge;
@@ -631,6 +637,7 @@ pub fn remove(
         &repo.root.join("packages").join(name).join("package.yaml"),
         &entry,
     )?;
+    crate::progress::action("Regenerating the local package catalog and documentation...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
     crate::progress::summary(
         &format!(

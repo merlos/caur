@@ -21,7 +21,7 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 - `src/initialization.rs`: ten-stage interactive setup, supported PAT prefill
   links, and private non-secret sibling checkpoints for `init --resume`.
 - `src/progress.rs` and `src/interrupt.rs`: terminal-aware colors and Linux
-  SIGINT/SIGTERM cancellation and the five-line package-add live panel;
+  SIGINT/SIGTERM cancellation and the shared five-line subprocess live panel;
   signal handlers only set an atomic flag. Shared completion summaries provide
   labeled details, caution notes and numbered next steps for all commands;
   keep terminal colors out of redirected streams and honor `NO_COLOR`/`TERM=dumb`.
@@ -71,10 +71,21 @@ Do not create duplicate `agents.md` or `specs.md` files.
   artifacts and install generic plus `_x86_64` build dependencies, not other
   architectures' dependencies. This correction retains template 1.1.0 and schemas;
   existing managed automation needs a reviewed manual backport.
+- All commands accept global conflicting `--safe`/`--verbose` output flags.
+  Safe is the default, not a dry run; preserve confirmations/security checks.
+  Share the panel and handled-cancellation support across commands. Stream only
+  non-credential Git stdout/stderr, GitHub stderr and opted-in Docker logs;
+  keep machine-readable Git, GitHub/API and automation stdout captured and all GPG/credential output
+  hidden. Doctor verbose adds safe probe announcements only; suppress all its
+  subprocess output. Bound failure stderr capture to 64 KiB, discard oversized
+  diagnostic lines and sanitize failure text. All CLI automation calls explicitly
+  set `CAUR_PROGRESS=1` and `CAUR_VERBOSE` from the flag, not inherited settings.
+  Command-neutral Python retry guidance is presentation-only: template 1.1.0 and
+  standalone quiet/JSON contracts remain unchanged; no migration/rewrite.
 - Package addition must announce activity before repository validation and each
   slow upstream/clone/archive/container operation. Stream controlled, flushed
   Python progress on stderr via `CAUR_PROGRESS=1`; keep JSON stdout captured and
-  stream only safe statuses by default. `package add --verbose` additionally
+  stream only safe statuses by default. Global `--verbose` additionally
   streams sanitized non-credential Git/Docker output; never stream credential
   operations or command arguments. The CLI sets `CAUR_VERBOSE` explicitly and
   routes subprocess content through the bounded live panel, keeping JSON stdout

@@ -13,7 +13,7 @@ struct Panel {
     verbose: bool,
 }
 
-/// Scope the live display to package addition; other commands keep their output.
+/// Scope the shared subprocess display and output mode to a CLI command.
 pub struct PanelGuard;
 
 impl PanelGuard {
@@ -181,13 +181,8 @@ fn paint(text: &str, color: &str, terminal: bool) -> String {
 }
 
 pub fn action(message: &str) {
-    let package = PANEL.lock().unwrap().is_some();
     suspend();
-    let message = if package {
-        sanitize(message)
-    } else {
-        message.to_owned()
-    };
+    let message = sanitize(message);
     println!("{}", paint(&message, "36", io::stdout().is_terminal()));
     let _ = io::stdout().flush();
 }
@@ -252,7 +247,9 @@ pub fn warning(message: &str) {
 
 pub fn failure(message: &str) {
     suspend();
-    eprintln!("{}", paint(message, "31", io::stderr().is_terminal()));
+    // Preserve line breaks in structured errors while escaping untrusted controls.
+    let message = message.lines().map(sanitize).collect::<Vec<_>>().join("\n");
+    eprintln!("{}", paint(&message, "31", io::stderr().is_terminal()));
 }
 
 pub fn prompt(message: &str) {

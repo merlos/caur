@@ -14,6 +14,19 @@ EXTRA_FAKE = r'''
 import json, os, pathlib, sys
 tool = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
+if os.environ.get("FIXTURE_DIAGNOSTICS"):
+    if tool == "git":
+        print("git-detail", file=sys.stderr, flush=True)
+        print(os.environ["FIXTURE_TOKEN"], file=sys.stderr, flush=True)
+        print("\x1b[2J", file=sys.stderr, flush=True)
+    elif tool == "gh":
+        print("gh-detail" if args[:2] != ["auth", "status"] else
+              "credential-operation-hidden", file=sys.stderr, flush=True)
+    elif tool == "python3":
+        assert os.environ["CAUR_PROGRESS"] == "1"
+        print("Safe automation progress", file=sys.stderr, flush=True)
+        if os.environ["CAUR_VERBOSE"] == "1":
+            print("container-detail", file=sys.stderr, flush=True)
 if tool == "git" and args == ["remote", "get-url", "origin"]:
     print("https://github.com/owner/repo")
     sys.exit(0)
@@ -40,6 +53,17 @@ if tool == "gh":
         print(json.dumps({"html_url": "https://owner.github.io/repo/"}))
         sys.exit(0)
 if tool == "python3" and len(args) > 1:
+    if os.environ.get("FIXTURE_WAIT"):
+        import signal, time
+        def cancel(signum, frame):
+            pathlib.Path(os.environ["FIXTURE_CLEANUP"]).write_text("cleaned")
+            sys.exit(1)
+        signal.signal(signal.SIGINT, cancel)
+        print("waiting-for-cancellation", file=sys.stderr, flush=True)
+        time.sleep(30)
+    if os.environ.get("FIXTURE_PANEL"):
+        for index in range(20):
+            print(f"validation-progress-{index}", file=sys.stderr, flush=True)
     if args[1] == "published-versions":
         print('["1-1"]')
         sys.exit(0)
@@ -126,6 +150,62 @@ class CommandOutput(unittest.TestCase):
         self.assertIn("Dispatch is not a completed update or publication.", result.stdout)
         self.assertIn("Next:\n1. Review the workflow results", result.stdout)
 
+    def test_modes_apply_to_validate_refresh_remove_and_current_upgrade(self):
+        self.assertEqual(self.run_command(
+            ["package", "add", "owner/source", "--yes"]).returncode, 0)
+        self.env["FIXTURE_DIAGNOSTICS"] = "1"
+        for args in (["validate", "--build"], ["refresh", "--yes"],
+                     ["package", "remove", "fixture", "--yes"], ["upgrade"]):
+            for flag in (None, "--safe", "--verbose"):
+                with self.subTest(command=args, mode=flag):
+                    result = self.run_command(args + ([flag] if flag else []))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    output = result.stdout + result.stderr
+                    self.assertEqual("git-detail" in output, flag == "--verbose")
+                    if args[0] == "refresh":
+                        self.assertEqual("gh-detail" in output, flag == "--verbose")
+                        self.assertNotIn('"private"', output)
+                    if args[0] == "validate":
+                        self.assertIn("Safe automation progress", output)
+                        self.assertEqual("container-detail" in output, flag == "--verbose")
+                        self.assertNotIn('"srcinfo"', output)
+                    self.assertNotIn("fixture-sensitive-value", output)
+                    self.assertNotIn("credential-operation-hidden", output)
+                    self.assertNotIn("\x1b", output)
+
+    def test_doctor_verbose_announces_probes_but_never_displays_tool_output(self):
+        for name in ("git", "gh", "gpg", "docker", "python3", "pacman", "makepkg",
+                     "repo-add", "vercmp", "arch-nspawn", "bsdtar", "gcc", "make", "fakeroot"):
+            path = self.root / "tools" / name
+            path.write_text(
+                "#!/usr/bin/python3\nimport sys\n"
+                "print('credential-operation-hidden')\n"
+                "print('credential-operation-hidden', file=sys.stderr)\n")
+            path.chmod(0o755)
+        for flag in ("--safe", "--verbose"):
+            result = self.run_command(["doctor", flag])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            output = result.stdout + result.stderr
+            self.assertEqual("subprocess diagnostics suppressed" in output, flag == "--verbose")
+            self.assertNotIn("credential-operation-hidden", output)
+            self.assertIn("No changes made.", output)
+
+    def test_validation_shares_bounded_panel_and_cancellation_cleanup(self):
+        self.env["FIXTURE_PANEL"] = "1"
+        output, _ = progress_fixture.PackageProgress.terminal_run(
+            self, args=["validate", "--verbose"])
+        self.assertGreater(output.count("\x1b[1A\r\x1b[2K"), 20)
+        self.assertIn("validation-progress-19", output)
+        self.assertNotIn("\x1b", output.split("Repository validation passed.", 1)[1])
+        self.env["FIXTURE_WAIT"] = "1"
+        cleanup = self.root / "cleanup"
+        self.env["FIXTURE_CLEANUP"] = str(cleanup)
+        output, sent = progress_fixture.PackageProgress.terminal_run(
+            self, args=["validate", "--verbose"], cancel=True)
+        self.assertTrue(sent)
+        self.assertEqual(cleanup.read_text(), "cleaned")
+        self.assertIn("automation subprocess cancelled", output)
+
     def test_purge_summary_is_local_and_preserves_historical_artifacts(self):
         added = self.run_command(["package", "add", "owner/source", "--yes"])
         self.assertEqual(added.returncode, 0, added.stderr)
@@ -143,13 +223,19 @@ class CommandOutput(unittest.TestCase):
         metadata.write_text(metadata.read_text().replace("1.1.0", "1.0.0"))
         (self.root / ".caur").mkdir()
         (self.root / ".caur/automation.py").write_text("Fixture baseline")
-        result = self.run_command(["upgrade", "--yes"])
+        self.env["FIXTURE_DIAGNOSTICS"] = "1"
+        result = self.run_command(["upgrade", "--yes", "--verbose"])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Template 1.1.0 migration pull request opened.", result.stdout)
         self.assertIn("Migration PR: https://github.com/owner/repo/pull/42", result.stdout)
         self.assertIn("Migration changes committed and pushed", result.stdout)
         self.assertIn("No automatic merge or deployment.", result.stdout)
         self.assertIn("Next:\n1. Review the migration diff", result.stdout)
+        self.assertIn("git-detail", result.stderr)
+        self.assertIn("gh-detail", result.stderr)
+        self.assertIn("container-detail", result.stderr)
+        self.assertNotIn("fixture-sensitive-value", result.stdout + result.stderr)
+        self.assertNotIn('"private"', result.stdout + result.stderr)
 
     def terminal_output(self, args, **overrides):
         master, slave = pty.openpty()
@@ -189,7 +275,11 @@ class CommandOutput(unittest.TestCase):
         self.assertIn("\x1b[33mSigning and live publication", output)
         for override in ({"NO_COLOR": "1"}, {"TERM": "dumb"}):
             output = self.terminal_output(["validate"], **override)
-            self.assertNotIn("\x1b", output)
+            # NO_COLOR disables color, not the shared panel's cursor movements.
+            plain = output.replace("\x1b[1A\r\x1b[2K", "")
+            self.assertNotIn("\x1b", plain)
+            if override.get("TERM") == "dumb":
+                self.assertNotIn("\x1b", output)
             self.assertIn("Next:\r\n1.", output)
         failure = self.terminal_output(["package", "remove", "unknown", "--yes"])
         self.assertIn("\x1b[31mcaur: unknown package name", failure)

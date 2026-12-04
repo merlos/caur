@@ -137,7 +137,7 @@ def run(args, *, cwd=None, env=None, input=None, secret=False):
         fail(f"{args[0]} operation timed out; inspect the isolated build logs and retry")
     if result.returncode:
         detail = ("credential diagnostics suppressed" if secret else
-                  "rerun package add with --verbose for sanitized diagnostics"
+                  "rerun the caur command with --verbose for sanitized diagnostics"
                   if os.environ.get("CAUR_PROGRESS") == "1" and os.environ.get("CAUR_VERBOSE") != "1"
                   else "see sanitized verbose output above"
                   if str(args[0]) == "docker" and os.environ.get("CAUR_PROGRESS") == "1"

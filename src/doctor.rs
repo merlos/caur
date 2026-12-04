@@ -80,6 +80,11 @@ pub fn run() -> Result<()> {
         ),
     ] {
         if executable_on_path(program, paths.as_deref()) {
+            if crate::progress::verbose() {
+                crate::progress::action(&format!(
+                    "Checking {label} (subprocess diagnostics suppressed)..."
+                ));
+            }
             report(label, probe(program, &args), remedy, &mut failures);
         } else {
             crate::progress::check(&format!("[SKIP] {label}: {program} is unavailable"), None);

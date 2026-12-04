@@ -88,6 +88,25 @@ Initialization creates resources and commits/pushes the scaffold after
 confirmation. Package addition does not commit or push; `caur upgrade` explicitly
 creates and pushes a migration branch and opens a PR after confirmation.
 
+### Safe and verbose output
+
+All commands default to safe progress output; `--safe` selects it explicitly.
+Use `--verbose` before or after any command to include sanitized non-credential
+Git/GitHub diagnostics and isolated-container logs, for example:
+
+```sh
+caur validate --build --verbose
+caur --verbose refresh --yes
+caur upgrade --safe
+```
+
+The two flags conflict. Safe mode controls output, **not** mutations: it is not
+a dry run, and neither mode bypasses confirmation or security checks.
+Credential operations, GPG output and GitHub API response bodies remain hidden
+even in verbose mode. `doctor --verbose` announces its probes but still suppresses
+all tool diagnostics. Subprocess logs use the same bounded panel as package add,
+with ordinary lines for redirected output, CI and `TERM=dumb`.
+
 ### Arch source-release archives
 
 Template 1.1.0 discovers definitions recursively inside matching release assets.

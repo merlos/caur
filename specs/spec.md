@@ -122,6 +122,36 @@ and standalone automation's output contracts unchanged; no migration is needed.
 
 Before using GitHub, `caur` runs the equivalent of `gh auth status`. If authentication or required scopes are missing, it stops before making changes and explains how to authenticate. `caur` must not request broader permissions than the operation needs.
 
+### 7.3 Safe and verbose output modes
+
+All commands accept global `--safe` and `--verbose`, before or after the command
+and nested subcommand. The flags conflict. Safe progress output is the default;
+`--safe` selects it explicitly. These are output modes, not a dry run or a bypass
+of confirmation, initialization's terminal requirement, or security validation.
+
+Extend package addition's five-line subprocess panel, persistent action
+announcements, sanitization, concurrent pipe drainage, terminal/plain fallback
+and handled-cancellation cleanup to initialization, removal, refresh, upgrade
+and validation. Announce repository loading and slow checks/mutations before
+executing them. `--verbose` streams sanitized non-credential Git stdout/stderr,
+GitHub stderr and isolated Docker logs. Machine-readable Git queries,
+GitHub/API and automation stdout remain
+captured for machine parsing, never streamed. GPG and credential operations
+never stream output. Doctor keeps every subprocess diagnostic suppressed in
+both modes; verbose adds safe probe announcements only. Failures retain useful
+sanitized diagnostics, bound stderr capture to 64 KiB and discard oversized
+diagnostic lines. The CLI explicitly sets `CAUR_PROGRESS=1` and
+`CAUR_VERBOSE=1` only for the flag (otherwise `0`) for all automation calls,
+overriding inherited settings.
+
+Compatibility decision: this CLI/output-only extension and command-neutral
+Python retry guidance preserve template 1.1.0, schemas, generated behavior,
+workflow permissions and standalone automation's quiet/JSON contracts. No new
+migration or automatic rewrite of existing managed automation is needed; rebuild
+the CLI to embed the helper. Isolated tests cover every command's flags,
+safe/verbose output, credential suppression, machine-output capture, fallback
+and cancellation; no live maintenance mutations are authorized for testing.
+
 ## 8. Commands
 
 ### 8.1 Initialize a repository
@@ -214,7 +244,7 @@ The generated README explains how consumers verify the signing-key fingerprint, 
 ### 8.2 Add a package
 
 ```bash
-caur package add <github-user/project-repo> [--pkgbuild PATH] [--asset-pattern GLOB ...] [--asset NAME] [--verbose] [--yes]
+caur package add <github-user/project-repo> [--pkgbuild PATH] [--asset-pattern GLOB ...] [--asset NAME] [--safe | --verbose] [--yes]
 ```
 
 `<github-user/project-repo>` accepts either
@@ -253,8 +283,8 @@ action, as well as
 candidate lists, confirmations and completion summaries; restore normal output
 on failures and handled SIGINT/SIGTERM, retaining the last visible diagnostics.
 Redirected streams, CI and `TERM=dumb` use ordinary line-by-line output.
-The default displays only safe high-level progress. `--verbose`, scoped to
-`package add`, additionally streams sanitized non-credential Git and isolated
+The default displays only safe high-level progress. Global `--verbose`
+additionally streams sanitized non-credential Git and isolated
 Docker stdout/stderr. Never display command arguments or credential-operation
 output, even in verbose mode. Redact known secret environment values,
 recognizable tokens, credential labels and URL credentials; escape terminal

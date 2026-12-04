@@ -173,6 +173,7 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
         packages: original.packages.clone(),
     };
     let repo = &migration;
+    crate::progress::action("Checking migration compatibility and local Git state...");
     migration_preflight(repo)?;
     if !crate::command_at("git", &["status", "--porcelain"], &repo.root)?
         .trim()
@@ -191,6 +192,9 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
     {
         bail!("migration branch {branch} already exists; inspect/resume it manually");
     }
+    crate::progress::action(
+        "Verifying GitHub authentication, repository identity and migration base...",
+    );
     crate::github::verify(&repo.config)?;
     let base = &repo.config.github.default_branch;
     let local = crate::command_at("git", &["rev-parse", "HEAD"], &repo.root)?;
@@ -208,13 +212,19 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
         ),
         yes,
     )?;
+    crate::progress::action("Creating the dedicated migration branch...");
     crate::command_at("git", &["switch", "-c", branch], &repo.root)?;
     if repo.config.github.pages_url != original.config.github.pages_url {
         change_pages_url(&repo.root, &repo.config.github.pages_url)?;
     }
+    crate::progress::action(
+        "Applying the reviewed template migration and regenerating documentation...",
+    );
     apply_archive_migration(repo)
         .context("migration failed; branch retained for inspection, no automatic rollback")?;
+    crate::progress::action("Validating the migrated repository in isolation...");
     crate::automation(&["validate"], &repo.root)?;
+    crate::progress::action("Staging and committing the migration changes...");
     crate::command_at(
         "git",
         &[
@@ -243,11 +253,13 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
         ],
         &repo.root,
     )?;
+    crate::progress::action("Pushing the migration branch without force...");
     crate::command_at(
         "git",
         &["push", "--set-upstream", "origin", branch],
         &repo.root,
     )?;
+    crate::progress::action("Opening the migration pull request for review...");
     let output = crate::command_at("gh", &["pr", "create", "--repo", &repo.config.slug(),
         "--base", base, "--head", branch, "--title", "Upgrade caur template to 1.1.0",
         "--body", "Migration archive-assets-1.1.0 adds safe Arch source-release archive discovery and saved multi-pattern update policies. Existing schema-1 checkout packages are unchanged. Review generated automation and documentation before merging. Local schema/docs validation passed; clean builds, signing and live publication remain separate checks. To abandon before merging, retain or explicitly remove this branch; main and published files have not been changed."], &repo.root)?;
