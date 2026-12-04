@@ -150,14 +150,11 @@ impl Repository {
         if self.signing.public_key_file != "repository-signing-key.asc" {
             bail!("unsupported public key filename");
         }
-        let expected = format!(
-            "https://{}.github.io/{}",
-            self.github.owner.to_ascii_lowercase(),
-            self.github.repository
-        );
-        if self.github.pages_url != expected {
-            bail!("Pages URL must match {expected}; custom domains are not supported in v1");
-        }
+        validate_pages_url(
+            &self.github.pages_url,
+            &self.github.owner,
+            &self.github.repository,
+        )?;
         if self.github.default_branch.is_empty()
             || crate::command(
                 "git",
@@ -329,6 +326,56 @@ pub fn schema(version: u32) -> Result<()> {
     }
     Ok(())
 }
+
+/// Canonical host/path identity. HTTP is accepted only for informational API data,
+/// never for configured publication/download endpoints.
+pub fn pages_location(value: &str, api: bool) -> Result<String> {
+    let location = value
+        .strip_prefix("https://")
+        .or_else(|| {
+            if api {
+                value.strip_prefix("http://")
+            } else {
+                None
+            }
+        })
+        .context("Pages URL must use HTTPS")?;
+    let location = if api {
+        location.trim_end_matches('/')
+    } else {
+        location
+    };
+    let regex = Regex::new(
+        r"^([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)((?:/[A-Za-z0-9._~\-]+)*)$",
+    )?;
+    let captures = regex.captures(location)
+        .context("Pages URL requires a DNS hostname and optional safe path, without credentials, ports, query, fragment, encoded paths or trailing slash")?;
+    let host = captures[1].to_ascii_lowercase();
+    let path = &captures[2];
+    if value.len() > 2048
+        || host.len() > 253
+        || !host
+            .rsplit('.')
+            .next()
+            .unwrap()
+            .chars()
+            .any(|c| c.is_ascii_alphabetic())
+        || path.split('/').any(|part| part == "." || part == "..")
+    {
+        bail!("invalid Pages hostname or path");
+    }
+    Ok(format!("{host}{path}"))
+}
+
+pub fn validate_pages_url(value: &str, owner: &str, repository: &str) -> Result<()> {
+    let location = pages_location(value, false)?;
+    let host = location.split('/').next().unwrap();
+    let expected = format!("{}.github.io/{repository}", owner.to_ascii_lowercase());
+    if (host == "github.io" || host.ends_with(".github.io")) && location != expected {
+        bail!("standard GitHub Pages URL must match https://{expected}; use the verified custom domain otherwise");
+    }
+    Ok(())
+}
 pub fn validate_repo_name(name: &str) -> Result<()> {
     if !Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")?.is_match(name) || name.ends_with(".git") {
         bail!("invalid repository/database name {name:?}");
@@ -401,6 +448,38 @@ pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pages_urls_support_custom_https_domains_and_paths() {
+        for url in [
+            "https://owner.github.io/repo",
+            "https://packages.example.org",
+            "https://www.merlos.org/caur-repo",
+            "https://packages.example.org/releases/arch",
+            "https://PACKAGES.example.org/repo",
+        ] {
+            validate_pages_url(url, "owner", "repo").unwrap();
+        }
+        for url in [
+            "http://packages.example.org/repo",
+            "https://packages.example.org/",
+            "https://user:pass@packages.example.org/repo",
+            "https://packages.example.org:443/repo",
+            "https://packages.example.org/repo?x=1",
+            "https://packages.example.org/repo#x",
+            "https://packages.example.org/a/../repo",
+            "https://packages.example.org/a/./repo",
+            "https://packages.example.org/a//repo",
+            "https://packages.example.org/%2e%2e/repo",
+            "https://localhost/repo",
+            "https://127.0.0.1/repo",
+            "https://other.github.io/repo",
+            "https://owner.github.io/other",
+            "https://owner.github.io",
+            "https://packages.example.org\\repo",
+        ] {
+            assert!(validate_pages_url(url, "owner", "repo").is_err(), "{url}");
+        }
+    }
     #[test]
     fn source_urls_are_strict() {
         assert_eq!(

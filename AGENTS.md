@@ -58,6 +58,10 @@ Do not create duplicate `agents.md` or `specs.md` files.
   changes with that toolchain.
 - Rust embeds files from `templates/` at compile time; rebuild the CLI after
   modifying templates or Python automation.
+- Upgrade confirmation must be a scannable summary with template versions,
+  current/proposed Pages URLs, separate local and Git/GitHub effects, and explicit
+  no-merge/no-deployment/no-DNS-setting-change statements. Describe unchanged
+  URLs accurately; let the shared confirmation helper add the prompt once.
 - Keep Rust and Python schema/PKGBUILD validation consistent; test both.
 - Checkout imports keep package schema 1; archive imports require schema 2 and
   template 1.1.0. Existing template 1.0.0 checkout maintenance remains supported.
@@ -108,6 +112,17 @@ Do not create duplicate `agents.md` or `specs.md` files.
   binary. It requires Git and GnuPG and never accesses live GitHub.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.
+- Pages URL mismatch diagnostics must show both API `html_url` and configured
+  `github.pages_url`, with explicit missing/invalid API values. Keep verification
+  fail-closed. Standard or custom DNS Pages endpoints must use HTTPS; CLI
+  verification compares host/path, normalizing API trailing slashes and treating
+  API-only HTTP as informational. Never downgrade actual fetches to HTTP.
+  Keep Rust/Python URL validation consistent; reject credentials, ports,
+  query/fragment, encoded/traversal paths, IP literals and non-DNS hostnames.
+  `upgrade --pages-url` proposes a verified URL/config/docs change on the same
+  1.0.0→1.1.0 migration branch, never changes DNS/GitHub settings, and preserves
+  unrelated configuration/comments. Do not broaden update-PAT scope for Pages
+  API reads; CI retains trusted-config and signed HTTPS verification.
 - Archive expansion must run inside disposable containers, using bounded,
   validated regular-file extraction, not host-side `extractall`. Reject links,
   special files, traversal and duplicate normalized paths. Do not recursively

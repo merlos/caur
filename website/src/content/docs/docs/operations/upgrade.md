@@ -33,6 +33,16 @@ From its root:
 caur upgrade
 ```
 
+To include an existing custom-domain endpoint in the same migration PR:
+
+```sh
+caur upgrade --pages-url https://www.merlos.org/caur-repo
+```
+
+The proposed HTTPS hostname/path must match GitHub Pages metadata. API-only
+HTTP is informational; actual downloads remain HTTPS. The override does not
+alter DNS or GitHub settings and preserves unrelated YAML/comments.
+
 Template `1.1.0` is current. On `1.0.0`, this proposes the shipped
 `archive-assets-1.1.0` migration. Existing checkout-package maintenance remains
 supported on 1.0.0, but archive onboarding requires 1.1.0.

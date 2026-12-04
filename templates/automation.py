@@ -127,6 +127,36 @@ def slug(value):
     return value
 
 
+def pages_location(value, *, api=False):
+    if not isinstance(value, str):
+        fail("Pages URL must be a string")
+    if value.startswith("https://"):
+        location = value[8:]
+    elif api and value.startswith("http://"):
+        location = value[7:]
+    else:
+        fail("Pages URL must use HTTPS")
+    if api:
+        location = location.rstrip("/")
+    match = re.fullmatch(r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)((?:/[A-Za-z0-9._~\-]+)*)", location)
+    if not match:
+        fail("Pages URL requires a DNS hostname and optional safe path, without credentials, ports, query, fragment, encoded paths or trailing slash")
+    host, path = match[1].lower(), match[2]
+    if (len(value) > 2048 or len(host) > 253 or
+            not any("a" <= c <= "z" for c in host.rsplit(".", 1)[-1]) or
+            any(p in (".", "..") for p in path.split("/"))):
+        fail("invalid Pages hostname or path")
+    return host + path
+
+
+def validate_pages_url(value, owner, repository):
+    location = pages_location(value)
+    host = location.split("/", 1)[0]
+    expected = f"{owner.lower()}.github.io/{repository}"
+    if (host == "github.io" or host.endswith(".github.io")) and location != expected:
+        fail(f"standard GitHub Pages URL must match https://{expected}; use the verified custom domain otherwise")
+
+
 def pattern(value):
     if not isinstance(value, str) or not value.startswith("^") or not value.endswith("$"):
         fail("version_pattern must be anchored")
@@ -223,8 +253,7 @@ def load():
     gh = config["github"]
     slug(f'{gh["owner"]}/{gh["repository"]}')
     run(["git", "check-ref-format", "--branch", gh["default_branch"]])
-    if gh["pages_url"] != f'https://{gh["owner"].lower()}.github.io/{gh["repository"]}':
-        fail("Pages URL does not match owner/repository")
+    validate_pages_url(gh["pages_url"], gh["owner"], gh["repository"])
     exact(config["repository"], ("database_name", "architecture"))
     if not REPO.fullmatch(config["repository"]["database_name"]) or config["repository"]["architecture"] != "x86_64":
         fail("invalid database name or architecture")
@@ -463,6 +492,18 @@ if __name__ == "__main__":
 '''
 
 
+class HTTPSOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, newurl):
+        if not newurl.startswith("https://"):
+            fail("HTTPS fetch redirected to insecure transport")
+        return super().redirect_request(request, response, code, message, headers, newurl)
+
+
+def https_open(request, *, timeout=60):
+    # Check every redirect hop, not just the final response URL.
+    return urllib.request.build_opener(HTTPSOnlyRedirect()).open(request, timeout=timeout)
+
+
 def fetch_archive(source, tag, asset):
     name = safe_filename(asset["name"])
     expected = f"https://github.com/{source}/releases/download/{urllib.parse.quote(tag, safe='')}/{name}"
@@ -472,7 +513,7 @@ def fetch_archive(source, tag, asset):
     if type(size) is not int or not 0 < size <= 268435456:
         fail("archive exceeds 256 MiB download limit or has invalid size")
     request = urllib.request.Request(expected, headers={"User-Agent": "caur/1.1"})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with https_open(request, timeout=60) as response:
         if not response.url.startswith("https://"):
             fail("archive redirected to insecure transport")
         data = response.read(size + 1)
@@ -840,7 +881,7 @@ def download(url):
         fail("publication fetch must use HTTPS")
     request = urllib.request.Request(url, headers={"User-Agent": "caur/1.0", "Cache-Control": "no-cache"})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with https_open(request, timeout=60) as response:
             if not response.url.startswith("https://"):
                 fail("publication fetch redirected to insecure transport")
             return response.read()

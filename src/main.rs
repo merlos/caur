@@ -72,6 +72,9 @@ enum Commands {
     Upgrade {
         #[arg(long)]
         to: Option<String>,
+        /// Include a verified HTTPS Pages URL change in the migration PR.
+        #[arg(long, value_name = "URL")]
+        pages_url: Option<String>,
     },
     /// Validate local schemas, supported PKGBUILDs, and generated documentation.
     Validate {
@@ -208,7 +211,7 @@ fn run() -> Result<()> {
             }
             bail!("dispatch accepted, but gh did not return its run URL. Update GitHub CLI to a version supporting workflow-dispatch run details, or inspect gh run list --repo {target} --workflow check-updates.yml; caur will not guess a concurrent run's URL");
         }
-        Commands::Upgrade { to } => {
+        Commands::Upgrade { to, pages_url } => {
             let repo = config::Managed::load_for_upgrade()?;
             let target = to.unwrap_or_else(|| TEMPLATE.to_owned());
             let target_version = semver::Version::parse(&target)?;
@@ -220,10 +223,13 @@ fn run() -> Result<()> {
                 bail!("template {target} is not included in this CLI; install a CLI providing that migration");
             }
             if current == target_version {
+                if pages_url.is_some() {
+                    bail!("template {target} is already current; change github.pages_url through a reviewed repository.yaml/documentation PR");
+                }
                 println!("Template {target} is current; no changes or pull request needed.");
                 return Ok(());
             }
-            templates::upgrade(&repo, cli.yes)
+            templates::upgrade(&repo, pages_url.as_deref(), cli.yes)
         }
         Commands::Validate { build } => {
             let repo = config::Managed::load()?;
@@ -363,6 +369,23 @@ pub fn automation(args: &[&str], root: &Path) -> Result<String> {
 #[cfg(test)]
 mod cli_tests {
     use super::*;
+    #[test]
+    fn upgrade_accepts_explicit_pages_url_for_reviewed_migration() {
+        let cli = Cli::try_parse_from([
+            "caur",
+            "upgrade",
+            "--pages-url",
+            "https://www.merlos.org/caur-repo",
+        ])
+        .unwrap();
+        let Commands::Upgrade { pages_url, .. } = cli.command else {
+            panic!("expected upgrade");
+        };
+        assert_eq!(
+            pages_url.as_deref(),
+            Some("https://www.merlos.org/caur-repo")
+        );
+    }
 
     #[test]
     fn package_add_accepts_repeated_patterns_and_archive_path() {

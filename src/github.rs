@@ -46,10 +46,20 @@ pub fn verify(config: &Repository) -> Result<()> {
         bail!("GitHub repository identity, visibility, or default branch differs from repository.yaml");
     }
     let pages = api(&format!("repos/{expected}/pages"))?;
-    if pages["html_url"].as_str().map(|s| s.trim_end_matches('/'))
-        != Some(config.github.pages_url.as_str())
-    {
-        bail!("GitHub Pages URL differs from repository.yaml; resolve Pages configuration before continuing");
+    verify_pages_url(&pages, &config.github.pages_url)
+}
+
+fn verify_pages_url(pages: &Value, configured: &str) -> Result<()> {
+    let configured_location = crate::config::pages_location(configured, false)?;
+    let actual_location = pages["html_url"]
+        .as_str()
+        .and_then(|value| crate::config::pages_location(value, true).ok());
+    if actual_location.as_deref() != Some(configured_location.as_str()) {
+        let actual = pages
+            .get("html_url")
+            .map(Value::to_string)
+            .unwrap_or_else(|| "<missing html_url>".into());
+        bail!("GitHub Pages URL differs from repository.yaml.\n  GitHub Pages (API html_url): {actual}\n  repository.yaml (github.pages_url): {configured:?}\nReconcile repository.yaml and GitHub Pages configuration before continuing. Configured URLs must use HTTPS.");
     }
     Ok(())
 }
@@ -214,4 +224,57 @@ pub fn protect_branch(config: &Repository) -> Result<()> {
             "allow_deletions": false
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_url_mismatch_shows_both_values() {
+        let actual = "https://merlos.org/caur-repo/";
+        let configured = "https://merlos.github.io/caur-repo";
+        let error = verify_pages_url(&json!({"html_url": actual}), configured)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(&format!("GitHub Pages (API html_url): {actual:?}")));
+        assert!(error.contains(&format!(
+            "repository.yaml (github.pages_url): {configured:?}"
+        )));
+        assert!(error.contains("Reconcile repository.yaml and GitHub Pages configuration"));
+    }
+
+    #[test]
+    fn matching_pages_url_allows_trailing_slash() {
+        let configured = "https://owner.github.io/repo";
+        verify_pages_url(&json!({"html_url": configured}), configured).unwrap();
+        verify_pages_url(&json!({"html_url": format!("{configured}/")}), configured).unwrap();
+    }
+    #[test]
+    fn custom_domain_api_http_is_informational_but_host_and_path_must_match() {
+        let pages = json!({"html_url": "http://www.merlos.org/caur-repo/", "cname": null});
+        verify_pages_url(&pages, "https://www.merlos.org/caur-repo").unwrap();
+        assert!(verify_pages_url(&pages, "http://www.merlos.org/caur-repo").is_err());
+        assert!(verify_pages_url(&pages, "https://merlos.org/caur-repo").is_err());
+        assert!(verify_pages_url(&pages, "https://www.merlos.org/other-repo").is_err());
+    }
+
+    #[test]
+    fn missing_or_invalid_pages_url_is_reported() {
+        for value in [
+            json!({}),
+            json!({"html_url": null}),
+            json!({"html_url": 42}),
+        ] {
+            let error = verify_pages_url(&value, "https://owner.github.io/repo")
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("GitHub Pages (API html_url):"));
+            assert!(error.contains("https://owner.github.io/repo"));
+        }
+        assert!(verify_pages_url(&json!({}), "https://owner.github.io/repo")
+            .unwrap_err()
+            .to_string()
+            .contains("<missing html_url>"));
+    }
 }

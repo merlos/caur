@@ -193,7 +193,7 @@ class Discovery(unittest.TestCase):
                      digest="sha256:" + hashlib.sha256(payload).hexdigest())
         class Response(io.BytesIO):
             url = "https://release-assets.githubusercontent.com/fixture"
-        with patch.object(a.urllib.request, "urlopen", side_effect=lambda *args, **kwargs: Response(payload)):
+        with patch.object(a, "https_open", side_effect=lambda *args, **kwargs: Response(payload)):
             self.assertEqual(a.fetch_archive("a/tool", "v1", value)[0], payload)
             for changes in [dict(size=268435457), dict(size=2), dict(digest="sha256:" + "a" * 64),
                             dict(browser_download_url="https://example.com/asset"),

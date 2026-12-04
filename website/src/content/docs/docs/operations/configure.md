@@ -38,10 +38,27 @@ schedule in `.github/workflows/check-updates.yml` as well: editing YAML alone
 does not rewrite the existing workflow. Retention must preserve at least two
 versions; the budget is a warning, not permission to discard current packages.
 
-Version 1 supports x86_64, the standard GitHub Pages repository URL, and the
-`repository-signing-key.asc` filename. Custom domains and other architectures
-are not supported. Repository identity must agree with the Git remote and
-GitHub settings.
+Version 1 supports x86_64, standard or custom-domain HTTPS GitHub Pages URLs,
+and the `repository-signing-key.asc` filename. Other architectures remain
+unsupported. Repository identity must agree with the Git remote and GitHub
+settings.
+
+`github.pages_url` is the repository's canonical HTTPS endpoint. Custom DNS
+domains may use the root or a path, with no trailing slash, credentials, port,
+query, fragment, encoded path or traversal. The CLI verifies the hostname/path
+against GitHub Pages metadata. An HTTP URL returned by that API is informational:
+the configured URL and actual downloads must still use HTTPS.
+
+When upgrading a 1.0.0 repository already using a custom or inherited domain:
+
+```sh
+caur upgrade --pages-url https://www.merlos.org/caur-repo
+```
+
+This includes the URL change and regenerated documentation in the migration PR.
+It does not change DNS, CNAME or GitHub settings. Do not add a project CNAME to
+override an account-level inherited domain merely to suppress a mismatch.
+Existing consumers need the new pacman `Server` URL; keep signature verification.
 
 ## 3. Preserve generated-content boundaries
 
@@ -61,7 +78,8 @@ Version 1 has no standalone configuration or documentation-regeneration
 command. Package maintenance regenerates documentation, but refuses already
 stale generated content. Arbitrary template/configuration edits may therefore
 require coordinated manual regeneration and review. Do not assume `validate`
-or `upgrade` rewrites files for you.
+or a no-op `upgrade` rewrites files for you. A shipped migration with
+`--pages-url` explicitly regenerates its reviewed URL/documentation changes.
 :::
 
 ## 4. Validate and submit

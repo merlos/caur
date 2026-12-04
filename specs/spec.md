@@ -295,7 +295,7 @@ No eligible update is a successful no-op. API errors, rate limits, malformed ver
 ### 8.5 Upgrade a managed repository
 
 ```bash
-caur upgrade [--to <template-version>] [--yes]
+caur upgrade [--to <template-version>] [--pages-url <HTTPS_URL>] [--yes]
 ```
 
 The command compares the managed repository's template version with versions supported by the installed CLI. If an upgrade is required, it computes and validates the ordered migration path, creates a dedicated branch, applies each migration sequentially, and opens a pull request. It must not modify the protected default branch directly.
@@ -303,6 +303,15 @@ The command compares the managed repository's template version with versions sup
 The pull request lists every migration, changed generated file, required manual action, validation result, and rollback approach. If any migration fails, no pull request is opened with a falsely complete result; the working branch and recovery instructions may be retained for diagnosis.
 
 Downgrades are not supported unless a specific migration explicitly declares a tested reverse path.
+
+`--pages-url` includes a verified endpoint change in the migration PR, useful
+when a 1.0.0 repository already inherits a custom GitHub Pages domain. Construct
+the proposed configuration in memory, validate it and verify its host/path
+against the Pages API before confirmation. On the dedicated branch update only
+the `pages_url` field, preserve unrelated YAML/comments, and regenerate derived
+documentation. Do not mutate DNS, CNAME, GitHub settings or secrets. With an
+already-current template, direct the maintainer to a reviewed configuration/
+documentation PR rather than silently ignoring the override.
 
 ### 8.6 Check host prerequisites
 
@@ -391,6 +400,26 @@ signing:
 ```
 
 The owner, repository, default branch, and Pages URL are stored explicitly and validated against the Git remote and GitHub API before security-sensitive operations. Version 1 supports public managed repositories only.
+
+`github.pages_url` accepts either the standard owner/repository GitHub Pages URL
+or a custom DNS hostname with an optional safe path. Configured URLs use HTTPS,
+have no trailing slash, credentials, ports, query, fragment, encoded path,
+dot/traversal segments or repeated path separators. Reject IP literals and
+single-label hosts; DNS labels have at most 63 characters, hostnames at most 253,
+and URLs at most 2048. Support ASCII DNS/punycode labels and unencoded safe ASCII
+path segments. Host comparison is case-insensitive and path comparison exact.
+For `github.io` hosts, continue requiring the configured owner/repository path.
+
+CLI GitHub identity checks compare the configured hostname/path with Pages
+`html_url`, ignoring API trailing slashes. GitHub may report HTTP for custom or
+inherited domains: that scheme is informational only. Configured publication
+endpoints, TLS certificate checks and actual downloads remain HTTPS-only;
+existing HTTPS fetch logic rejects HTTP redirects. Neither side of a mismatch
+is automatically considered authoritative or rewritten. CI retains trusted
+configuration and signed HTTPS endpoint verification without adding Pages-read
+permissions to the fine-grained update PAT. Domain changes require reviewed
+configuration/docs updates and consumer pacman Server migration. No automatic
+domain ownership, DNS, CNAME or HTTPS-setting mutation is authorized.
 
 There is no global package registry file. `caur` discovers `packages/*/package.yaml`, sorts packages by name for deterministic output, and validates package-name and source-repository uniqueness across all directories. The package directory name, `package.yaml` name, and sole package produced by `PKGBUILD` must match exactly.
 
@@ -679,6 +708,14 @@ Migrations are ordered, idempotent, and tested from every supported starting ver
 
 ### 16.1 Migration archive-assets-1.1.0
 
+The upgrade confirmation is a human-readable, multiline summary: show current
+and proposed template versions, labeled current/proposed Pages URLs, local file
+changes/validation, and separate Git/GitHub branch/commit/push/PR effects.
+Explicitly state that merging, deployment, DNS and GitHub Pages setting changes
+are not automatic. Do not claim an unchanged URL will be modified. The shared
+confirmation helper adds a single `Continue? [y/N]` prompt. This presentation-only
+change does not alter schemas, template version or migration behavior.
+
 Documentation preservation corrects this not-yet-published migration; template
 version stays 1.1.0 and no additional schema/executable migration is introduced.
 Already-current 1.1.0 repositories remain compatible and their documentation is
@@ -688,6 +725,9 @@ Template 1.1.0 adds archive automation and maintainer instructions; workflows
 and user-facing rendering templates remain unchanged. Existing schema-1 package
 definitions are preserved. Template 1.0.0 remains supported for checkout
 maintenance, but archive onboarding requires migration.
+Custom-domain URL validation and HTTPS hosting support are included in this
+not-yet-published template 1.1.0 migration; existing URL fields/schema versions
+and workflow permissions are unchanged.
 
 The supported executable starting baseline is the 1.0.0 automation Git blob
 `3fa0d898a9082c0cc575a303d0626a2356646f16`.
@@ -712,10 +752,18 @@ secret/settings changes or deployment is implied. Re-running on 1.1.0 is a no-op
 A failed migration retains its branch/files for inspection, never resets user
 work. Abandoning an unmerged migration leaves main and publication unchanged.
 Live PR/publication checks remain distinct from isolated migration tests.
+When `--pages-url` is supplied, include its verified `repository.yaml` endpoint
+change in the same branch and PR.
 
 ## 17. Failure handling and observability
 
 - CLI errors identify the command stage, affected local path or GitHub resource, and safe next action.
+- A GitHub Pages URL mismatch prints the API `html_url` and
+  `repository.yaml`'s `github.pages_url`, or an explicit missing/invalid API value.
+  Values are escaped for safe diagnostics. Host/path matching ignores API
+  trailing slashes and API-only HTTP schemes, but configuration and fetches
+  require HTTPS; mismatches remain failures. Diagnostics identify both
+  configurations without assuming which one should be corrected.
 - Commands do not report success until their required local and remote operations have completed.
 - Partial initialization reports all resources that were created and supports a documented resume path.
 - Scheduled checks, update preparation, validation, and publication have separate searchable workflow runs.

@@ -102,7 +102,77 @@ fn maintenance_documentation(previous: &str) -> String {
     previous.to_owned()
 }
 
-pub fn upgrade(repo: &config::Managed, yes: bool) -> Result<()> {
+fn change_pages_url(root: &Path, value: &str) -> Result<()> {
+    let path = root.join("repository.yaml");
+    config::regular(&path)?;
+    let previous = fs::read_to_string(&path)?;
+    let expression = regex::Regex::new(r"(?m)^([ \t]+pages_url:[ \t]*)([^\n]*)$")?;
+    if expression.captures_iter(&previous).count() != 1 {
+        bail!("repository.yaml must have one literal indented pages_url field; update its URL manually in a reviewed PR");
+    }
+    let updated = expression.replace(&previous, |capture: &regex::Captures<'_>| {
+        let comment = capture[2]
+            .split_once('#')
+            .map(|(_, comment)| format!(" #{comment}"))
+            .unwrap_or_default();
+        format!("{}{value}{comment}", &capture[1])
+    });
+    fs::write(path, updated.as_bytes())?;
+    Ok(())
+}
+
+fn upgrade_prompt(
+    current: &str,
+    proposed: &str,
+    current_url: &str,
+    proposed_url: &str,
+    branch: &str,
+) -> String {
+    let url_change = if current_url == proposed_url {
+        "Keep the Pages URL in repository.yaml unchanged."
+    } else {
+        "Update repository.yaml with the proposed Pages URL."
+    };
+    format!(
+        "Upgrade repository template: {current} → {proposed}
+
+Pages URL
+  Current:  {current_url}
+  Proposed: {proposed_url}
+
+Local changes
+  • Update .caur/automation.py and .caur.yaml.
+  • {url_change}
+  • Preserve your maintainer notes and add the new guidance.
+  • Regenerate README and website content.
+  • Validate the updated repository.
+
+Git and GitHub
+  • Create migration branch: {branch}
+  • Commit and push the changes without force.
+  • Open a pull request for your review.
+
+No automatic merge or deployment.
+DNS and GitHub Pages settings will not be changed.
+"
+    )
+}
+
+pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -> Result<()> {
+    // Build a proposed configuration in memory; write only after confirmation
+    // and on the dedicated migration branch.
+    let mut settings: Repository = serde_yaml::from_str(&serde_yaml::to_string(&original.config)?)?;
+    if let Some(url) = pages_url {
+        settings.github.pages_url = url.into();
+        settings.validate()?;
+    }
+    let migration = config::Managed {
+        root: original.root.clone(),
+        metadata: original.metadata.clone(),
+        config: settings,
+        packages: original.packages.clone(),
+    };
+    let repo = &migration;
     migration_preflight(repo)?;
     if !crate::command_at("git", &["status", "--porcelain"], &repo.root)?
         .trim()
@@ -128,8 +198,20 @@ pub fn upgrade(repo: &config::Managed, yes: bool) -> Result<()> {
     if remote["sha"].as_str() != Some(local.trim()) {
         bail!("upgrade must start at the current remote default-branch commit");
     }
-    crate::confirm("Migration archive-assets-1.1.0: replace .caur/automation.py, preserve maintainer documentation and add/update its marked maintenance section, update .caur.yaml, regenerate derived docs, validate, commit on a dedicated branch, push it without force, and open a reviewable PR. No merge or deployment.", yes)?;
+    crate::confirm(
+        &upgrade_prompt(
+            &original.metadata.template_version,
+            TEMPLATE,
+            &original.config.github.pages_url,
+            &repo.config.github.pages_url,
+            branch,
+        ),
+        yes,
+    )?;
     crate::command_at("git", &["switch", "-c", branch], &repo.root)?;
+    if repo.config.github.pages_url != original.config.github.pages_url {
+        change_pages_url(&repo.root, &repo.config.github.pages_url)?;
+    }
     apply_archive_migration(repo)
         .context("migration failed; branch retained for inspection, no automatic rollback")?;
     crate::automation(&["validate"], &repo.root)?;
@@ -141,6 +223,7 @@ pub fn upgrade(repo: &config::Managed, yes: bool) -> Result<()> {
             ".caur/automation.py",
             "docs/maintainers.md",
             ".caur.yaml",
+            "repository.yaml",
             "README.md",
             "site/index.html",
             "site/packages.json",
@@ -334,6 +417,63 @@ pub fn regenerate(root: &Path, config: &Repository) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrade_prompt_separates_urls_local_changes_and_remote_effects() {
+        let prompt = upgrade_prompt(
+            "1.0.0",
+            "1.1.0",
+            "https://merlos.github.io/caur-repo",
+            "https://www.merlos.org/caur-repo",
+            "caur/upgrade/archive-assets-1.1.0",
+        );
+        assert!(prompt.starts_with("Upgrade repository template: 1.0.0 → 1.1.0\n"));
+        assert!(prompt.contains("\nPages URL\n  Current:  https://merlos.github.io/caur-repo\n  Proposed: https://www.merlos.org/caur-repo\n"));
+        assert!(prompt.contains("\nLocal changes\n  • Update .caur/automation.py and .caur.yaml."));
+        assert!(prompt.contains("  • Update repository.yaml with the proposed Pages URL."));
+        assert!(prompt.contains(
+            "\nGit and GitHub\n  • Create migration branch: caur/upgrade/archive-assets-1.1.0\n"
+        ));
+        assert!(prompt.contains("No automatic merge or deployment.\nDNS and GitHub Pages settings will not be changed.\n"));
+        assert!(!prompt.contains("Continue?")); // The common confirmation helper adds this once.
+    }
+    #[test]
+    fn upgrade_prompt_does_not_claim_an_unchanged_url_will_be_modified() {
+        let prompt = upgrade_prompt(
+            "1.0.0",
+            "1.1.0",
+            "https://owner.github.io/repo",
+            "https://owner.github.io/repo",
+            "migration-branch",
+        );
+        assert!(prompt.contains("Keep the Pages URL in repository.yaml unchanged."));
+        assert!(!prompt.contains("Update repository.yaml with the proposed Pages URL."));
+    }
+    #[test]
+    fn pages_url_change_preserves_other_configuration_and_comments() {
+        let temp = tempfile::tempdir().unwrap();
+        let previous = "# custom configuration\ngithub:\n  owner: owner\n  pages_url: 'https://owner.github.io/repo' # keep this\nrepository:\n  database_name: repo\n";
+        fs::write(temp.path().join("repository.yaml"), previous).unwrap();
+        change_pages_url(temp.path(), "https://packages.example.org/repo").unwrap();
+        assert_eq!(
+            fs::read_to_string(temp.path().join("repository.yaml")).unwrap(),
+            previous.replace(
+                "'https://owner.github.io/repo'",
+                "https://packages.example.org/repo"
+            )
+        );
+    }
+    #[test]
+    fn migration_renders_custom_domain_consumer_urls() {
+        let (_temp, mut repo) = migration_fixture();
+        repo.config.github.pages_url = "https://www.merlos.org/caur-repo".into();
+        change_pages_url(&repo.root, &repo.config.github.pages_url).unwrap();
+        write_archive_migration(&repo).unwrap();
+        let settings: Repository = config::read(&repo.root.join("repository.yaml")).unwrap();
+        assert_eq!(settings.github.pages_url, repo.config.github.pages_url);
+        let readme = fs::read_to_string(repo.root.join("README.md")).unwrap();
+        assert!(readme.contains("Server = https://www.merlos.org/caur-repo"));
+        assert!(readme.contains("https://www.merlos.org/caur-repo/repository-signing-key.asc"));
+    }
     fn migration_fixture() -> (tempfile::TempDir, config::Managed) {
         let temp = tempfile::tempdir().unwrap();
         let settings = Repository::new("owner", "repo", &"A".repeat(40));

@@ -114,6 +114,32 @@ baseline, clean-working-tree and file-safety checks still apply.
 `caur upgrade` proposes migration `archive-assets-1.1.0` on a dedicated branch,
 validates it and opens a PR; review and merge before archive onboarding.
 
+## Custom Pages domains
+
+`github.pages_url` in `repository.yaml` may be a standard GitHub Pages URL or a
+verified custom DNS hostname, with an optional path. It must use HTTPS and have
+no trailing slash, credentials, port, query, fragment, encoded path or traversal.
+For a 1.0.0 repository whose Pages site already uses a custom domain, include the
+URL change in the same migration PR without first editing your working tree:
+
+```sh
+caur upgrade --pages-url https://www.merlos.org/caur-repo
+```
+
+The CLI verifies the proposed hostname/path against GitHub Pages `html_url`.
+An informational HTTP URL returned by that API is compared by hostname/path;
+configured endpoints and actual downloads must still use HTTPS. Mismatches
+display both URLs and do not assume which configuration is wrong.
+The URL override changes only the reviewed migration branch; it does not set
+DNS, CNAME, HTTPS settings or GitHub secrets. Keep account-level inherited
+domains intact; do not add a project CNAME merely to suppress a mismatch.
+
+On an already-current template, URL changes need a reviewed configuration and
+generated-documentation update. Existing consumers must update their pacman
+`Server` entry. Keep signatures/fingerprint verification enabled. CI continues
+using trusted configuration and signed HTTPS repository verification; custom
+domains do not require broader update-PAT permissions.
+
 ## Import Arch release archives
 
 Template 1.1.0 adds archive onboarding when the upstream checkout contains no

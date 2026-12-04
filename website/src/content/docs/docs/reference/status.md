@@ -7,15 +7,19 @@ description: Understand caur's isolation, signing policy, supported formats, and
 
 - Maintainer CLI on Arch Linux; version 1 publishes for x86_64.
 - Public managed repositories and package-definition sources on GitHub.
-- GitHub Actions builds and standard GitHub Pages repository URLs over HTTPS.
+- GitHub Actions builds and standard or verified custom-domain GitHub Pages
+  repository URLs over HTTPS.
 - Stable GitHub Releases as the automatic update source.
 - A restricted, deterministic single-output-package PKGBUILD format.
 - Template 1.1.0 archive onboarding with multi-pattern discovery and recursive
   package-definition layouts; archive packages use schema 2.
 
 caur is not an AUR publisher, a general PKGBUILD interpreter, or a replacement
-for pacman. Custom domains, additional architectures, computed/VCS versions,
+for pacman. Additional architectures, computed/VCS versions,
 and split packages are unsupported.
+Custom domains require HTTPS and reviewed configuration/docs changes; caur does
+not configure DNS or domain ownership. API metadata reporting HTTP does not
+permit HTTP downloads or redirects.
 
 ## Security boundaries
 

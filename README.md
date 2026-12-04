@@ -116,6 +116,24 @@ differences do not: existing maintainer text is preserved, with new guidance add
 in a marked section. Preserve and reconcile executable changes rather than
 overwriting them.
 
+### Custom Pages domains
+
+`github.pages_url` supports HTTPS custom DNS domains and optional paths. The CLI
+checks the hostname/path against GitHub Pages metadata; an HTTP URL in that API
+is informational, not permission to use HTTP for downloads.
+
+For a 1.0.0 repository already served through a custom domain:
+
+```sh
+caur upgrade --pages-url https://www.merlos.org/caur-repo
+```
+
+This includes the URL and regenerated documentation in the migration PR, without
+changing DNS or GitHub settings. Use no trailing slash, credentials, port, query,
+fragment or encoded/traversal paths. Already-current repositories require a
+reviewed configuration/documentation change; consumers need the new pacman
+`Server` URL. Signing and HTTPS verification remain required.
+
 Initialization always requires a terminal and explicit confirmation; it rejects
 `--yes` / `-y`, including before `init`. You may supply your confirmed maintainer
 email with `--email confirmed@example.com` instead of entering it at the prompt.
