@@ -364,7 +364,7 @@ pub fn add(
     // Inspection executes shell metadata in a disposable container, never on the host.
     let definition = checkout.join(&path).parent().unwrap().to_path_buf();
     let staging = temp.path().join("reviewed");
-    crate::progress::action(&format!("Staging {path} and its supporting files..."));
+    crate::progress::action(&format!("Staging {path:?} and its supporting files..."));
     copy_definition(&definition, &staging)?;
     crate::progress::action("Inspecting package metadata in an isolated Arch container...");
     let output =

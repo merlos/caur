@@ -562,6 +562,7 @@ def discover_archives(source, destination, patterns, selected=None):
         if len(batch) < 100:
             break
         page += 1
+    progress("Comparing release versions with Arch vercmp and selecting the newest stable release...")
     candidate = eligible_release(releases, "^v?(?P<version>.+)$", "0")
     if candidate is None:
         fail("upstream has no eligible stable release")
