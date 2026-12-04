@@ -98,7 +98,7 @@ fn maintenance_documentation(previous: &str) -> String {
         }
     }
     // Do not make handwritten documentation or malformed optional markers a gate.
-    println!("Warning: maintainer documentation markers are ambiguous; preserved the file unchanged. See the current caur archive/upgrade guide.");
+    crate::progress::warning("Warning: maintainer documentation markers are ambiguous; preserved the file unchanged. See the current caur archive/upgrade guide.");
     previous.to_owned()
 }
 
@@ -251,7 +251,22 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
     let output = crate::command_at("gh", &["pr", "create", "--repo", &repo.config.slug(),
         "--base", base, "--head", branch, "--title", "Upgrade caur template to 1.1.0",
         "--body", "Migration archive-assets-1.1.0 adds safe Arch source-release archive discovery and saved multi-pattern update policies. Existing schema-1 checkout packages are unchanged. Review generated automation and documentation before merging. Local schema/docs validation passed; clean builds, signing and live publication remain separate checks. To abandon before merging, retain or explicitly remove this branch; main and published files have not been changed."], &repo.root)?;
-    println!("Migration PR: {}", output.trim());
+    crate::progress::summary(
+        &format!("Template {TEMPLATE} migration pull request opened."),
+        &[("Migration PR", output.trim()), ("Branch", branch)],
+        &[
+            "Migration changes committed and pushed; local schema/docs validation passed.",
+            "No automatic merge or deployment. DNS and GitHub Pages settings unchanged.",
+        ],
+        &[
+            "Review the migration diff, maintainer guidance and validation results.",
+            &format!(
+                "Run {} for clean, isolated builds.",
+                crate::progress::highlight("caur validate --build")
+            ),
+            "Merge only after review; signing and live publication remain separate checks.",
+        ],
+    );
     Ok(())
 }
 

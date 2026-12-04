@@ -116,7 +116,7 @@ enum PackageCommands {
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("caur: {error:#}");
+        progress::failure(&format!("caur: {error:#}"));
         std::process::exit(1);
     }
 }
@@ -223,7 +223,12 @@ fn run() -> Result<()> {
                 regex::escape(&target)
             ))?;
             if let Some(url) = pattern.find(&output) {
-                println!("Update workflow: {}", url.as_str());
+                progress::summary(
+                    "Update workflow dispatched.",
+                    &[("Update workflow", url.as_str())],
+                    &["Dispatch is not a completed update or publication."],
+                    &["Review the workflow results and any package-update pull requests."],
+                );
                 return Ok(());
             }
             bail!("dispatch accepted, but gh did not return its run URL. Update GitHub CLI to a version supporting workflow-dispatch run details, or inspect gh run list --repo {target} --workflow check-updates.yml; caur will not guess a concurrent run's URL");
@@ -243,7 +248,12 @@ fn run() -> Result<()> {
                 if pages_url.is_some() {
                     bail!("template {target} is already current; change github.pages_url through a reviewed repository.yaml/documentation PR");
                 }
-                println!("Template {target} is current; no changes or pull request needed.");
+                progress::summary(
+                    &format!("Template {target} is current; no changes or pull request needed."),
+                    &[],
+                    &["No files changed. No commit, push, or publication."],
+                    &[],
+                );
                 return Ok(());
             }
             templates::upgrade(&repo, pages_url.as_deref(), cli.yes)
@@ -257,7 +267,24 @@ fn run() -> Result<()> {
                 vec!["validate"]
             };
             automation(&args, &repo.root)?;
-            println!("Repository validation passed.");
+            let next = format!(
+                "For clean, isolated builds, run {}.",
+                progress::highlight("caur validate --build")
+            );
+            let steps = [next.as_str()];
+            progress::summary(
+                "Repository validation passed.",
+                &[(
+                    "Checks",
+                    if build {
+                        "Local schemas, definitions, documentation, metadata and isolated builds"
+                    } else {
+                        "Local schemas, definitions, documentation and isolated metadata"
+                    },
+                )],
+                &["Signing and live publication have not been verified. Nothing published."],
+                if build { &[] } else { &steps },
+            );
             Ok(())
         }
     }

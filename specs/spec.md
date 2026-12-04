@@ -103,6 +103,21 @@ including before `init`. In maintenance non-interactive mode:
 
 Every command returns `0` on success and a non-zero status on failure. Errors must identify the failed operation and provide a corrective action when one is known. Secret values must never be printed.
 
+Command completion summaries share initialization's readable layout: a green
+outcome, labeled important values in bold cyan, yellow caution/status notes, and
+required next steps on separate numbered lines under `Next:`. Highlight suggested
+commands in bold cyan. Doctor retains meaningful `[OK]`, `[FAIL]` and `[SKIP]`
+labels with green, red and yellow respectively; top-level failures are red.
+Respect `NO_COLOR`, `TERM=dumb`, and per-stream terminal detection everywhere.
+Plain output must remain readable without ANSI escapes. Summaries distinguish
+local changes, workflow dispatch, migration PR creation, and actual publication;
+never report a dispatch or successful local validation as published.
+Both checkout and archive additions recommend review of `git diff` and
+`caur validate --build` before committing. Package metadata lists use readable
+comma-separated values or separate bullet lines rather than debug array syntax.
+This CLI-only presentation change keeps template 1.1.0, schemas, generated files
+and standalone automation's output contracts unchanged; no migration is needed.
+
 ### 7.2 GitHub authentication
 
 Before using GitHub, `caur` runs the equivalent of `gh auth status`. If authentication or required scopes are missing, it stops before making changes and explains how to authenticate. `caur` must not request broader permissions than the operation needs.

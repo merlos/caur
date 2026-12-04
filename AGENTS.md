@@ -22,7 +22,9 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   links, and private non-secret sibling checkpoints for `init --resume`.
 - `src/progress.rs` and `src/interrupt.rs`: terminal-aware colors and Linux
   SIGINT/SIGTERM cancellation and the five-line package-add live panel;
-  signal handlers only set an atomic flag.
+  signal handlers only set an atomic flag. Shared completion summaries provide
+  labeled details, caution notes and numbered next steps for all commands;
+  keep terminal colors out of redirected streams and honor `NO_COLOR`/`TERM=dumb`.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
@@ -83,6 +85,8 @@ Do not create duplicate `agents.md` or `specs.md` files.
   standalone automation and does not alter its machine-readable output contract.
   `tests/test_package_progress.py` uses fake tools/pseudo-terminals to verify
   redraws, fallback, verbosity, credential suppression and interruption cleanup.
+  `tests/test_output.py` covers command summaries and terminal/plain formatting
+  with isolated fake tools; never run real maintenance mutations to test output.
 - Checkout imports keep package schema 1; archive imports require schema 2 and
   template 1.1.0. Existing template 1.0.0 checkout maintenance remains supported.
   Asset globs use only `*` and `?`, contain `-arch`, and end `.tar.gz`; explicit

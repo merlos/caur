@@ -47,6 +47,11 @@ PAT, signing keys, or live publication.
 
 ## Usage: manage your package repository
 
+Commands finish with consistent, color-coded summaries, labeled key details and
+numbered next steps. Suggested commands are highlighted; summaries distinguish
+local changes from workflow dispatch and publication. Colors are disabled for
+redirected output, `TERM=dumb`, or when `NO_COLOR` is set.
+
 Generate a dedicated signing key and use the account authenticated with `gh`.
 Initialization prompts for your email, a fine-grained update PAT, and a signing
 passphrase (entered twice for a new key). Secret input is hidden.

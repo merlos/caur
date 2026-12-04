@@ -191,7 +191,15 @@ pub fn run(
             {
                 bail!("completed initialization's local HEAD changed; use normal maintenance rather than resume");
             }
-            progress::success("Initialization is already complete; no changes made.");
+            progress::summary(
+                "Initialization is already complete; no changes made.",
+                &[(
+                    "Repository",
+                    &format!("https://github.com/{}", state.slug()),
+                )],
+                &[],
+                &[],
+            );
             return Ok(());
         }
         state
@@ -491,12 +499,22 @@ fn execute(
     state.completed = true;
     state.save(checkpoint)?;
     progress.done()?;
-    progress::success("Initialization complete. Enabling Actions does not replay the initial push; review settings before a manual workflow run.");
-    println!("Repository: https://github.com/{slug}\nPages: {}\nFingerprint: {}\nPrivate key: {}\nSecrets: CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication); CAUR_UPDATE_TOKEN (update-automation)\nDefaults: validate required; no mandatory PR approvals or publication reviewers.",
-        repo.github.pages_url, signing.fingerprint, signing.location);
-    println!(
-        "\nNext:\n1. Review docs/maintainers.md:\n   https://github.com/{slug}/blob/main/docs/maintainers.md\n2. Back up the key and revocation certificate.\n3. To add a package, run {}",
-        progress::highlight("caur package add github-user/project-repo")
+    progress::summary(
+        "Initialization complete. Enabling Actions does not replay the initial push; review settings before a manual workflow run.",
+        &[
+            ("Repository", &format!("https://github.com/{slug}")),
+            ("Pages", &repo.github.pages_url),
+            ("Fingerprint", &signing.fingerprint),
+            ("Private key", &signing.location),
+            ("Secrets", "CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication); CAUR_UPDATE_TOKEN (update-automation)"),
+            ("Defaults", "validate required; no mandatory PR approvals or publication reviewers."),
+        ],
+        &[],
+        &[
+            &format!("Review docs/maintainers.md:\n   https://github.com/{slug}/blob/main/docs/maintainers.md"),
+            "Back up the key and revocation certificate.",
+            &format!("To add a package, run {}", progress::highlight("caur package add github-user/project-repo")),
+        ],
     );
     Ok(())
 }

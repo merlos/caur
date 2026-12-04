@@ -49,7 +49,7 @@ fn probe(program: &str, args: &[&str]) -> bool {
 pub fn run() -> Result<()> {
     let paths = std::env::var_os("PATH");
     let mut failures = 0;
-    println!("Checking caur host prerequisites (no changes will be made):");
+    crate::progress::action("Checking caur host prerequisites (no changes will be made):");
     for &(tool, package) in TOOLS {
         report(
             tool,
@@ -82,23 +82,35 @@ pub fn run() -> Result<()> {
         if executable_on_path(program, paths.as_deref()) {
             report(label, probe(program, &args), remedy, &mut failures);
         } else {
-            println!("[SKIP] {label}: {program} is unavailable");
+            crate::progress::check(&format!("[SKIP] {label}: {program} is unavailable"), None);
         }
     }
-    println!("These checks do not validate PAT scope, signing keys, or live publication.");
     if failures != 0 {
+        crate::progress::check(
+            &format!("{failures} host prerequisite check(s) failed. No changes made."),
+            Some(false),
+        );
+        crate::progress::check(
+            "These checks do not validate PAT scope, signing keys, or live publication.",
+            None,
+        );
         bail!("{failures} prerequisite check(s) failed; follow the instructions above and rerun caur doctor");
     }
-    println!("All host prerequisite checks passed.");
+    crate::progress::summary(
+        "All host prerequisite checks passed.",
+        &[],
+        &["No changes made. These checks do not validate PAT scope, signing keys, or live publication."],
+        &[],
+    );
     Ok(())
 }
 
 fn report(label: &str, success: bool, remedy: &str, failures: &mut usize) {
     if success {
-        println!("[OK] {label}");
+        crate::progress::check(&format!("[OK] {label}"), Some(true));
     } else {
         *failures += 1;
-        println!("[FAIL] {label}: {remedy}");
+        crate::progress::check(&format!("[FAIL] {label}: {remedy}"), Some(false));
     }
 }
 

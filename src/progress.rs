@@ -196,6 +196,50 @@ pub fn highlight(message: &str) -> String {
     paint(message, "1;36", io::stdout().is_terminal())
 }
 
+/// Shared completion layout, using the same palette and numbered steps as init.
+pub fn summary(title: &str, details: &[(&str, &str)], notes: &[&str], steps: &[&str]) {
+    suspend();
+    print!(
+        "{}",
+        summary_text(title, details, notes, steps, io::stdout().is_terminal())
+    );
+    let _ = io::stdout().flush();
+}
+
+fn summary_text(
+    title: &str,
+    details: &[(&str, &str)],
+    notes: &[&str],
+    steps: &[&str],
+    terminal: bool,
+) -> String {
+    let mut text = format!("\n{}\n", paint(title, "32", terminal));
+    for (label, value) in details {
+        text.push_str(&format!("{label}: {}\n", paint(value, "1;36", terminal)));
+    }
+    for note in notes {
+        text.push_str(&format!("{}\n", paint(note, "33", terminal)));
+    }
+    if !steps.is_empty() {
+        text.push_str(&format!("\n{}\n", paint("Next:", "1;36", terminal)));
+        for (index, step) in steps.iter().enumerate() {
+            text.push_str(&format!("{}. {step}\n", index + 1));
+        }
+    }
+    text
+}
+
+/// Diagnostic check results stay on stdout, including unsuccessful doctor checks.
+pub fn check(message: &str, ok: Option<bool>) {
+    suspend();
+    let color = match ok {
+        Some(true) => "32",
+        Some(false) => "31",
+        None => "33",
+    };
+    println!("{}", paint(message, color, io::stdout().is_terminal()));
+}
+
 pub fn success(message: &str) {
     suspend();
     println!("{}", paint(message, "32", io::stdout().is_terminal()));
@@ -280,5 +324,24 @@ mod tests {
             super::paint("caur package add github-user/project-repo", "1;36", false),
             "caur package add github-user/project-repo"
         );
+    }
+
+    #[test]
+    fn summaries_have_labeled_details_notes_and_numbered_next_steps() {
+        let text = super::summary_text(
+            "Added fixture.",
+            &[("Definition", "packages/fixture/PKGBUILD")],
+            &["No commit, push, or publication."],
+            &["Review git diff.", "Run caur validate --build."],
+            false,
+        );
+        assert_eq!(
+            text,
+            "\nAdded fixture.\nDefinition: packages/fixture/PKGBUILD\n\
+             No commit, push, or publication.\n\nNext:\n\
+             1. Review git diff.\n2. Run caur validate --build.\n"
+        );
+        assert!(!text.contains('\x1b'));
+        assert!(!super::summary_text("Done.", &[], &[], &[], false).contains("Next:"));
     }
 }

@@ -336,7 +336,9 @@ fn validate_key(listing: &str, expected: &str) -> Result<()> {
                 bail!("signing key has expired");
             }
             if expires != 0 && expires <= now + 90 * 86400 {
-                eprintln!("Warning: signing key expires within 90 days; plan rotation.");
+                crate::progress::warning(
+                    "Warning: signing key expires within 90 days; plan rotation.",
+                );
             }
             signing = true;
         }

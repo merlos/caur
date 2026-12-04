@@ -411,8 +411,8 @@ pub fn add(
         purge: false,
     };
     entry.validate()?;
-    confirm(&format!("Add {} {}: {}\nArchitecture: {:?}; licenses: {:?}\nSource: {slug}@{revision}\nUpdate policy: stable GitHub Releases, strip one leading v.\nWarning: PKGBUILD code is untrusted; review the complete definition before committing.\nCreate packages/{}/ and regenerate the catalog; no commit, push, or publication.",
-        metadata.name, metadata.version, metadata.description, metadata.architectures, metadata.licenses, metadata.name), yes)?;
+    confirm(&format!("Add {} {}: {}\nArchitecture: {}\nLicenses: {}\nSource: {slug}@{revision}\nUpdate policy: stable GitHub Releases, strip one leading v.\nWarning: PKGBUILD code is untrusted; review the complete definition before committing.\nCreate packages/{}/ and regenerate the catalog; no commit, push, or publication.",
+        metadata.name, metadata.version, metadata.description, metadata.architectures.join(", "), metadata.licenses.join(", "), metadata.name), yes)?;
     templates_preflight(repo)?;
     crate::progress::action(&format!(
         "Writing reviewed definition to packages/{}/...",
@@ -426,11 +426,7 @@ pub fn add(
     Managed::load().context(
         "package was written, but validation failed; review local changes before committing",
     )?;
-    crate::progress::suspend();
-    println!(
-        "Added {}. Review git diff, commit, and open a pull request. Nothing published.",
-        entry.name
-    );
+    added_summary(&entry);
     Ok(())
 }
 
@@ -481,7 +477,9 @@ fn add_archive(
     let mut discovery: ArchiveDiscovery = serde_json::from_str(&output)?;
     crate::progress::suspend();
     for warning in &discovery.warnings {
-        println!("Warning: unsupported archive definition: {warning}");
+        crate::progress::warning(&format!(
+            "Warning: unsupported archive definition: {warning}"
+        ));
     }
     if let Some(path) = selected {
         config::safe_relative(path)?;
@@ -540,9 +538,9 @@ fn add_archive(
     };
     entry.validate()?;
     let archive = entry.source.release_archive.as_ref().unwrap();
-    confirm(&format!("Add {} {} from {slug} release {}.\nAsset: {}; SHA256: {}\nDefinition: {}\nPatterns: {:?}\nArchitecture: {:?}; licenses: {:?}\nReview the untrusted recipe and its sources. No commit, push, or publication.",
+    confirm(&format!("Add {} {} from {slug} release {}.\nAsset: {}\nSHA256: {}\nDefinition: {}\nPatterns:\n  • {}\nArchitecture: {}\nLicenses: {}\nReview the untrusted recipe and its sources. No commit, push, or publication.",
         metadata.name, metadata.version, archive.tag, archive.asset, archive.sha256,
-        entry.source.pkgbuild_path, archive.asset_patterns, metadata.architectures, metadata.licenses), yes)?;
+        entry.source.pkgbuild_path, archive.asset_patterns.join("\n  • "), metadata.architectures.join(", "), metadata.licenses.join(", ")), yes)?;
     templates_preflight(repo)?;
     crate::progress::action(&format!(
         "Writing reviewed definition to packages/{}/...",
@@ -554,10 +552,33 @@ fn add_archive(
     crate::progress::action("Regenerating documentation and validating the managed repository...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
     Managed::load().context("package was written but validation failed; review local changes")?;
-    crate::progress::suspend();
-    println!("Added {}. Review git diff and run caur validate --build before committing. Nothing published.", entry.name);
+    added_summary(&entry);
     Ok(())
 }
+
+fn added_summary(entry: &Package) {
+    crate::progress::summary(
+        &format!("Added {}.", entry.name),
+        &[
+            ("Package", &entry.name),
+            ("Definition", &format!("packages/{}/PKGBUILD", entry.name)),
+            ("Source", &entry.source.repository),
+        ],
+        &["No commit or push. Nothing published."],
+        &[
+            &format!(
+                "Review the untrusted recipe, sources and {}.",
+                crate::progress::highlight("git diff")
+            ),
+            &format!(
+                "Run {} before committing.",
+                crate::progress::highlight("caur validate --build")
+            ),
+            "Commit the reviewed changes on a branch and open a pull request.",
+        ],
+    );
+}
+
 pub fn remove(
     repo: &Managed,
     name: &str,
@@ -594,7 +615,7 @@ pub fn remove(
         if purge { "Remove all versions from the next active database and site; historical CI artifact retention is unchanged." }
         else { "Stop updates and hide from the active catalog. Existing published binaries remain available." }), yes)?;
     if purge && !yes {
-        print!("Type {name} to confirm purge: ");
+        crate::progress::prompt(&format!("Type {name} to confirm purge: "));
         use std::io::Write;
         std::io::stdout().flush()?;
         let mut answer = String::new();
@@ -611,13 +632,32 @@ pub fn remove(
         &entry,
     )?;
     crate::templates::regenerate(&repo.root, &repo.config)?;
-    println!(
-        "{} {name}; review and commit the local changes.",
-        if purge {
-            "Requested purge of"
-        } else {
-            "Disabled"
-        }
+    crate::progress::summary(
+        &format!(
+            "{} {name}.",
+            if purge {
+                "Requested purge of"
+            } else {
+                "Disabled"
+            }
+        ),
+        &[("Metadata", &format!("packages/{name}/package.yaml"))],
+        &[
+            "No commit or push. Nothing published.",
+            if purge {
+                "Purge takes effect after review and merge; historical CI artifacts are unchanged."
+            } else {
+                "Updates disabled locally. Existing published binaries remain available."
+            },
+        ],
+        &[
+            &format!("Review {}.", crate::progress::highlight("git diff")),
+            &format!(
+                "Run {}.",
+                crate::progress::highlight("caur validate --build")
+            ),
+            "Commit the reviewed changes on a branch and open a pull request.",
+        ],
     );
     Ok(())
 }
