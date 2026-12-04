@@ -12,7 +12,7 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | `caur init [NAME]` | Defaults to `caur-repo` and a new signing key; creates local/remote resources, workflows, and initial commit/push | [Create](../../start/create/) |
 | `caur init NAME --resume` | Resumes a checkpointed setup from its original parent directory after verifying actual resource state | [Recover](../../operations/recover/) |
 | `caur doctor` | Checks host runtime tools, PyYAML, GitHub authentication, and Docker access without changing anything | [Install](../../start/install/) |
-| `caur package add OWNER/PROJECT` | Imports a supported definition at an immutable revision; changes local files | [Add](../../packages/add/) |
+| `caur package add github-user/project-repo` | Imports a supported definition at an immutable revision; changes local files | [Add](../../packages/add/) |
 | `caur validate` | Validates schemas, supported definitions, metadata, and documentation | [Validate](../../packages/publish/) |
 | `caur validate --build` | Also regenerates isolated metadata and performs clean builds | [Validate](../../packages/publish/) |
 | `caur refresh [NAME]` | Dispatches the update workflow for one or all enabled packages | [Update](../../packages/update/) |

@@ -492,8 +492,12 @@ fn execute(
     state.save(checkpoint)?;
     progress.done()?;
     progress::success("Initialization complete. Enabling Actions does not replay the initial push; review settings before a manual workflow run.");
-    println!("Repository: https://github.com/{slug}\nPages: {}\nFingerprint: {}\nPrivate key: {}\nSecrets: CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication); CAUR_UPDATE_TOKEN (update-automation)\nDefaults: validate required; no mandatory PR approvals or publication reviewers.\nNext: review docs/maintainers.md and GitHub settings, back up the key and revocation certificate, and run caur package add owner/project.\nLive publication has not been verified.",
+    println!("Repository: https://github.com/{slug}\nPages: {}\nFingerprint: {}\nPrivate key: {}\nSecrets: CAUR_SIGNING_KEY, CAUR_SIGNING_PASSPHRASE (publication); CAUR_UPDATE_TOKEN (update-automation)\nDefaults: validate required; no mandatory PR approvals or publication reviewers.",
         repo.github.pages_url, signing.fingerprint, signing.location);
+    println!(
+        "\nNext:\n1. Review docs/maintainers.md:\n   https://github.com/{slug}/blob/main/docs/maintainers.md\n2. Back up the key and revocation certificate.\n3. To add a package, run {}",
+        progress::highlight("caur package add github-user/project-repo")
+    );
     Ok(())
 }
 

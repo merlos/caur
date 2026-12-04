@@ -349,7 +349,17 @@ class InitializationTests(unittest.TestCase):
             "allow_deletions": False,
         })
         self.assertIn("no mandatory PR approvals or publication reviewers", output)
+        self.assertIn(
+            "Next:\n1. Review docs/maintainers.md:\n"
+            "   https://github.com/owner/repo/blob/main/docs/maintainers.md\n"
+            "2. Back up the key and revocation certificate.\n"
+            "3. To add a package, run caur package add github-user/project-repo",
+            output.replace("\r\n", "\n"),
+        )
+        self.assertNotIn("Next: review", output)
+        self.assertNotIn("Live publication has not been verified", output)
         documentation = (self.work / "repo/docs/maintainers.md").read_text()
+        self.assertIn("caur package add github-user/project-repo", documentation)
         self.assertIn("PR approvals are not required", documentation)
         self.assertIn("Leave **Prevent self-review** disabled", documentation)
         self.assertNotIn("one approving review", documentation)
@@ -417,6 +427,17 @@ class InitializationTests(unittest.TestCase):
         code, output = self.run_init([(b"Continue? [y/N]", b"n\n")], env=env)
         self.assertNotEqual(code, 0)
         self.assertNotIn("\x1b[", output)
+
+    def test_completion_highlights_package_add_command(self):
+        env = dict(self.env, TERM="xterm-256color")
+        env.pop("NO_COLOR")
+        code, output = self.complete(env=env)
+        self.assertEqual(code, 0, output)
+        self.assertIn(
+            "3. To add a package, run "
+            "\x1b[1;36mcaur package add github-user/project-repo\x1b[0m",
+            output,
+        )
 
     def test_interrupted_primary_generation_reuses_primary_on_resume(self):
         code, output = self.run_init([(b"Continue? [y/N]", b"y\n")],

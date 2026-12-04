@@ -24,7 +24,7 @@ validation. Missing or ambiguous required input fails instead of prompting.
 Run commands from the root of your managed repository:
 
 ```sh
-caur package add owner/project --yes
+caur package add github-user/project-repo --yes
 caur refresh --yes
 caur package remove example --yes
 caur upgrade --yes

@@ -83,8 +83,10 @@ Do not report setup complete until all settings and credential access are verifi
 
 ## Daily operations
 
-- `caur package add owner/project [--pkgbuild path/PKGBUILD]`: inspect and import
-  one strict single-package definition at a pinned onboarding commit.
+- `caur package add github-user/project-repo [--pkgbuild path/PKGBUILD]`: inspect and import
+  one strict single-package definition at a pinned onboarding commit. Replace
+  `github-user/project-repo` with the package source's GitHub user or organization
+  and repository name; a full GitHub URL also works.
 - Review the complete source, local diff, and container logs; commit and open a
   pull request. Imported PKGBUILDs are now authoritative, not mirrored upstream.
 - `caur package remove NAME`: disable updates and the catalog entry while keeping

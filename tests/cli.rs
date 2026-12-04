@@ -209,6 +209,20 @@ fn init_help_does_not_offer_yes() {
 }
 
 #[test]
+fn package_add_help_explains_github_source_placeholder() {
+    let output = Command::new(env!("CARGO_BIN_EXE_caur"))
+        .args(["package", "add", "--help"])
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("<github-user/project-repo>"), "{help}");
+    assert!(help.contains("or a full GitHub URL"), "{help}");
+    assert!(!help.contains("GITHUB_REPOSITORY"), "{help}");
+}
+
+#[test]
 fn init_with_defaults_requires_a_terminal_before_operations() {
     let target = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_caur"))

@@ -152,6 +152,13 @@ success green, warnings/prompts yellow, and failures red on suitable terminals.
 Text labels remain meaningful without color. Respect `NO_COLOR`, disable ANSI
 color for `TERM=dumb`, and do not color redirected streams.
 
+The completion summary lists next steps on separate numbered lines: review
+`docs/maintainers.md` with an indented GitHub URL for the created repository,
+back up the key and revocation certificate, and add a package with
+`caur package add github-user/project-repo`. Highlight that command in bold cyan
+on suitable terminals. Omit the GitHub-settings step and the standalone live
+publication disclaimer; completing initialization does not verify publication.
+
 Initialization requires a terminal on stdin before dependency checks, GitHub operations, secret input, or mutations, even when all inputs are supplied. It must confirm the complete plan before the first local or remote mutation; `--yes` and `-y` are rejected, not silently ignored. Secrets may be supplied through documented environment variables or inherited file descriptors, but these inputs do not bypass terminal confirmation. Secret command-line arguments and ordinary configuration files are rejected. If initialization fails after creating resources, `caur` reports exactly which local and remote resources exist and how to resume or remove them; it must not claim a complete setup.
 
 `caur init <name> --resume` runs from the original parent directory and remains
@@ -184,10 +191,14 @@ The generated README explains how consumers verify the signing-key fingerprint, 
 ### 8.2 Add a package
 
 ```bash
-caur package add <github-repository> [--yes]
+caur package add <github-user/project-repo> [--yes]
 ```
 
-`<github-repository>` accepts either `https://github.com/<owner>/<repository>` or `<owner>/<repository>`.
+`<github-user/project-repo>` accepts either
+`https://github.com/github-user/project-repo` or `github-user/project-repo`.
+Replace `github-user` with the GitHub user or organization and `project-repo`
+with the repository containing the package definition. CLI help and package-add
+documentation use this placeholder consistently.
 
 The command:
 
@@ -338,7 +349,7 @@ Each `package.yaml` uses this version 1 schema:
 schema_version: 1
 name: example
 source:
-  repository: owner/project
+  repository: github-user/project-repo
   imported_revision: '<IMMUTABLE_COMMIT>'
   pkgbuild_path: PKGBUILD
 updates:
@@ -643,6 +654,12 @@ Version 1 is complete when all of the following are demonstrably true:
   Template version remains 1.0.0, with no historical migration or automatic
   rewriting of existing handwritten maintainer documentation.
 - Automated updates support only the strict single-package `PKGBUILD` subset defined in Section 10 and use GitHub Releases as their sole version source.
+- Initialization next-step formatting and the package-source placeholder change
+  only CLI presentation and documentation. The initial 1.0.0 maintainer template
+  receives the same placeholder correction; schemas, workflows, and compatibility
+  are unchanged. Template version remains 1.0.0, with no historical migration or
+  automatic rewrite of existing maintainer documentation. Validate new scaffolds
+  and completion/help output against the corrected text.
 - Release tags are mapped to Arch `pkgver` values by stripping one leading `v` by default or applying an anchored named-capture regex, and versions are compared with `vercmp`.
 - Generated repositories retain the newest two versions per package. They warn when the complete artifact exceeds the configurable 1 GiB default budget but still attempt publication.
 - Each CLI major directly supports its current and immediately previous template major.

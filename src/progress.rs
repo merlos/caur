@@ -16,6 +16,10 @@ pub fn action(message: &str) {
     let _ = io::stdout().flush();
 }
 
+pub fn highlight(message: &str) -> String {
+    paint(message, "1;36", io::stdout().is_terminal())
+}
+
 pub fn success(message: &str) {
     println!("{}", paint(message, "32", io::stdout().is_terminal()));
 }
@@ -63,6 +67,10 @@ mod tests {
         assert_eq!(
             super::paint("[1/10] Checking", "36", false),
             "[1/10] Checking"
+        );
+        assert_eq!(
+            super::paint("caur package add github-user/project-repo", "1;36", false),
+            "caur package add github-user/project-repo"
         );
     }
 }

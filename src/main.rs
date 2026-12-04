@@ -83,7 +83,10 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum PackageCommands {
+    /// Import a package definition from a public GitHub repository.
     Add {
+        /// Package source as github-user/project-repo or a full GitHub URL.
+        #[arg(value_name = "github-user/project-repo")]
         github_repository: String,
         /// Select a relative PKGBUILD path when the source contains multiple candidates.
         #[arg(long)]
