@@ -9,6 +9,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0 # Fingerprinted migration tests read historical Git blobs.
       - run: rustup toolchain install 1.80.0 --profile minimal
       - run: python3 -m pip install PyYAML==6.0.2
       - run: cargo +1.80.0 test --locked

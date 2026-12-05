@@ -41,6 +41,8 @@ imported third-party PKGBUILDs must still be built in isolation.
 | `caur-1.0.0.tar.gz` | Source archive containing the CLI, embedded templates, and locked Rust dependencies |
 | `PKGBUILD` | Arch build/install instructions; records the source archive's actual SHA-256 checksum |
 | `.SRCINFO` | Package metadata derived from that PKGBUILD |
+| `caur-1.0.0-arch.src.tar.gz` | Discoverable Arch source bundle with root-level `PKGBUILD`, `.SRCINFO`, and the vendored source archive |
+| `SHA256SUMS` | SHA-256 checksums of both archives |
 
 Vendored Rust dependencies let the **Cargo compilation step** run offline.
 Creating the archive may need network access to obtain dependencies, and
@@ -72,8 +74,8 @@ release, upload assets, commit, or push.
 After reviewing the output:
 
 1. Create the matching public `v1.0.0` release in your actual source repository.
-2. Upload the **exact generated archive** so its bytes match the checksum.
-3. Commit the generated `PKGBUILD` and `.SRCINFO` to that source repository.
+2. Upload **both exact generated archives** and `SHA256SUMS` so the source bytes match the checksum.
+3. Keep the bundle's root-level `PKGBUILD` path stable across releases. No generated definition needs to be committed to the source checkout.
 4. Verify the public archive download and checksum.
 
 GitHub identity is not guessed. Without `--github-repository`, the generator
@@ -81,8 +83,8 @@ emits a local-archive package definition.
 
 ## Distribute caur through a managed repository
 
-Once the public source repository contains the supported definition and its
-matching release archive, a maintainer can import it like any other package:
+Once the public release contains the `-arch.src.tar.gz` bundle and matching
+vendored source archive, a maintainer can import it like any other package:
 
 ```sh
 caur package add YOUR_ACCOUNT/caur
@@ -91,3 +93,40 @@ caur package add YOUR_ACCOUNT/caur
 Run that command from the **managed repository**, not caur's source checkout.
 Review, validate, merge, and publish normally. There is no special
 self-hosting mechanism and no automatic AUR submission.
+
+## Automated releases in merlos/caur
+
+The release workflow runs on pushed **annotated** `vX.Y.Z` tags. The version
+must exactly match `Cargo.toml`, and the tagged commit must already belong to
+`main`. Merge the version change and review the commit before tagging:
+
+```sh
+git tag -a v1.0.0 COMMIT_ON_MAIN -m 'Release caur 1.0.0'
+git push origin v1.0.0
+```
+
+Replace the example with the actual new version and reviewed commit. Existing
+release tags and assets must not be overwritten.
+
+The read-only build job runs Rust 1.80 and Python tests, generates the archives
+twice to check reproducibility, and uses disposable Arch containers to validate
+the bundle and clean-build with networking disabled. Containers receive no host
+home, Docker socket, or credentials. Dependency setup and vendoring need network
+access; Cargo build and tests use the vendored locked dependencies offline.
+
+Only the publication job has `contents: write`. It verifies checksums and the
+tagged commit, creates a draft release, uploads both archives and `SHA256SUMS`,
+then publishes. A failed upload can leave a draft; inspect it before retrying
+rather than replacing existing public assets.
+
+From your managed repository:
+
+```sh
+caur package add merlos/caur
+```
+
+The default asset patterns discover the Arch bundle. Future refreshes use the
+stable `PKGBUILD` path and update the managed recipe's version and checksums,
+without importing new upstream build functions. This does not change managed
+templates or schemas. Live publication and end-to-end consumption remain
+separate acceptance checks.

@@ -27,6 +27,16 @@ state_path = pathlib.Path(os.environ["FAKE_STATE"])
 state = json.loads(state_path.read_text())
 args = sys.argv[1:]
 tool = pathlib.Path(sys.argv[0]).name
+if tool == "gpg" and "--list-secret-keys" in args and os.environ.get("FAKE_FAIL") == "gpg-list":
+    print("private-gpg-diagnostic", file=sys.stderr)
+    sys.exit(1)
+if os.environ.get("FAKE_DIAGNOSTICS"):
+    credential = tool == "gpg" or (tool == "gh" and (
+        args[:2] == ["auth", "status"] or args[:2] == ["secret", "set"] or
+        "--input" in args or os.environ.get("GH_TOKEN")))
+    print("credential-operation-hidden" if credential else f"{tool}-detail",
+          file=sys.stderr, flush=True)
+    print(os.environ["CAUR_UPDATE_TOKEN"], file=sys.stderr, flush=True)
 def save():
     state_path.write_text(json.dumps(state))
 def fail(message):
@@ -199,7 +209,7 @@ class InitializationTests(unittest.TestCase):
     def checkpoint(self):
         return json.loads((self.work / ".caur-init-repo.json").read_text())
 
-    def run_init(self, responses, resume=False, env=None, signing_key=None):
+    def run_init(self, responses, resume=False, env=None, signing_key=None, mode=None):
         master, slave = pty.openpty()
         original = termios.tcgetattr(slave)
 
@@ -208,6 +218,8 @@ class InitializationTests(unittest.TestCase):
             fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
 
         args = [str(BINARY), "init", "repo", "--email", "fixture@example.invalid"]
+        if mode:
+            args.append(mode)
         if resume:
             args.append("--resume")
         if signing_key:
@@ -267,6 +279,30 @@ class InitializationTests(unittest.TestCase):
         self.assertEqual(self.github()["created"], 0)
         self.assertEqual(list(self.work.iterdir()), [])
         self.assertIn("Retry from the original parent directory: caur init repo", output)
+
+    def test_safe_and_verbose_initialization_keep_credential_operations_hidden(self):
+        env = dict(self.env, TERM="dumb", FAKE_DIAGNOSTICS="1")
+        code, output = self.run_init([(b"Continue? [y/N]", b"n\n")],
+                                    env=env, mode="--safe")
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("gh-detail", output)
+        self.assertNotIn("git-detail", output)
+        self.assertEqual(self.github()["created"], 0)
+        code, output = self.run_init([(b"Continue? [y/N]", b"y\n"),
+                                     (b"Continue? [y/N]", b"y\n")],
+                                    env=env, mode="--verbose")
+        self.assertEqual(code, 0, output)
+        self.assertIn("gh-detail", output)
+        self.assertIn("git-detail", output)
+        self.assertNotIn("credential-operation-hidden", output)
+
+    def test_gpg_failures_do_not_expose_tool_diagnostics_in_verbose_mode(self):
+        env = dict(self.env, TERM="dumb", FAKE_FAIL="gpg-list")
+        code, output = self.run_init([], env=env, signing_key="A" * 40, mode="--verbose")
+        self.assertNotEqual(code, 0)
+        self.assertIn("GPG diagnostics suppressed", output)
+        self.assertNotIn("private-gpg-diagnostic", output)
+        self.assertEqual(self.github()["created"], 0)
 
     def test_cancel_pat_then_resume_without_duplicate_resources(self):
         env = dict(self.env)

@@ -83,5 +83,5 @@ After deployment, visit `https://merlos.org/caur/` and
 `https://merlos.org/caur/docs/` and check navigation and search. Live Pages
 configuration and publication are not verified by local builds/tests.
 
-This website's hosting configuration is independent of version 1's restriction
-on custom domains for **managed package repositories**.
+This website's hosting configuration is independent of the verified HTTPS
+custom-domain settings for **managed package repositories**.

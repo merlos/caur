@@ -1,9 +1,13 @@
 import importlib.util
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 spec = importlib.util.spec_from_file_location("automation", Path(__file__).parents[1] / "templates/automation.py")
 a = importlib.util.module_from_spec(spec)
@@ -45,7 +49,150 @@ class Releases(unittest.TestCase):
                 a.pattern(pattern)
 
 
+class Architectures(unittest.TestCase):
+    def metadata(self, arches):
+        return ("pkgbase = example\npkgname = example\npkgver = 1.2\npkgrel = 1\n"
+                "pkgdesc = Example\nlicense = MIT\nsource = https://example.org/1.2.tar.gz\n"
+                "sha256sums = " + "a" * 64 + "\n" +
+                "".join(f"arch = {arch}\n" for arch in arches))
+
+    def test_accepts_multi_arch_without_rewriting_metadata(self):
+        for arches in (["x86_64"], ["any"], ["x86_64", "aarch64"],
+                       ["aarch64", "armv7h", "x86_64"]):
+            with self.subTest(arches=arches):
+                info = a.srcinfo(self.metadata(arches))
+                self.assertEqual(info["architectures"], arches)
+                a.subset('pkgname=example\npkgver=1.2\npkgrel=1\n'
+                         'source_x86_64=("https://example.org/$pkgver/x86.tar.gz")\n', info)
+
+    def test_rejects_incompatible_or_malformed_architectures(self):
+        for arches in ([], ["aarch64"], ["i686", "armv7h"], ["x86_64", "bad arch"],
+                       ["x86_64", "../aarch64"], ["x86_64", ""]):
+            with self.subTest(arches=arches), self.assertRaises(RuntimeError):
+                a.srcinfo(self.metadata(arches))
+
+    def test_selects_only_generic_and_x86_64_dependencies(self):
+        text = self.metadata(["aarch64", "x86_64"])
+        text += ("depends = shared\nmakedepends_x86_64 = compiler\n"
+                 "depends_x86_64 = openssl>=3\ncheckdepends_x86_64 = tester\n"
+                 "depends_aarch64 = arm-library\noptdepends_x86_64 = optional: Feature\n")
+        self.assertEqual(a.srcinfo(text)["dependencies"],
+                         ["compiler", "openssl>=3", "shared", "tester"])
+        with self.assertRaisesRegex(RuntimeError, "invalid dependency"):
+            a.srcinfo(text + "depends_x86_64 = bad dependency\n")
+
+
 class Safety(unittest.TestCase):
+    def test_verbose_is_explicit_and_never_streams_credential_commands(self):
+        result = subprocess.CompletedProcess([], 0, "metadata", "")
+        for progress, verbose, secret, program, expected in (
+                ("1", "0", False, "docker", False),
+                ("0", "1", False, "docker", False),
+                ("1", "1", True, "docker", False),
+                ("1", "1", False, "gh", False),
+                ("1", "1", False, "docker", True)):
+            with self.subTest(progress=progress, verbose=verbose, secret=secret, program=program), \
+                    patch.dict(a.os.environ, {"CAUR_PROGRESS": progress, "CAUR_VERBOSE": verbose}), \
+                    patch.object(a, "streamed_run", return_value=result) as streaming, \
+                    patch.object(a.subprocess, "run", return_value=result):
+                self.assertEqual(a.run([program, "fixture"], secret=secret), "metadata")
+                self.assertEqual(streaming.called, expected)
+
+    def test_verbose_drains_both_pipes_and_keeps_returned_stdout_unchanged(self):
+        output = io.StringIO()
+        code = ("import os, sys\n"
+                "sys.stdout.write('metadata\\n'); sys.stdout.flush()\n"
+                "sys.stderr.write('installing\\r' + 'x' * 20000 + '\\n')\n"
+                "sys.stderr.write(os.environ['FIXTURE_TOKEN'] + '\\n\\x1b[2J\\n')\n")
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1", "FIXTURE_TOKEN": "credential-fixture"}), \
+                contextlib.redirect_stderr(output):
+            result = a.streamed_run([sys.executable, "-c", code])
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "metadata\n")
+        self.assertIn("installing", output.getvalue())
+        self.assertIn("metadata", output.getvalue())
+        self.assertIn("[REDACTED]", output.getvalue())
+        self.assertNotIn("credential-fixture", output.getvalue())
+        self.assertNotIn("x" * 100, output.getvalue())
+        self.assertNotIn("\x1b", output.getvalue())
+
+    def test_default_failure_does_not_expose_raw_package_logs(self):
+        result = subprocess.CompletedProcess([], 1, "", "untrusted raw package output")
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1", "CAUR_VERBOSE": "0"}), \
+                patch.object(a.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "--verbose") as error:
+                a.run(["docker", "exec", "fixture"])
+        self.assertNotIn("untrusted raw package output", str(error.exception))
+
+    def test_verbose_timeout_kills_and_reaps_process(self):
+        process = Mock()
+        process.__enter__ = Mock(return_value=process)
+        process.__exit__ = Mock(return_value=False)
+        process.poll.return_value = None
+        with patch.object(a.subprocess, "Popen", return_value=process), \
+                patch.object(a.selectors, "DefaultSelector", a.selectors.SelectSelector), \
+                patch.object(a.time, "monotonic", side_effect=[0, 1801]):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                # Use real, readable pipes for selector registration.
+                with open(__file__, "rb") as stdout, open(__file__, "rb") as stderr:
+                    process.stdout, process.stderr = stdout, stderr
+                    a.streamed_run(["docker", "fixture"])
+        process.kill.assert_called_once()
+        process.wait.assert_called_once()
+
+    def test_progress_is_opt_in_and_keeps_json_stdout_clean(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1"}), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            a.progress("Installing Arch dependencies...")
+            print(json.dumps({"srcinfo": "fixture"}))
+            a.progress("Inspecting metadata...")
+        self.assertEqual(json.loads(stdout.getvalue()), {"srcinfo": "fixture"})
+        self.assertEqual(stderr.getvalue(), "  Installing Arch dependencies...\n  Inspecting metadata...\n")
+
+    def test_progress_is_quiet_by_default_and_escapes_terminal_controls(self):
+        output = io.StringIO()
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "0"}), contextlib.redirect_stderr(output):
+            a.progress("quiet")
+        self.assertEqual(output.getvalue(), "")
+        with patch.dict(a.os.environ, {"CAUR_PROGRESS": "1"}), contextlib.redirect_stderr(output):
+            a.progress("release\n\x1b[31m")
+        self.assertEqual(output.getvalue(), "  release\\n\\x1b[31m\n")
+
+    def test_builder_matches_host_uid_gid_without_chowning_workspace(self):
+        for uid in (1000, 1001):
+            setup = a.builder_identity_setup(uid, uid)
+            self.assertIn(f"getent group {uid}", setup)
+            self.assertIn(f"--uid {uid} --gid {uid} builder", setup)
+            self.assertNotIn("chown", setup)
+            self.assertNotIn("chmod", setup)
+
+    def test_builder_reuses_existing_group_without_assuming_gid_is_free(self):
+        setup = a.builder_identity_setup(1001, 1234)
+        self.assertIn("(getent group 1234 >/dev/null || groupadd --gid 1234 builder)", setup)
+        self.assertIn("--gid 1234", setup)
+
+    def test_builder_rejects_root_and_invalid_ids_before_docker(self):
+        for uid, gid in [(0, 1001), (-1, 1001), (1001, -1), (True, 1001),
+                         ("1001;echo", 1001), (1001, 4294967295)]:
+            with self.assertRaises(RuntimeError):
+                a.builder_identity_setup(uid, gid)
+
+    def test_arch_uses_host_identity_and_keeps_cleanup_on_setup_failure(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(a.os, "getuid", return_value=1001), \
+                patch.object(a.os, "getgid", return_value=1234), \
+                patch.object(a, "run", side_effect=["fixture-container", RuntimeError("setup failed")]) as run, \
+                patch.object(a.subprocess, "run") as cleanup:
+            with self.assertRaisesRegex(RuntimeError, "setup failed"):
+                with a.arch(Path(temp)):
+                    self.fail("setup must fail before yielding")
+            script = run.call_args_list[1].args[0][-1]
+            self.assertIn("--uid 1001 --gid 1234 builder", script)
+            self.assertNotIn("chown", script)
+            cleanup.assert_called_once()
+            self.assertEqual(cleanup.call_args.args[0], ["docker", "rm", "-f", "fixture-container"])
+
     def test_symlink_artifacts_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "file"

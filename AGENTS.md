@@ -9,18 +9,44 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 
 - `src/`: Rust CLI, configuration validation, package management, GitHub
   operations, signing, and scaffold generation.
+- `src/pull_request.rs`: shared clean-default-branch preflight/lock, safe
+  fast-forward, isolated request worktrees, intended-file staging, pending-PR
+  conflict checks and automatic commit/push/PR summaries. Never force, stash or
+  discard user work; retain failed requests separately from accepted main.
+- `templates/baselines/validate-2.0.0.yml`: exact historical workflow compatibility
+  boundary for `request-ci-2.1.0`; never edit it to broaden migration acceptance.
+- `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
+  release-archive onboarding, safe container-only expansion, recursive definition
+  discovery, and schema-2 archive provenance/update asset policies.
+- `src/templates.rs`: template 1.1.0 migration `archive-assets-1.1.0` from the
+  explicitly fingerprinted 1.0.0 executable-automation baseline. Documentation
+  differences never gate compatibility: preserve maintainer text outside the
+  marked archive-maintenance section; malformed optional markers warn and preserve.
 - `src/doctor.rs`: read-only `caur doctor` host prerequisite checks; suppress
   subprocess diagnostics and never install tools or mutate host/GitHub state.
 - `src/initialization.rs`: ten-stage interactive setup, supported PAT prefill
   links, and private non-secret sibling checkpoints for `init --resume`.
 - `src/progress.rs` and `src/interrupt.rs`: terminal-aware colors and Linux
-  SIGINT/SIGTERM cancellation; signal handlers only set an atomic flag.
+  SIGINT/SIGTERM cancellation and the shared five-line subprocess live panel;
+  signal handlers only set an atomic flag. Shared completion summaries provide
+  labeled details, caution notes and numbered next steps for all commands;
+  keep terminal colors out of redirected streams and honor `NO_COLOR`/`TERM=dumb`.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
   Docker integration tests.
 - `packaging/`: vendored release/archive and Arch package generation.
+- `packaging/validate_release.py`: secret-free Arch container generation,
+  byte-reproducibility checks, caur archive/recipe validation, and offline package
+  build used by tagged releases. Install Rust, Git and PyYAML in the fixture
+  container: Rust unit tests need Git and the embedded Python automation's YAML
+  import even when makepkg uses `--nodeps`.
 - `.github/workflows/test.yml`: this project's CI.
+- `.github/workflows/release.yml`: annotated `vX.Y.Z` releases in `merlos/caur`;
+  requires Cargo version equality and main ancestry, separates read-only build
+  from write-only publication responsibility, publishes both vendored sources
+  and stable-root `-arch.src.tar.gz` bundles without overwriting release assets.
+- `tests/test_release.py`: isolated generator and release-workflow contracts.
 - `.github/workflows/website.yml`: builds and publishes the product website from
   `merlos/caur`'s `main` branch to GitHub Pages at `https://merlos.org/caur/`.
   `tests/test_website_workflow.py` guards its scope, permissions, and action pins.
@@ -51,13 +77,87 @@ Do not create duplicate `agents.md` or `specs.md` files.
   changes with that toolchain.
 - Rust embeds files from `templates/` at compile time; rebuild the CLI after
   modifying templates or Python automation.
+- Upgrade confirmation must be a scannable summary with template versions,
+  current/proposed Pages URLs, separate local and Git/GitHub effects, and explicit
+  no-merge/no-deployment/no-DNS-setting-change statements. Describe unchanged
+  URLs accurately; let the shared confirmation helper add the prompt once.
 - Keep Rust and Python schema/PKGBUILD validation consistent; test both.
+  Accept multi-architecture definitions containing `x86_64`, and `arch=any`;
+  preserve their full architecture lists. Build/publish only x86_64-compatible
+  artifacts and install generic plus `_x86_64` build dependencies, not other
+  architectures' dependencies. This correction retains template 1.1.0 and schemas;
+  existing managed automation needs a reviewed manual backport.
+- All commands accept global conflicting `--safe`/`--verbose` output flags.
+  Safe is the default, not a dry run; preserve confirmations/security checks.
+  Share the panel and handled-cancellation support across commands. Stream only
+  non-credential Git stdout/stderr, GitHub stderr and opted-in Docker logs;
+  keep machine-readable Git, GitHub/API and automation stdout captured and all GPG/credential output
+  hidden. Doctor verbose adds safe probe announcements only; suppress all its
+  subprocess output. Bound failure stderr capture to 64 KiB, discard oversized
+  diagnostic lines and sanitize failure text. All CLI automation calls explicitly
+  set `CAUR_PROGRESS=1` and `CAUR_VERBOSE` from the flag, not inherited settings.
+  Command-neutral Python retry guidance is presentation-only: template 1.1.0 and
+  standalone quiet/JSON contracts remain unchanged; no migration/rewrite.
+  Displayed non-credential subprocesses emit a controlled elapsed-time wait
+  status after ten seconds without displayed output, repeated while silent.
+  This is not measured download progress. Keep arguments/machine output hidden;
+  the CLI-only change preserves template 2.0.0 and needs no migration.
+- Package addition must announce activity before repository validation and each
+  slow upstream/clone/archive/container operation. Stream controlled, flushed
+  Python progress on stderr via `CAUR_PROGRESS=1`; keep JSON stdout captured and
+  stream only safe statuses by default. Global `--verbose` additionally
+  streams sanitized non-credential Git/Docker output; never stream credential
+  operations or command arguments. The CLI sets `CAUR_VERBOSE` explicitly and
+  routes subprocess content through the bounded live panel, keeping JSON stdout
+  captured. High-level Rust action announcements stay outside the panel as
+  ordinary persistent output; clear the subprocess panel before a new action.
+  Redirected output, CI and `TERM=dumb` use ordinary lines. Clear the panel before
+  prompts/summaries and retain failure diagnostics. Progress is opt-in for
+  standalone automation and does not alter its machine-readable output contract.
+  `tests/test_package_progress.py` uses fake tools/pseudo-terminals to verify
+  redraws, fallback, verbosity, credential suppression and interruption cleanup.
+  `tests/test_output.py` covers command summaries and terminal/plain formatting
+  with isolated fake tools; never run real maintenance mutations to test output.
+- Checkout imports keep package schema 1; archive imports require schema 2 and
+  template 1.1.0. Existing template 1.0.0 checkout maintenance remains supported.
+  Asset globs use only `*` and `?`, contain `-arch`, and end `.tar.gz`; explicit
+  repeated globs replace concrete inferred defaults. Never resolve ambiguous
+  assets or definitions by pattern priority or automatically replace build code.
+  Archive provenance is onboarding-only; updates verify required assets/layout.
+  Never silently fix package architectures, source URLs or application recipes.
 - Preserve handwritten documentation outside generated markers. Never overwrite
   unrelated local changes.
 - Each YAML document has its own integer schema version. Discover packages from
   `packages/*/package.yaml`; do not introduce a global package registry.
 - Generated-output changes require an explicit template-version and migration
   decision under the specification. Do not invent historical migrations.
+- Current template **2.1.0** preserves 2.0.0 networking defaults for all build stages.
+  Package schema 3 adds optional `build.network` as a boolean or strict
+  prepare/build/package mapping; omitted stages default true, check follows build.
+  Schemas 1/2 remain accepted unchanged without explicit build settings.
+  New imports on template 2.0.0 use schema 3, with optional archive provenance;
+  legacy template imports retain their schema 1/2 rules.
+  `templates/automation.py` uses a single makepkg invocation with root-owned
+  configuration/supervisor helpers and host-controlled Docker network checkpoints.
+  Preserve shell state, fakeroot, checks and offline metadata/archive inspection.
+  Policies are container-wide, not a hostile-recipe/per-process sandbox.
+  `src/templates.rs` migration `build-network-2.0.0` accepts only the fingerprinted
+  1.1.0 baselines specified in specs/spec.md; the 1.0.0 path includes the archive
+  migration first. Upgrade confirmation must disclose the new network default.
+  `tests/test_build_network.py` covers strict policy parsing and protocol/progress;
+  `tests/test_docker.py` covers route changes, shell state, checks and artifacts.
+- `request-ci-2.1.0` fingerprints the known 2.0.0 automation and branch-rendered
+  historical validate workflow; older supported paths retain their prior gates.
+  New PR CI builds only affected enabled packages; disable/purge has no builds.
+  Git diff against an immutable base determines scope, not PR labels.
+  CLI add/remove/upgrade create PRs by default after a single confirmation.
+  Interactive purge does not ask for name typing; scripted exact-name guard stays.
+  Preserve configuration/publication distinction and the accepted default checkout.
+- `tests/test_maintenance.py`: real local Git/bare remotes and fake GitHub/container
+  tools exercise requests and fingerprinted migrations without network access.
+  Historical migration fixtures read the explicitly named Git blobs; keep them
+  available in test checkouts. `tests/test_pr_validation.py` verifies CI scope,
+  no-build removals and shared purge selection with isolated mocks.
 
 ## Security
 
@@ -65,6 +165,10 @@ Do not create duplicate `agents.md` or `specs.md` files.
   Arch containers without host home directories, Docker sockets, or secrets.
 - Keep untrusted builds separate from signing, update credentials, and deployment.
   Store secrets only in appropriately protected GitHub environments.
+- Container builders must use the non-root host UID/GID, including runner UID
+  1001. Reuse an existing numeric GID when present. Never recursively chown the
+  mounted workspace or broaden permissions to fix cleanup: sticky /tmp ownership
+  must remain with the host user. Test both UID 1000 and 1001 behavior.
 - Never print secrets or accept secret CLI arguments or ordinary config files.
 - Interactive secret input uses the embedded `src/secret_prompt.py` terminal
   helper (Python standard library only). Keep echo disabled, restore terminal
@@ -94,6 +198,21 @@ Do not create duplicate `agents.md` or `specs.md` files.
   binary. It requires Git and GnuPG and never accesses live GitHub.
 - Validate immutable revisions, repository identity, fingerprints, artifact
   filenames, and regular-file status; reject unsafe symlinks and paths.
+- Pages URL mismatch diagnostics must show both API `html_url` and configured
+  `github.pages_url`, with explicit missing/invalid API values. Keep verification
+  fail-closed. Standard or custom DNS Pages endpoints must use HTTPS; CLI
+  verification compares host/path, normalizing API trailing slashes and treating
+  API-only HTTP as informational. Never downgrade actual fetches to HTTP.
+  Keep Rust/Python URL validation consistent; reject credentials, ports,
+  query/fragment, encoded/traversal paths, IP literals and non-DNS hostnames.
+  `upgrade --pages-url` proposes a verified URL/config/docs change on the same
+  1.0.0→1.1.0 migration branch, never changes DNS/GitHub settings, and preserves
+  unrelated configuration/comments. Do not broaden update-PAT scope for Pages
+  API reads; CI retains trusted-config and signed HTTPS verification.
+- Archive expansion must run inside disposable containers, using bounded,
+  validated regular-file extraction, not host-side `extractall`. Reject links,
+  special files, traversal and duplicate normalized paths. Do not recursively
+  unpack nested application sources during onboarding discovery.
 - Preserve required package/database signature verification. Never recommend
   disabling checks.
 - Pin third-party GitHub Actions to immutable commit identifiers.
@@ -116,6 +235,16 @@ python3 -m unittest discover -s tests -v
 
 Python tests require PyYAML; signing tests require GnuPG. Arch version comparison
 uses host `vercmp` or disposable Docker containers.
+`tests/test_archives.py` covers pattern unions, archive layouts and rejection
+fixtures, discovery and update policy without live GitHub/Docker. Use an installed
+Python with PyYAML (for example `/usr/bin/python3`) rather than installing host
+dependencies merely to run checks.
+`tests/test_docker.py::ArchIntegration.test_runner_uid_1001_can_cleanup_sticky_temp_directory`
+is a fast, network-disabled identity/cleanup regression with no package downloads.
+The compatibility-preserving `host-builder-identity-hotfix` is a reviewed manual
+backport for existing 1.1.0 automation; it does not change template/schema versions.
+Updating the local CLI alone does not update a managed repository's stored
+`.caur/automation.py` used by Actions.
 
 For marketing-site or user-documentation changes, use Node.js **22.23.4+** and
 npm in `website/`:
@@ -154,6 +283,15 @@ database creation; that does not prove live GitHub/Pages acceptance criteria.
 Generate release artifacts with `python3 packaging/release.py --output PATH`,
 using a new output directory. Supply `--github-repository owner/project` only
 when the real public upstream identity has been explicitly provided.
+Python release tooling requires Python 3.11+ (`tomllib`). `--tag vX.Y.Z`
+validates equality with the stable Cargo package version. Release output includes
+both archives and `SHA256SUMS`; keep the Arch bundle definition at `PKGBUILD`
+across versions. No generated template/schema changes or migration are involved.
+Validate a release with `python3 packaging/validate_release.py
+--github-repository merlos/caur --tag vX.Y.Z --output NEW_PATH`; this requires
+Docker/PyYAML, downloads Arch/Rust dependencies, and never publishes or installs
+packages on the host. Run `python3 -m unittest discover -s tests -p test_release.py -v`
+for isolated tests without Docker/network or executing a PKGBUILD on the host.
 
 Report which checks passed, failed, were skipped, or remain pending. Distinguish
 local validation from live GitHub setup, publication, rollback, and consumer

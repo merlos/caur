@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Metadata {
     pub schema_version: u32,
@@ -68,6 +68,79 @@ pub struct Package {
     /// Explicit purge request; absence preserves published binaries.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub purge: bool,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_build",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub build: Option<Build>,
+}
+fn deserialize_build<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Build>, D::Error> {
+    Build::deserialize(deserializer).map(Some)
+}
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(try_from = "serde_yaml::Value")]
+pub struct Build {
+    pub network: Network,
+}
+impl TryFrom<serde_yaml::Value> for Build {
+    type Error = String;
+    fn try_from(value: serde_yaml::Value) -> std::result::Result<Self, Self::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Fields {
+            #[serde(default)]
+            network: Network,
+        }
+        if !value.is_mapping() {
+            return Err("build must be a mapping".into());
+        }
+        let fields: Fields = serde_yaml::from_value(value).map_err(|error| error.to_string())?;
+        Ok(Self {
+            network: fields.network,
+        })
+    }
+}
+#[derive(Debug, Serialize, Clone)]
+#[serde(untagged)]
+pub enum Network {
+    All(bool),
+    Stages(NetworkStages),
+}
+impl<'de> Deserialize<'de> for Network {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        match serde_yaml::Value::deserialize(deserializer)? {
+            serde_yaml::Value::Bool(enabled) => Ok(Self::All(enabled)),
+            value @ serde_yaml::Value::Mapping(_) => serde_yaml::from_value(value)
+                .map(Self::Stages)
+                .map_err(serde::de::Error::custom),
+            _ => Err(serde::de::Error::custom(
+                "build.network must be a boolean or stage mapping",
+            )),
+        }
+    }
+}
+impl Default for Network {
+    fn default() -> Self {
+        Self::All(true)
+    }
+}
+fn network_enabled() -> bool {
+    true
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkStages {
+    #[serde(default = "network_enabled")]
+    pub prepare: bool,
+    #[serde(default = "network_enabled")]
+    pub build: bool,
+    #[serde(default = "network_enabled")]
+    pub package: bool,
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +148,16 @@ pub struct Source {
     pub repository: String,
     pub imported_revision: String,
     pub pkgbuild_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_archive: Option<ReleaseArchive>,
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseArchive {
+    pub tag: String,
+    pub asset: String,
+    pub sha256: String,
+    pub asset_patterns: Vec<String>,
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -140,14 +223,11 @@ impl Repository {
         if self.signing.public_key_file != "repository-signing-key.asc" {
             bail!("unsupported public key filename");
         }
-        let expected = format!(
-            "https://{}.github.io/{}",
-            self.github.owner.to_ascii_lowercase(),
-            self.github.repository
-        );
-        if self.github.pages_url != expected {
-            bail!("Pages URL must match {expected}; custom domains are not supported in v1");
-        }
+        validate_pages_url(
+            &self.github.pages_url,
+            &self.github.owner,
+            &self.github.repository,
+        )?;
         if self.github.default_branch.is_empty()
             || crate::command(
                 "git",
@@ -177,10 +257,13 @@ impl Managed {
         Self::load_inner(true)
     }
     fn load_inner(upgrade: bool) -> Result<Self> {
+        Self::load_at(&std::env::current_dir()?, upgrade)
+    }
+    pub fn load_at(directory: &Path, upgrade: bool) -> Result<Self> {
         crate::dependencies(&["git"])?;
-        let root = std::env::current_dir()?.canonicalize()?;
+        let root = directory.canonicalize()?;
         let git_root = PathBuf::from(
-            crate::command("git", &["rev-parse", "--show-toplevel"])
+            crate::command_at("git", &["rev-parse", "--show-toplevel"], &root)
                 .context("run this command at the root of a managed Git repository")?
                 .trim(),
         )
@@ -196,7 +279,12 @@ impl Managed {
         let version = semver::Version::parse(&metadata.template_version)?;
         semver::Version::parse(&metadata.created_by)?;
         semver::Version::parse(&metadata.last_upgraded_by)?;
-        if version != semver::Version::parse(crate::TEMPLATE)? && !upgrade {
+        if version != semver::Version::parse(crate::TEMPLATE)?
+            && version != semver::Version::parse("1.0.0")?
+            && version != semver::Version::parse("1.1.0")?
+            && version != semver::Version::parse("2.0.0")?
+            && !upgrade
+        {
             bail!("template {version} is unsupported by this command; run caur upgrade or use an intermediate CLI for older template majors");
         }
         let config: Repository = read(&root.join("repository.yaml"))?;
@@ -226,6 +314,13 @@ impl Managed {
                 }
                 let package: Package = read(&entry.path().join("package.yaml"))?;
                 package.validate()?;
+                if package.schema_version == 3 && version < semver::Version::parse("2.0.0")? {
+                    bail!("package schema 3 requires template 2.0.0; run caur upgrade");
+                }
+                if package.source.release_archive.is_some() && metadata.template_version == "1.0.0"
+                {
+                    bail!("release-archive packages require template 1.1.0; run caur upgrade");
+                }
                 if entry.file_name().to_str() != Some(&package.name) {
                     bail!("package directory and metadata name mismatch");
                 }
@@ -263,7 +358,20 @@ impl Managed {
 
 impl Package {
     pub fn validate(&self) -> Result<()> {
-        schema(self.schema_version)?;
+        if !matches!(self.schema_version, 1..=3) {
+            bail!("unsupported package schema version {}", self.schema_version);
+        }
+        if self.schema_version != 3
+            && (self.schema_version == 2) != self.source.release_archive.is_some()
+        {
+            bail!("package schema 2 requires release_archive; checkout imports use schema 1");
+        }
+        if self.build.is_some() && self.schema_version != 3 {
+            bail!("build settings require package schema 3 and template 2.0.0");
+        }
+        if let Some(archive) = &self.source.release_archive {
+            crate::package::validate_archive(archive)?;
+        }
         validate_package_name(&self.name)?;
         if source_slug(&self.source.repository)? != self.source.repository {
             bail!("source repository must use owner/repository form");
@@ -304,6 +412,56 @@ pub fn schema(version: u32) -> Result<()> {
     }
     Ok(())
 }
+
+/// Canonical host/path identity. HTTP is accepted only for informational API data,
+/// never for configured publication/download endpoints.
+pub fn pages_location(value: &str, api: bool) -> Result<String> {
+    let location = value
+        .strip_prefix("https://")
+        .or_else(|| {
+            if api {
+                value.strip_prefix("http://")
+            } else {
+                None
+            }
+        })
+        .context("Pages URL must use HTTPS")?;
+    let location = if api {
+        location.trim_end_matches('/')
+    } else {
+        location
+    };
+    let regex = Regex::new(
+        r"^([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)((?:/[A-Za-z0-9._~\-]+)*)$",
+    )?;
+    let captures = regex.captures(location)
+        .context("Pages URL requires a DNS hostname and optional safe path, without credentials, ports, query, fragment, encoded paths or trailing slash")?;
+    let host = captures[1].to_ascii_lowercase();
+    let path = &captures[2];
+    if value.len() > 2048
+        || host.len() > 253
+        || !host
+            .rsplit('.')
+            .next()
+            .unwrap()
+            .chars()
+            .any(|c| c.is_ascii_alphabetic())
+        || path.split('/').any(|part| part == "." || part == "..")
+    {
+        bail!("invalid Pages hostname or path");
+    }
+    Ok(format!("{host}{path}"))
+}
+
+pub fn validate_pages_url(value: &str, owner: &str, repository: &str) -> Result<()> {
+    let location = pages_location(value, false)?;
+    let host = location.split('/').next().unwrap();
+    let expected = format!("{}.github.io/{repository}", owner.to_ascii_lowercase());
+    if (host == "github.io" || host.ends_with(".github.io")) && location != expected {
+        bail!("standard GitHub Pages URL must match https://{expected}; use the verified custom domain otherwise");
+    }
+    Ok(())
+}
 pub fn validate_repo_name(name: &str) -> Result<()> {
     if !Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")?.is_match(name) || name.ends_with(".git") {
         bail!("invalid repository/database name {name:?}");
@@ -338,6 +496,10 @@ pub fn source_slug(input: &str) -> Result<String> {
 }
 pub fn safe_relative(path: &str) -> Result<()> {
     if path.is_empty()
+        || path.chars().any(|c| c.is_control() || c == '\\')
+        || path
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == "..")
         || Path::new(path)
             .components()
             .any(|c| !matches!(c, std::path::Component::Normal(_)))
@@ -373,6 +535,71 @@ pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn build_network_defaults_and_strict_stage_settings() {
+        for input in ["{}", "network: true", "network: {}"] {
+            let build: Build = serde_yaml::from_str(input).unwrap();
+            match build.network {
+                Network::All(enabled) => assert!(enabled),
+                Network::Stages(stages) => {
+                    assert!(stages.prepare && stages.build && stages.package);
+                }
+            }
+        }
+        let build: Build = serde_yaml::from_str("network:\n  build: false\n").unwrap();
+        let Network::Stages(stages) = build.network else {
+            panic!("expected stage policy");
+        };
+        assert!(stages.prepare && !stages.build && stages.package);
+        for bad in [
+            "[]",
+            "null",
+            "false",
+            "network: null",
+            "network: 'true'",
+            "network: 1",
+            "network: []",
+            "network:\n  check: false",
+            "network:\n  prepare: 'false'",
+            "network:\n  build: null",
+            "network:\n  build: true\n  build: false",
+            "unknown: true",
+        ] {
+            assert!(serde_yaml::from_str::<Build>(bad).is_err(), "{bad}");
+        }
+    }
+    #[test]
+    fn pages_urls_support_custom_https_domains_and_paths() {
+        for url in [
+            "https://owner.github.io/repo",
+            "https://packages.example.org",
+            "https://www.merlos.org/caur-repo",
+            "https://packages.example.org/releases/arch",
+            "https://PACKAGES.example.org/repo",
+        ] {
+            validate_pages_url(url, "owner", "repo").unwrap();
+        }
+        for url in [
+            "http://packages.example.org/repo",
+            "https://packages.example.org/",
+            "https://user:pass@packages.example.org/repo",
+            "https://packages.example.org:443/repo",
+            "https://packages.example.org/repo?x=1",
+            "https://packages.example.org/repo#x",
+            "https://packages.example.org/a/../repo",
+            "https://packages.example.org/a/./repo",
+            "https://packages.example.org/a//repo",
+            "https://packages.example.org/%2e%2e/repo",
+            "https://localhost/repo",
+            "https://127.0.0.1/repo",
+            "https://other.github.io/repo",
+            "https://owner.github.io/other",
+            "https://owner.github.io",
+            "https://packages.example.org\\repo",
+        ] {
+            assert!(validate_pages_url(url, "owner", "repo").is_err(), "{url}");
+        }
+    }
+    #[test]
     fn source_urls_are_strict() {
         assert_eq!(
             source_slug("https://github.com/user/project.git").unwrap(),
@@ -394,9 +621,46 @@ mod tests {
     }
     #[test]
     fn paths_cannot_escape() {
-        for bad in ["/PKGBUILD", "../PKGBUILD", "foo/../PKGBUILD", ""] {
+        for bad in [
+            "/PKGBUILD",
+            "../PKGBUILD",
+            "foo/../PKGBUILD",
+            "",
+            "./PKGBUILD",
+            "foo//PKGBUILD",
+            "foo\\PKGBUILD",
+            "foo\nPKGBUILD",
+        ] {
             assert!(safe_relative(bad).is_err());
         }
         assert!(safe_relative("packaging/PKGBUILD").is_ok());
+    }
+    #[test]
+    fn archive_package_schema_is_distinct_and_checkout_schema_unchanged() {
+        let input = format!("schema_version: 1\nname: tool\nsource:\n  repository: owner/tool\n  imported_revision: {}\n  pkgbuild_path: PKGBUILD\nupdates:\n  source: github-releases\n  version_pattern: '^v?(?P<version>.+)$'\n  include_prereleases: false\nenabled: true\n", "a".repeat(40));
+        let mut package: Package = serde_yaml::from_str(&input).unwrap();
+        assert!(serde_yaml::from_str::<Package>(&format!("{input}build: null\n")).is_err());
+        package.validate().unwrap();
+        assert!(!serde_yaml::to_string(&package)
+            .unwrap()
+            .contains("release_archive"));
+        package.schema_version = 2;
+        assert!(package.validate().is_err());
+        package.source.release_archive = Some(ReleaseArchive {
+            tag: "v1".into(),
+            asset: "tool-1-arch.src.tar.gz".into(),
+            sha256: "b".repeat(64),
+            asset_patterns: vec!["tool-*-arch.src.tar.gz".into()],
+        });
+        package.validate().unwrap();
+        package.schema_version = 1;
+        assert!(package.validate().is_err());
+        package.schema_version = 3;
+        package.build = Some(Build::default());
+        package.validate().unwrap();
+        package.source.release_archive = None;
+        package.validate().unwrap();
+        package.schema_version = 1;
+        assert!(package.validate().is_err());
     }
 }

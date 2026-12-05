@@ -12,13 +12,13 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | `caur init [NAME]` | Defaults to `caur-repo` and a new signing key; creates local/remote resources, workflows, and initial commit/push | [Create](../../start/create/) |
 | `caur init NAME --resume` | Resumes a checkpointed setup from its original parent directory after verifying actual resource state | [Recover](../../operations/recover/) |
 | `caur doctor` | Checks host runtime tools, PyYAML, GitHub authentication, and Docker access without changing anything | [Install](../../start/install/) |
-| `caur package add github-user/project-repo` | Imports a supported definition at an immutable revision; changes local files | [Add](../../packages/add/) |
+| `caur package add github-user/project-repo` | Imports a supported definition and automatically commits/pushes a separate branch and creates a PR | [Add](../../packages/add/) |
 | `caur validate` | Validates schemas, supported definitions, metadata, and documentation | [Validate](../../packages/publish/) |
 | `caur validate --build` | Also regenerates isolated metadata and performs clean builds | [Validate](../../packages/publish/) |
 | `caur refresh [NAME]` | Dispatches the update workflow for one or all enabled packages | [Update](../../packages/update/) |
 | `caur package remove NAME` | Disables updates/catalog entry while preserving published binaries | [Remove](../../packages/remove/) |
 | `caur package remove NAME --purge` | Requests exclusion of all its versions from the next active publication | [Purge](../../packages/remove/) |
-| `caur upgrade [--to VERSION]` | Checks template target and tested migration availability; 1.0.0 is currently a no-op | [Upgrade](../../operations/upgrade/) |
+| `caur upgrade [--to VERSION] [--pages-url HTTPS_URL]` | Migrates known 1.0.0/1.1.0/2.0.0 baselines to 2.1.0 in a separate worktree and creates a PR; a verified Pages URL change also gets a PR when already current | [Upgrade](../../operations/upgrade/) |
 
 ## Initialization options
 
@@ -34,15 +34,45 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 `--pkgbuild RELATIVE_PATH` selects a PKGBUILD when importing. Unattended purge
 also requires `--confirm-purge NAME`.
 
+## Output modes
+
+Every command accepts global `--safe` and `--verbose` flags, before or after the
+command. Safe progress output is the default; `--safe` selects it explicitly.
+`--verbose` adds sanitized non-credential Git/GitHub diagnostics and isolated
+container logs to the bounded live subprocess panel. High-level action messages
+remain outside it as ordinary output. The flags conflict.
+
+```sh
+caur validate --build --verbose
+caur --verbose refresh --yes
+caur upgrade --safe
+```
+
+Safe mode is **not a dry run**: neither flag changes mutations, confirmations,
+or security checks. Credential operations, GPG output, and GitHub API response
+bodies stay hidden even in verbose mode. `doctor --verbose` adds probe
+announcements but suppresses all tool diagnostics. Redirected output, CI and
+`TERM=dumb` use ordinary lines. The panel clears before prompts and completion
+summaries, and retains visible diagnostics on failure or cancellation.
+
+Archive onboarding supports repeated `--asset-pattern GLOB` values, replacing
+smart defaults, and `--asset NAME` for exact asset selection. Globs use `*`/`?`,
+contain `-arch`, and end `.tar.gz`. Quote them to avoid shell expansion.
+`--pkgbuild` paths are relative to the checkout or expanded archive root.
+
 ## Local versus remote effects
 
-Maintenance commands run in the root of a managed Git working tree.
-Add/remove edit local definitions and derived files; they do not commit or push.
+Maintenance mutations start on a clean configured default branch. caur safely
+fast-forwards accepted remote changes, prepares add/remove/upgrade requests in
+separate worktrees, commits/pushes only intended files and prints the PR URL.
+The primary checkout remains on main, without pending request changes.
 `refresh` is a remote workflow dispatch. `validate` performs checks and isolated
 work, not publication.
 
-Initialization is the documented exception: after confirmation it creates
+Initialization is a documented exception: after confirmation it creates
 GitHub resources, configures settings/secrets, commits, and pushes the scaffold.
+Add/remove/upgrade ask for confirmation before request creation; they do not
+merge, change secrets/settings, or deploy.
 Publishing otherwise happens through the reviewed default-branch workflow.
 
 There are no standalone `caur publish`, `resume`, `rollback`, `rotate`, or
