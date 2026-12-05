@@ -771,6 +771,16 @@ review the diff and rerun `validate --build` CI. This is not a new format migrat
 or an automatic rewrite of already-current repositories; rebuilding/installing
 the CLI alone cannot repair the script already committed in a managed repository.
 
+Compatibility decision: `docker-init-collision-hotfix` removes Docker's `--init`
+mount, which conflicts with the Arch docker package's `/usr/bin/docker-init`
+during container upgrades. Temporary containers keep `sleep infinity` as PID 1
+and explicit forced removal on success or failure; isolation flags and full
+system upgrades remain unchanged. This is a reviewed manual bug-fix backport,
+not a format migration: template 2.1.0, legacy template versions, schemas,
+commands and workflow permissions stay unchanged. Existing stored automation
+needs the matching launch correction and `validate --build` CI; rebuilding the
+CLI alone does not update it. Do not broaden historical migration fingerprints.
+
 On template 2.0.0, build containers have network access by default, including
 prepare/build/check/package scripts. This intentionally replaces version 1's
 offline packaging policy. Package schema 3 can disable networking for individual

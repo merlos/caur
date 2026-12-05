@@ -193,6 +193,30 @@ class Safety(unittest.TestCase):
             cleanup.assert_called_once()
             self.assertEqual(cleanup.call_args.args[0], ["docker", "rm", "-f", "fixture-container"])
 
+    def test_arch_avoids_docker_init_mount_and_keeps_isolation_and_cleanup(self):
+        for network in (True, False):
+            with self.subTest(network=network), tempfile.TemporaryDirectory() as temp, \
+                    patch.object(a.os, "getuid", return_value=1001), \
+                    patch.object(a.os, "getgid", return_value=1001), \
+                    patch.object(a, "run", side_effect=["fixture-container", ""]) as run, \
+                    patch.object(a.subprocess, "run") as cleanup:
+                with a.arch(Path(temp), network=network) as container:
+                    self.assertEqual(container, "fixture-container")
+                command = run.call_args_list[0].args[0]
+                self.assertNotIn("--init", command)
+                self.assertIn("--rm", command)
+                self.assertIn("--cap-drop=ALL", command)
+                self.assertIn("--security-opt=no-new-privileges", command)
+                self.assertIn("--pids-limit=512", command)
+                self.assertIn("--network=bridge" if network else "--network=none", command)
+                self.assertEqual(command[-3:], [a.IMAGE, "sleep", "infinity"])
+                script = run.call_args_list[1].args[0][-1]
+                self.assertIn("pacman -Syu --noconfirm --needed", script)
+                self.assertNotIn("--overwrite", script)
+                cleanup.assert_called_once_with(
+                    ["docker", "rm", "-f", "fixture-container"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def test_symlink_artifacts_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "file"

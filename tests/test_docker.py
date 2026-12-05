@@ -16,6 +16,14 @@ spec.loader.exec_module(a)
 
 @unittest.skipUnless(os.environ.get("CAUR_TEST_DOCKER") == "1", "set CAUR_TEST_DOCKER=1 for Arch container test")
 class ArchIntegration(unittest.TestCase):
+    def test_arch_docker_package_install_has_no_init_mount_collision(self):
+        with tempfile.TemporaryDirectory(prefix="caur-init-test-") as temp:
+            with a.arch(Path(temp)) as container:
+                # Explicitly install docker even if the base image lacks it.
+                a.exec_arch(container, "pacman -S --noconfirm --needed docker"
+                            " && pacman -Qo /usr/bin/docker-init"
+                            " && ! mountpoint -q /usr/bin/docker-init", user="root")
+
     def test_runner_uid_1001_can_cleanup_sticky_temp_directory(self):
         # No package downloads or nested Docker. This reproduces the hosted
         # runner's sticky-directory ownership boundary in an isolated container.

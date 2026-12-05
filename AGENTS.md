@@ -169,6 +169,10 @@ Do not create duplicate `agents.md` or `specs.md` files.
   1001. Reuse an existing numeric GID when present. Never recursively chown the
   mounted workspace or broaden permissions to fix cleanup: sticky /tmp ownership
   must remain with the host user. Test both UID 1000 and 1001 behavior.
+- Do not use Docker `--init` for Arch build containers: its docker-init mount
+  conflicts with package upgrades. Keep explicit forced cleanup and isolation.
+  `docker-init-collision-hotfix` is a manual backport without template/schema
+  changes; do not broaden historical migration fingerprints.
 - Never print secrets or accept secret CLI arguments or ordinary config files.
 - Interactive secret input uses the embedded `src/secret_prompt.py` terminal
   helper (Python standard library only). Keep echo disabled, restore terminal
