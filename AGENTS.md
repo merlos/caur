@@ -82,6 +82,10 @@ Do not create duplicate `agents.md` or `specs.md` files.
   set `CAUR_PROGRESS=1` and `CAUR_VERBOSE` from the flag, not inherited settings.
   Command-neutral Python retry guidance is presentation-only: template 1.1.0 and
   standalone quiet/JSON contracts remain unchanged; no migration/rewrite.
+  Displayed non-credential subprocesses emit a controlled elapsed-time wait
+  status after ten seconds without displayed output, repeated while silent.
+  This is not measured download progress. Keep arguments/machine output hidden;
+  the CLI-only change preserves template 2.0.0 and needs no migration.
 - Package addition must announce activity before repository validation and each
   slow upstream/clone/archive/container operation. Stream controlled, flushed
   Python progress on stderr via `CAUR_PROGRESS=1`; keep JSON stdout captured and

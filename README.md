@@ -106,6 +106,10 @@ Credential operations, GPG output and GitHub API response bodies remain hidden
 even in verbose mode. `doctor --verbose` announces its probes but still suppresses
 all tool diagnostics. Subprocess logs use the same bounded panel as package add,
 with ordinary lines for redirected output, CI and `TERM=dumb`.
+Silent subprocesses show a wait status every ten seconds with total elapsed
+time, including in safe mode. Pacman download bars may be absent when output is
+piped; the wait status is not a download percentage or proof of forward progress.
+This CLI-only change needs a rebuilt binary, not a repository template migration.
 
 ### Arch source-release archives
 
@@ -356,9 +360,9 @@ Local Rust/Python tests cover schemas, parsers, templates, mocked automation,
 real GnuPG signing, hidden terminal prompts, and checkpointed initialization
 with fake GitHub/remote pushes and isolated GPG homes. Opt-in Docker tests cover
 isolated Arch metadata, clean builds, and repository database creation.
-The new stage-network controller is covered by isolated protocol/policy tests;
-real Docker verification of stage transitions and shell-state preservation is
-pending while container dependency installation completes.
+The stage-network controller is covered by isolated protocol/policy tests and
+seven passing real Docker integration tests, including all-offline builds,
+mixed-stage disconnection/reconnection, shell-state preservation and check().
 Package-add display tests use fake tools and pseudo-terminals to cover persistent
 action messages, bounded subprocess redraws, verbosity, confirmations and
 cancellation cleanup; live Git/Docker progress remains unverified.

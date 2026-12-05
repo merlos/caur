@@ -144,6 +144,14 @@ diagnostic lines. The CLI explicitly sets `CAUR_PROGRESS=1` and
 `CAUR_VERBOSE=1` only for the flag (otherwise `0`) for all automation calls,
 overriding inherited settings.
 
+When a displayed non-credential subprocess is silent, emit a controlled wait
+status every ten seconds with total elapsed time, in both safe and verbose modes.
+Use the existing panel/plain-output fallback and cancellation handling. The
+status indicates waiting, not measured download progress or proof the child is
+making progress; never include command arguments or captured machine output.
+This CLI-only presentation change preserves template 2.0.0 and all schemas,
+generated automation and standalone output contracts; no migration is needed.
+
 Compatibility decision: this CLI/output-only extension and command-neutral
 Python retry guidance preserve template 1.1.0, schemas, generated behavior,
 workflow permissions and standalone automation's quiet/JSON contracts. No new

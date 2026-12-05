@@ -11,6 +11,7 @@ struct Panel {
     drawn: usize,
     live: bool,
     verbose: bool,
+    waiting: bool,
 }
 
 /// Scope the shared subprocess display and output mode to a CLI command.
@@ -26,6 +27,7 @@ impl PanelGuard {
                 && std::env::var("TERM").as_deref() != Ok("dumb")
                 && std::env::var_os("CI").is_none(),
             verbose,
+            waiting: false,
         });
         Self
     }
@@ -131,6 +133,7 @@ pub fn suspend() {
         let mut output = io::stderr().lock();
         clear(panel, &mut output);
         panel.lines.clear();
+        panel.waiting = false;
         let _ = output.flush();
     }
 }
@@ -140,10 +143,20 @@ pub fn retain() {
     if let Some(panel) = PANEL.lock().unwrap().as_mut() {
         panel.drawn = 0;
         panel.lines.clear();
+        panel.waiting = false;
     }
 }
 
 pub fn status(message: &str) {
+    panel_status(message, false);
+}
+
+/// Replace the previous wait indicator rather than filling the panel with timers.
+pub fn waiting(message: &str) {
+    panel_status(message, true);
+}
+
+fn panel_status(message: &str, waiting: bool) {
     let safe = sanitize(message);
     let mut state = PANEL.lock().unwrap();
     let Some(panel) = state.as_mut() else {
@@ -156,7 +169,11 @@ pub fn status(message: &str) {
     } else {
         let (height, width) = dimensions();
         clear(panel, &mut output);
+        if panel.waiting {
+            panel.lines.pop_back();
+        }
         panel.lines.push_back(safe);
+        panel.waiting = waiting;
         while panel.lines.len() > height {
             panel.lines.pop_front();
         }
@@ -290,6 +307,7 @@ mod tests {
             drawn: 5,
             live: true,
             verbose: false,
+            waiting: false,
         };
         let mut output = Vec::new();
         super::clear(&mut panel, &mut output);

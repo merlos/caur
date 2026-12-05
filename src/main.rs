@@ -461,7 +461,11 @@ fn displayed_command(
     operation: &str,
     failure_details: bool,
 ) -> Result<String> {
-    use std::{sync::mpsc, thread, time::Duration};
+    use std::{
+        sync::mpsc,
+        thread,
+        time::{Duration, Instant},
+    };
     interrupt::check()?;
     let mut child = cmd
         .stdin(Stdio::null())
@@ -484,6 +488,8 @@ fn displayed_command(
     });
     let diagnostics =
         thread::spawn(move || display_lines(stderr, sender, true, show_stderr, 65536));
+    let started = Instant::now();
+    let mut last_update = started;
     let status = loop {
         if interrupt::cancelled() {
             let _ = interrupt::stop(&mut child);
@@ -496,9 +502,21 @@ fn displayed_command(
             anyhow::bail!("{operation} cancelled; review any local changes before retrying");
         }
         match receiver.recv_timeout(Duration::from_millis(50)) {
-            Ok(line) => progress::status(&line),
+            Ok(line) => {
+                progress::status(&line);
+                last_update = Instant::now();
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break child.wait()?,
+        }
+        if last_update.elapsed() >= Duration::from_secs(10) {
+            // This is a liveness indication, not evidence of download/build progress.
+            // Never include command arguments or captured machine-readable output.
+            progress::waiting(&format!(
+                "  Still waiting for {operation} ({}s elapsed; no new output).",
+                started.elapsed().as_secs()
+            ));
+            last_update = Instant::now();
         }
     };
     let bytes = output

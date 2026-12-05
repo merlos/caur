@@ -53,6 +53,9 @@ if tool == "gh":
         print(json.dumps({"html_url": "https://owner.github.io/repo/"}))
         sys.exit(0)
 if tool == "python3" and len(args) > 1:
+    if os.environ.get("FIXTURE_SILENT") and args[1] == "validate":
+        import time
+        time.sleep(11)
     if os.environ.get("FIXTURE_WAIT"):
         import signal, time
         def cancel(signum, frame):
@@ -192,6 +195,20 @@ class CommandOutput(unittest.TestCase):
             self.assertEqual("subprocess diagnostics suppressed" in output, flag == "--verbose")
             self.assertNotIn("credential-operation-hidden", output)
             self.assertIn("No changes made.", output)
+
+    def test_silent_validation_reports_wait_in_safe_and_verbose_modes(self):
+        self.env["FIXTURE_SILENT"] = "1"
+        for flag in ("--safe", "--verbose"):
+            with self.subTest(mode=flag):
+                result = subprocess.run(
+                    [str(BINARY), "validate", "--build", flag], cwd=self.root,
+                    env=self.env, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Still waiting for automation subprocess (10s elapsed; "
+                              "no new output).", result.stderr)
+                self.assertNotIn("Still waiting", result.stdout)
+                self.assertIn("Repository validation passed.", result.stdout)
+                self.assertNotIn("\x1b", result.stderr)
 
     def test_validation_shares_bounded_panel_and_cancellation_cleanup(self):
         self.env["FIXTURE_PANEL"] = "1"
