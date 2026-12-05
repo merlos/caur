@@ -462,12 +462,12 @@ makepkg -s
 The script refuses to overwrite an existing output directory. If that path
 exists, choose another. It generates:
 
-- `caur-1.0.0.tar.gz`: the CLI source, embedded templates, and locked Rust
+- `caur-0.1.0.tar.gz`: the CLI source, embedded templates, and locked Rust
   dependencies, allowing offline Cargo compilation.
 - `PKGBUILD`: Arch build/install instructions containing the archive's actual
   SHA-256 checksum.
 - `.SRCINFO`: package metadata derived from the generated PKGBUILD.
-- `caur-1.0.0-arch.src.tar.gz`: a caur-discoverable bundle with a stable root-level
+- `caur-0.1.0-arch.src.tar.gz`: a caur-discoverable bundle with a stable root-level
   `PKGBUILD`, `.SRCINFO`, and the vendored source archive.
 - `SHA256SUMS`: SHA-256 checksums for both archives.
 
@@ -491,7 +491,7 @@ GitHub Release instead of using a local file. The version comes from `Cargo.toml
 The script generates files only—it does not upload, commit, push, or publish.
 
 After review, upload **both exact generated archives** and `SHA256SUMS` to the
-matching `v1.0.0` release. The source bytes must match the checksum recorded in
+matching `v0.1.0` release. The source bytes must match the checksum recorded in
 the PKGBUILD. Committing generated definitions to the source checkout is not
 required: caur discovers the `-arch.src.tar.gz` asset automatically.
 
@@ -510,8 +510,8 @@ In `merlos/caur`, `.github/workflows/release.yml` publishes when an **annotated*
 already on `main`. After merging the version change and reviewing the commit:
 
 ```sh
-git tag -a v1.0.0 COMMIT_ON_MAIN -m 'Release caur 1.0.0'
-git push origin v1.0.0
+git tag -a v0.1.0 COMMIT_ON_MAIN -m 'Release caur 0.1.0'
+git push origin v0.1.0
 ```
 
 Use the actual new version; do not recreate an existing release tag. The workflow

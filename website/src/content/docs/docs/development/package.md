@@ -38,10 +38,10 @@ imported third-party PKGBUILDs must still be built in isolation.
 
 | File | Purpose |
 | --- | --- |
-| `caur-1.0.0.tar.gz` | Source archive containing the CLI, embedded templates, and locked Rust dependencies |
+| `caur-0.1.0.tar.gz` | Source archive containing the CLI, embedded templates, and locked Rust dependencies |
 | `PKGBUILD` | Arch build/install instructions; records the source archive's actual SHA-256 checksum |
 | `.SRCINFO` | Package metadata derived from that PKGBUILD |
-| `caur-1.0.0-arch.src.tar.gz` | Discoverable Arch source bundle with root-level `PKGBUILD`, `.SRCINFO`, and the vendored source archive |
+| `caur-0.1.0-arch.src.tar.gz` | Discoverable Arch source bundle with root-level `PKGBUILD`, `.SRCINFO`, and the vendored source archive |
 | `SHA256SUMS` | SHA-256 checksums of both archives |
 
 Vendored Rust dependencies let the **Cargo compilation step** run offline.
@@ -64,16 +64,16 @@ python3 packaging/release.py \
 This changes the generated PKGBUILD's source from a local archive to:
 
 ```text
-https://github.com/YOUR_ACCOUNT/caur/releases/download/v1.0.0/caur-1.0.0.tar.gz
+https://github.com/YOUR_ACCOUNT/caur/releases/download/v0.1.0/caur-0.1.0.tar.gz
 ```
 
-The version comes from `Cargo.toml`; the example reflects the current 1.0.0
+The version comes from `Cargo.toml`; the example reflects the current 0.1.0
 version. The script generates local files only. It does not create a GitHub
 release, upload assets, commit, or push.
 
 After reviewing the output:
 
-1. Create the matching public `v1.0.0` release in your actual source repository.
+1. Create the matching public `v0.1.0` release in your actual source repository.
 2. Upload **both exact generated archives** and `SHA256SUMS` so the source bytes match the checksum.
 3. Keep the bundle's root-level `PKGBUILD` path stable across releases. No generated definition needs to be committed to the source checkout.
 4. Verify the public archive download and checksum.
@@ -101,8 +101,8 @@ must exactly match `Cargo.toml`, and the tagged commit must already belong to
 `main`. Merge the version change and review the commit before tagging:
 
 ```sh
-git tag -a v1.0.0 COMMIT_ON_MAIN -m 'Release caur 1.0.0'
-git push origin v1.0.0
+git tag -a v0.1.0 COMMIT_ON_MAIN -m 'Release caur 0.1.0'
+git push origin v0.1.0
 ```
 
 Replace the example with the actual new version and reviewed commit. Existing
