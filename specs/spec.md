@@ -1024,6 +1024,39 @@ No live GitHub operations are authorized merely to validate this migration.
 
 `caur` is implemented in Rust and has an MSRV of 1.80. Its Arch package installs the compiled executable and declares runtime dependencies, including `gh`, `git`, `gpg`, and required Arch tooling. Startup dependency checks report missing executables before attempting mutations.
 
+### 18.1 Tagged source releases
+
+`packaging/release.py` generates deterministic `caur-VERSION.tar.gz` vendored
+application sources and `caur-VERSION-arch.src.tar.gz` Arch source bundles, plus
+generated `PKGBUILD`, `.SRCINFO`, and `SHA256SUMS`. The bundle contains exactly
+one root-level `PKGBUILD`, its sibling `.SRCINFO`, and the nested application
+archive. The definition path stays `PKGBUILD` across versions; discovery never
+recursively expands the nested application archive. The recipe downloads the
+separately published vendored source asset using a `$pkgver`-derived URL and
+checksums its exact bytes. Both archives are required release assets.
+
+`.github/workflows/release.yml` publishes only in `merlos/caur`, on pushed
+annotated `vX.Y.Z` tags whose stable numeric version matches `Cargo.toml` and
+whose peeled commit equals the event commit and belongs to `main`. It checks
+Rust MSRV tests and Python regressions, generates outputs twice and compares
+their bytes, validates archive safety/layout and package metadata using caur's
+container-only extraction and supported-recipe validation, and performs a clean
+offline Arch package build including checks. Dependency setup and vendoring may
+use network access. Container builders use the non-root runner identity without
+host homes, Docker sockets, credentials, or recursive workspace ownership changes.
+
+Build jobs have read-only contents permission; only a separate publication job
+receives contents write permission. Third-party actions are commit-pinned.
+Publication verifies checksums and current tag commit, creates a draft, uploads
+both archives and checksum sidecar, and only then publishes. Existing releases
+and assets are not overwritten; failed publication may retain an inspectable
+draft. No automatic Git pushes, package installation, Pages deployment, AUR
+submission, or managed-repository changes are performed by this release workflow.
+Maintainers consume the release through ordinary `caur package add merlos/caur`
+archive onboarding and refresh. This is a source-project distribution change,
+not a managed template/schema change, and requires no migration. Live publication
+and end-to-end managed-repository consumption remain explicit acceptance checks.
+
 ## 19. Acceptance criteria
 
 Version 1 is complete when all of the following are demonstrably true:

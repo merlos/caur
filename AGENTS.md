@@ -36,7 +36,17 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
   Docker integration tests.
 - `packaging/`: vendored release/archive and Arch package generation.
+- `packaging/validate_release.py`: secret-free Arch container generation,
+  byte-reproducibility checks, caur archive/recipe validation, and offline package
+  build used by tagged releases. Install Rust, Git and PyYAML in the fixture
+  container: Rust unit tests need Git and the embedded Python automation's YAML
+  import even when makepkg uses `--nodeps`.
 - `.github/workflows/test.yml`: this project's CI.
+- `.github/workflows/release.yml`: annotated `vX.Y.Z` releases in `merlos/caur`;
+  requires Cargo version equality and main ancestry, separates read-only build
+  from write-only publication responsibility, publishes both vendored sources
+  and stable-root `-arch.src.tar.gz` bundles without overwriting release assets.
+- `tests/test_release.py`: isolated generator and release-workflow contracts.
 - `.github/workflows/website.yml`: builds and publishes the product website from
   `merlos/caur`'s `main` branch to GitHub Pages at `https://merlos.org/caur/`.
   `tests/test_website_workflow.py` guards its scope, permissions, and action pins.
@@ -273,6 +283,15 @@ database creation; that does not prove live GitHub/Pages acceptance criteria.
 Generate release artifacts with `python3 packaging/release.py --output PATH`,
 using a new output directory. Supply `--github-repository owner/project` only
 when the real public upstream identity has been explicitly provided.
+Python release tooling requires Python 3.11+ (`tomllib`). `--tag vX.Y.Z`
+validates equality with the stable Cargo package version. Release output includes
+both archives and `SHA256SUMS`; keep the Arch bundle definition at `PKGBUILD`
+across versions. No generated template/schema changes or migration are involved.
+Validate a release with `python3 packaging/validate_release.py
+--github-repository merlos/caur --tag vX.Y.Z --output NEW_PATH`; this requires
+Docker/PyYAML, downloads Arch/Rust dependencies, and never publishes or installs
+packages on the host. Run `python3 -m unittest discover -s tests -p test_release.py -v`
+for isolated tests without Docker/network or executing a PKGBUILD on the host.
 
 Report which checks passed, failed, were skipped, or remain pending. Distinguish
 local validation from live GitHub setup, publication, rollback, and consumer

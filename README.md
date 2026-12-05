@@ -387,6 +387,10 @@ edit refusal are covered locally; live migration PR creation remains unverified.
 Shared PR requests have isolated real-local-Git/fake-GitHub tests for clean main,
 failure preservation, intended changes and pending conflicts. Live automatic
 PR creation and the new CI workflow still require authorized GitHub acceptance.
+The latest template-2.1.0 Docker validation passed all-offline builds and archive
+expansion/layout checks, then hit the 15-minute harness timeout during the
+metadata/build/database test. The full Docker suite remains unverified for this
+change; prior passing integration results are not a complete current rerun.
 Pending requests sharing generated files are conservatively rejected; merge or
 close them first. Potentially truncated PR/file lists also fail closed.
 `refresh` currently reports the specific dispatch URL; optional waiting/reporting
@@ -463,6 +467,9 @@ exists, choose another. It generates:
 - `PKGBUILD`: Arch build/install instructions containing the archive's actual
   SHA-256 checksum.
 - `.SRCINFO`: package metadata derived from the generated PKGBUILD.
+- `caur-1.0.0-arch.src.tar.gz`: a caur-discoverable bundle with a stable root-level
+  `PKGBUILD`, `.SRCINFO`, and the vendored source archive.
+- `SHA256SUMS`: SHA-256 checksums for both archives.
 
 `makepkg -s` builds the package and installs missing build dependencies if needed,
 but does **not** install caur. Use `makepkg -si` if you intentionally want to
@@ -483,9 +490,10 @@ The generated PKGBUILD now downloads the archive from that repository's matching
 GitHub Release instead of using a local file. The version comes from `Cargo.toml`.
 The script generates files only—it does not upload, commit, push, or publish.
 
-After review, upload the **exact generated archive** to the matching `v1.0.0`
-release and commit `PKGBUILD` and `.SRCINFO` to that public source repository.
-The archive bytes must match the checksum recorded in the PKGBUILD.
+After review, upload **both exact generated archives** and `SHA256SUMS` to the
+matching `v1.0.0` release. The source bytes must match the checksum recorded in
+the PKGBUILD. Committing generated definitions to the source checkout is not
+required: caur discovers the `-arch.src.tar.gz` asset automatically.
 
 Then, from a **managed repository**, `caur package add YOUR_ACCOUNT/caur` can
 import caur like any other supported package. There is no special self-hosting
@@ -494,6 +502,35 @@ package definition; it never guesses an upstream repository.
 
 See [Package and release caur](website/src/content/docs/docs/development/package.md)
 for the full procedure.
+
+### Automated tagged releases
+
+In `merlos/caur`, `.github/workflows/release.yml` publishes when an **annotated**
+`vX.Y.Z` tag is pushed. The tag must match `Cargo.toml` and point to a commit
+already on `main`. After merging the version change and reviewing the commit:
+
+```sh
+git tag -a v1.0.0 COMMIT_ON_MAIN -m 'Release caur 1.0.0'
+git push origin v1.0.0
+```
+
+Use the actual new version; do not recreate an existing release tag. The workflow
+tests Rust 1.80 and Python regressions, generates archives twice, compares bytes,
+validates the bundle with caur's container-only extractor, and clean-builds the
+Arch package with networking disabled. Only the separate publication job receives
+write permission; it creates a draft, uploads assets, then publishes. It does not
+overwrite existing release assets. If publication fails, inspect any retained
+draft before retrying; never delete or replace a public release merely to rerun.
+
+From a managed repository, consume the published release with
+`caur package add merlos/caur`. Later releases preserve `PKGBUILD` at the archive
+root so normal refresh automation can validate layout and update source checksums.
+No managed template/schema change is needed. Live GitHub release publication and
+end-to-end caur-repo consumption require separate acceptance verification.
+Local release validation passed byte-reproducibility, container archive/recipe
+checks, all 53 packaged Rust unit tests, and creation of the offline Arch package.
+The container emitted a non-fatal keyring-install hook diagnostic during setup;
+makepkg also warned about an embedded build-path reference in the executable.
 
 ## Marketing website and user documentation
 

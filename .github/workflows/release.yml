@@ -1,0 +1,85 @@
+name: Release caur
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: caur-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'merlos/caur' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Validate annotated release tag and reviewed ancestry
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 -c 'import sys; sys.path.insert(0, "packaging"); from release import release_version; import os; release_version(__import__("pathlib").Path.cwd(), os.environ["RELEASE_TAG"])'
+          test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Test Rust MSRV and Python regressions
+        run: |
+          rustup toolchain install 1.80.0 --profile minimal
+          python3 -m pip install PyYAML==6.0.2
+          cargo +1.80.0 test --locked
+          docker pull archlinux:base
+          python3 -m unittest discover -s tests -v
+      - name: Generate reproducible archives and build offline in Arch
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          CAUR_PROGRESS: '1'
+          CAUR_VERBOSE: '1'
+        run: |
+          python3 packaging/validate_release.py \
+            --github-repository "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" \
+            --output dist/release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: caur-release
+          path: |
+            dist/release/*.tar.gz
+            dist/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.repository == 'merlos/caur' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: caur-release
+          path: release
+      - name: Verify assets and tag, then publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')"
+          test "$current" = "$GITHUB_SHA"
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "caur $RELEASE_TAG" --generate-notes
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            ./*.tar.gz SHA256SUMS
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "Published caur $RELEASE_TAG with a caur-compatible Arch source bundle." >> "$GITHUB_STEP_SUMMARY"
