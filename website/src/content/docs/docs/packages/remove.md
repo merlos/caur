@@ -8,7 +8,7 @@ versions from the next active repository.
 
 ## Stop updates, keep binaries
 
-From a review branch in your managed repository:
+From clean `main` (or the configured default branch) in your managed repository:
 
 ```sh
 caur package remove example
@@ -16,7 +16,8 @@ caur package remove example
 
 This marks the package disabled, stops update checks, and removes it from the
 active catalog. Existing published binaries remain available and indexed.
-Review the diff, validate it, and submit it through your normal PR process.
+caur commits/pushes the request separately and prints its PR URL. Review that PR
+and its lightweight CI checks, then merge. The primary checkout remains on main.
 
 This is the default because stopping maintenance should not unexpectedly
 break users who still depend on the package.
@@ -40,10 +41,14 @@ Unattended use needs an exact additional confirmation:
 caur package remove example --purge --yes --confirm-purge example
 ```
 
-Review, validate, commit, and merge the change. Removal takes effect through
-publication, not immediately when you run the local command.
+Interactive purge asks only `Continue? [y/N]`, not package-name typing.
+caur creates the PR automatically; CI checks removal selection without builds.
+Review and merge the PR. After successful publication, all live downloadable
+versions and signatures, pacman database entries and the catalog listing are
+removed. Installed copies on users' machines are unaffected.
 
-Purging does **not** erase CI history or imply deletion of historical artifacts.
+Purging does **not** erase old GitHub Actions artifacts. Nothing changes live
+merely because the request was created or merged; publication must succeed.
 
 ## Resume maintenance
 

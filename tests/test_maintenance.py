@@ -1,0 +1,345 @@
+"""Real local Git worktrees with fake GitHub/container tools; never network."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import unittest
+import yaml
+
+import test_package_progress as fixture
+from test_archives import a
+
+SRCINFO = ("pkgbase = fixture\npkgname = fixture\npkgver = 1\npkgrel = 1\n"
+           "pkgdesc = Fixture\narch = any\nlicense = MIT\n"
+           "source = https://example.org/1.tar.gz\nsha256sums = " + "a" * 64 + "\n")
+PKGBUILD = ('pkgname=fixture\npkgver=1\npkgrel=1\n'
+            'source=("https://example.org/$pkgver.tar.gz")\n')
+
+GIT = r'''
+import os, sys
+args = sys.argv[1:]
+if args == ["remote", "get-url", "origin"]:
+    print("https://github.com/owner/repo")
+else:
+    os.execv("/usr/bin/git", ["git", *args])
+'''
+GH = r'''
+import json, os, pathlib, sys
+args = sys.argv[1:]
+with open(os.environ["FIXTURE_GH_LOG"], "a") as log:
+    log.write(json.dumps(args) + "\n")
+if args[:2] == ["auth", "status"]:
+    sys.exit(0)
+if args == ["api", "repos/owner/repo"]:
+    print(json.dumps({"private": False, "default_branch": "main", "full_name": "owner/repo"}))
+elif args == ["api", "repos/owner/repo/pages"]:
+    print(json.dumps({"html_url": os.environ.get("FIXTURE_PAGES", "https://owner.github.io/repo")}))
+elif args[:2] == ["pr", "list"]:
+    print(os.environ.get("FIXTURE_PENDING", "[]"))
+elif args[:2] == ["pr", "create"]:
+    if os.environ.get("FIXTURE_PR_FAIL"):
+        print("simulated PR creation failure", file=sys.stderr)
+        sys.exit(1)
+    print("https://github.com/owner/repo/pull/42")
+elif args == ["api", "repos/owner/source"]:
+    print(json.dumps({"private": False, "default_branch": "main"}))
+else:
+    sys.exit("unexpected fake gh operation")
+'''
+PYTHON = r'''
+import json, os, pathlib, sys
+args = sys.argv[1:]
+with open(os.environ["FIXTURE_PY_LOG"], "a") as log:
+    log.write(json.dumps(args) + "\n")
+if args[1] == "published-versions":
+    print('["1-1", "0.9-1"]')
+elif args[1] == "archive-discover":
+    path = pathlib.Path(args[args.index("--destination") + 1]) / "definition"
+    path.mkdir(parents=True)
+    (path / "PKGBUILD").write_text(os.environ["FIXTURE_PKGBUILD"])
+    print(json.dumps({"warnings": [], "revision": "b"*40, "definitions": [{
+        "directory": str(path), "pkgbuild_path": "src/PKGBUILD", "name": "fixture",
+        "srcinfo": os.environ["FIXTURE_SRCINFO"],
+        "archive": {"tag": "v1", "asset": "source-1-arch.src.tar.gz", "sha256": "a"*64,
+                    "asset_patterns": ["*-arch*.tar.gz"]}}]}))
+else:
+    sys.exit("unexpected fake automation operation (no builds should run locally)")
+'''
+
+
+@unittest.skipUnless(fixture.BINARY.exists(), "build caur first")
+class Maintenance(unittest.TestCase):
+    def setUp(self):
+        fixture.PackageProgress.setUp(self)
+        self.remote = self.root / "remote.git"
+        self.git("init", "--bare", str(self.remote))
+        self.git("init", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.org")
+        self.git("remote", "add", "origin", str(self.remote))
+        (self.root / ".gitignore").write_text("/tools/\n/remote.git/\n/scratch/\n/logs/\n/.caur-work/\n")
+        (self.root / "scratch").mkdir()
+        (self.root / "logs").mkdir()
+        self.env.update(TMPDIR=str(self.root / "scratch"),
+                        FIXTURE_GH_LOG=str(self.root / "logs/gh"),
+                        FIXTURE_PY_LOG=str(self.root / "logs/python"),
+                        FIXTURE_SRCINFO=SRCINFO, FIXTURE_PKGBUILD=PKGBUILD)
+        for tool, script in (("git", GIT), ("gh", GH), ("python3", PYTHON)):
+            (self.root / "tools" / tool).write_text("#!/usr/bin/python3\n" + script)
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("1.1.0", "2.1.0"))
+        (self.root / "packages").mkdir()
+        (self.root / "site").mkdir()
+        (self.root / "templates").mkdir()
+        for name in ("README.md.tmpl", "index.html.tmpl"):
+            (self.root / "templates" / name).write_text((fixture.ROOT / "templates" / name).read_text())
+        (self.root / "repository-signing-key.asc").write_text("Fixture public key")
+        self.package()
+        self.regenerate()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args):
+        return subprocess.check_output(["/usr/bin/git", *args], cwd=self.root,
+                                       stderr=subprocess.DEVNULL, text=True)
+
+    def package(self):
+        directory = self.root / "packages/fixture"
+        directory.mkdir(exist_ok=True)
+        (directory / "PKGBUILD").write_text(PKGBUILD)
+        (directory / ".SRCINFO").write_text(SRCINFO)
+        (directory / "package.yaml").write_text(
+            "schema_version: 1\nname: fixture\nsource:\n  repository: owner/fixture\n"
+            "  imported_revision: " + "a" * 40 + "\n  pkgbuild_path: PKGBUILD\n"
+            "updates:\n  source: github-releases\n  version_pattern: '^v?(?P<version>.+)$'\n"
+            "  include_prereleases: false\nenabled: true\n")
+
+    def regenerate(self):
+        # The generated README is byte-compatible with Rust generation.
+        previous = Path.cwd()
+        try:
+            os.chdir(self.root)
+            config = yaml.safe_load((self.root / "repository.yaml").read_text())
+            packages = [yaml.safe_load(p.read_text()) for p in (self.root / "packages").glob("*/package.yaml")]
+            (self.root / "README.md").write_text(f"{a.START}\n{a.readme_generated(config, packages)}\n{a.END}\n")
+            (self.root / "site/index.html").write_text("Fixture")
+            (self.root / "site/packages.json").write_text("[]\n")
+        finally:
+            os.chdir(previous)
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-m", "Fixture")
+        self.git("push", "origin", "main")
+
+    def run_caur(self, *args, answer=None):
+        if answer is not None:
+            import pty
+            master, slave = pty.openpty()
+            try:
+                os.write(master, answer.encode())
+                return subprocess.run([str(fixture.BINARY), *args], cwd=self.root, env=self.env,
+                                      stdin=slave, capture_output=True, text=True, timeout=15)
+            finally:
+                os.close(master)
+                os.close(slave)
+        return subprocess.run([str(fixture.BINARY), *args], cwd=self.root, env=self.env,
+                              capture_output=True, text=True, timeout=15)
+
+    def assert_main(self):
+        self.assertEqual(self.git("branch", "--show-current").strip(), "main")
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.head)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertFalse((self.root / ".git/caur-maintenance.lock").exists())
+
+    def test_disable_commits_pushes_and_opens_pr_without_changing_main(self):
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("https://github.com/owner/repo/pull/42", result.stdout)
+        self.assert_main()
+        branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()
+        self.assertEqual(len(branches), 1)
+        proposal = self.git("show", f"{branches[0]}:packages/fixture/package.yaml")
+        self.assertIn("enabled: false", proposal)
+        self.assertIn("enabled: true", (self.root / "packages/fixture/package.yaml").read_text())
+        self.assertFalse((self.root / "logs/python").exists())
+
+    def test_safely_fast_forwards_accepted_remote_main_before_creating_request(self):
+        updater = self.root / "scratch/updater"
+        self.git("worktree", "add", "-b", "fixture-accepted", str(updater), "main")
+        (updater / "accepted-note").write_text("Already accepted upstream")
+        for args in (["add", "accepted-note"],
+                     ["-c", "commit.gpgsign=false", "commit", "-m", "Accepted"],
+                     ["push", "origin", "HEAD:main"]):
+            subprocess.check_call(["/usr/bin/git", *args], cwd=updater,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        accepted = subprocess.check_output(["/usr/bin/git", "rev-parse", "HEAD"], cwd=updater, text=True).strip()
+        self.assertNotEqual(accepted, self.head)
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.head = accepted
+        self.assert_main()
+        self.assertEqual((self.root / "accepted-note").read_text(), "Already accepted upstream")
+
+    def test_existing_lock_is_not_removed_by_another_command(self):
+        lock = self.root / ".git/caur-maintenance.lock"
+        lock.write_text("Owned by another operation")
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("maintenance is already running", result.stderr)
+        self.assertEqual(lock.read_text(), "Owned by another operation")
+
+    def test_interactive_purge_only_requires_one_yes(self):
+        result = self.run_caur("package", "remove", "fixture", "--purge", answer="y\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("Continue? [y/N]"), 1)
+        self.assertNotIn("Type fixture", result.stdout)
+        self.assertIn("Remove all downloadable versions", result.stdout)
+        self.assert_main()
+
+    def test_decline_and_scripted_guard_create_no_request(self):
+        for args, answer in ((("package", "remove", "fixture", "--purge"), "n\n"),
+                             (("package", "remove", "fixture", "--purge", "--yes"), None),
+                             (("package", "remove", "fixture", "--purge", "--yes",
+                               "--confirm-purge", "other"), None)):
+            result = self.run_caur(*args, answer=answer)
+            self.assertNotEqual(result.returncode, 0)
+            self.assert_main()
+            self.assertEqual(self.git("for-each-ref", "refs/heads/caur"), "")
+
+    def test_dirty_divergent_and_wrong_branch_are_preserved(self):
+        original = self.root / "my-work"
+        original.write_text("Keep this")
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertIn("clean working tree", result.stderr)
+        self.assertEqual(original.read_text(), "Keep this")
+        original.unlink()
+        self.git("switch", "-c", "my-review")
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertIn("must start on main", result.stderr)
+        self.assertEqual(self.git("branch", "--show-current").strip(), "my-review")
+        self.git("switch", "main")
+        original.write_text("Local-only commit")
+        self.git("add", "my-work")
+        self.git("-c", "commit.gpgsign=false", "commit", "-m", "Local-only")
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertIn("divergent commits", result.stderr)
+        self.assertEqual(original.read_text(), "Local-only commit")
+
+    def test_conflicting_pending_pr_is_reported_without_push(self):
+        self.env["FIXTURE_PENDING"] = json.dumps([{
+            "url": "https://github.com/owner/repo/pull/9",
+            "files": [{"path": "packages/fixture/package.yaml"}]}])
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertIn("pending request", result.stderr)
+        self.assertIn("/pull/9", result.stderr)
+        self.assert_main()
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "caur/*"), "")
+        self.assertIn("Worktree:", result.stderr)
+
+    def test_pr_creation_failure_retains_pushed_branch_and_main(self):
+        self.env["FIXTURE_PR_FAIL"] = "1"
+        result = self.run_caur("package", "remove", "fixture", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("was pushed", result.stderr)
+        self.assertIn("before retrying PR creation", result.stderr)
+        self.assert_main()
+        self.assertIn("refs/heads/caur/", self.git("ls-remote", "--heads", "origin", "caur/*"))
+
+    def test_archive_add_is_a_request_not_local_accepted_state(self):
+        # Start with no tracked definition, simulating a new accepted repository.
+        for path in (self.root / "packages/fixture").iterdir():
+            path.unlink()
+        (self.root / "packages/fixture").rmdir()
+        (self.root / "packages/.gitkeep").write_text("")
+        self.regenerate()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("package", "add", "owner/source", "--asset-pattern", "*-arch*.tar.gz", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        self.assertFalse((self.root / "packages/fixture").exists())
+        self.assertNotIn('"validate"', (self.root / "logs/python").read_text())
+
+    def test_current_template_pages_change_gets_pr_and_preserves_main(self):
+        self.env["FIXTURE_PAGES"] = "https://packages.example.org/repo"
+        result = self.run_caur("upgrade", "--pages-url", self.env["FIXTURE_PAGES"], "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Update Pages URL — pull request created", result.stdout)
+        self.assert_main()
+        self.assertIn("https://owner.github.io/repo", (self.root / "repository.yaml").read_text())
+
+    def test_migration_from_real_known_baselines_preserves_main_and_package_metadata(self):
+        # History objects are authoritative fixtures, not guessed executable variants.
+        baselines = (("1.0.0", "3fa0d898a9082c0cc575a303d0626a2356646f16"),
+                     ("1.1.0", "dd96591e324ca8b47aded998d68e535d8f009331"),
+                     ("1.1.0", "e58e7f277fc802fdf3f049c008cffab9c6679e86"),
+                     ("2.0.0", "aec4164f5ed6174512ed6dd6d7fd0265cb71f2e5"))
+        (self.root / ".caur").mkdir()
+        (self.root / ".github/workflows").mkdir(parents=True)
+        workflow = (fixture.ROOT / "templates/baselines/validate-2.0.0.yml").read_text().replace("@BRANCH@", "main")
+        (self.root / ".github/workflows/validate.yml").write_text(workflow)
+        original = (self.root / "packages/fixture/package.yaml").read_text()
+        for version, blob in baselines:
+            with self.subTest(version=version, blob=blob):
+                baseline = subprocess.check_output(
+                    ["/usr/bin/git", "cat-file", "-p", blob], cwd=fixture.ROOT, text=True)
+                (self.root / ".caur/automation.py").write_text(baseline)
+                metadata = yaml.safe_load((self.root / ".caur.yaml").read_text())
+                metadata["template_version"] = version
+                (self.root / ".caur.yaml").write_text(yaml.safe_dump(metadata))
+                self.commit()
+                self.head = self.git("rev-parse", "HEAD").strip()
+                result = self.run_caur("upgrade", "--yes")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_main()
+                self.assertEqual((self.root / ".caur/automation.py").read_text(), baseline)
+                self.assertEqual((self.root / ".github/workflows/validate.yml").read_text(), workflow)
+                self.assertEqual((self.root / "packages/fixture/package.yaml").read_text(), original)
+                self.assertIn(f"template_version: {version}", (self.root / ".caur.yaml").read_text())
+                self.assertEqual("Enable network access by default" in result.stdout, version != "2.0.0")
+
+    def test_modified_workflow_blocks_migration_without_overwrite(self):
+        (self.root / ".caur").mkdir()
+        baseline = subprocess.check_output(
+            ["/usr/bin/git", "cat-file", "-p", "aec4164f5ed6174512ed6dd6d7fd0265cb71f2e5"],
+            cwd=fixture.ROOT, text=True)
+        (self.root / ".caur/automation.py").write_text(baseline)
+        (self.root / ".github/workflows").mkdir(parents=True)
+        workflow = self.root / ".github/workflows/validate.yml"
+        workflow.write_text("My reviewed workflow edits")
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.1.0", "2.0.0"))
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertIn("validate.yml differs", result.stderr)
+        self.assert_main()
+        self.assertEqual(workflow.read_text(), "My reviewed workflow edits")
+
+    def test_real_pr_diff_and_generated_site_validate_removals_without_builds(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        for purge in (False, True):
+            with self.subTest(purge=purge):
+                args = ["package", "remove", "fixture", "--yes"]
+                if purge:
+                    args += ["--purge", "--confirm-purge", "fixture"]
+                result = self.run_caur(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = [json.loads(line) for line in (self.root / "logs/gh").read_text().splitlines()]
+                create = [args for args in calls if args[:2] == ["pr", "create"]][-1]
+                branch = create[create.index("--head") + 1]
+                checkout = self.root / "scratch" / f"verify-{purge}"
+                self.git("worktree", "add", str(checkout), branch)
+                previous = Path.cwd()
+                try:
+                    os.chdir(checkout)
+                    with patch.object(a, "keyring", return_value=contextlib.nullcontext()), \
+                         patch.object(a, "build") as build, contextlib.redirect_stdout(io.StringIO()):
+                        a.pr_validate(self.head)
+                        build.assert_not_called()
+                finally:
+                    os.chdir(previous)
+                self.assert_main()

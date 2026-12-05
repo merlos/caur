@@ -88,7 +88,20 @@ Unless a command states otherwise, maintenance commands must be run from the roo
 3. the repository and discovered per-package metadata pass schema validation; and
 4. the installed CLI supports the repository's template version.
 
-Commands that modify local files must show a summary of planned changes and request confirmation. They must not create commits, push branches, merge pull requests, or overwrite unrelated local changes unless that behavior is explicitly requested by a documented option.
+Maintenance mutations (`package add`, `package remove`, and `upgrade`, including
+Pages URL changes) show planned effects and request confirmation once. Their
+documented default is to commit intended files on an isolated request branch,
+push without force and create a reviewable PR, reporting its URL. They never
+automatically merge, deploy, stash, reset or overwrite unrelated work.
+Start on a clean configured default branch, verify GitHub identity/authentication,
+fetch its current remote commit and fast-forward only. Reject divergent/local-only
+commits. A repository-wide exclusive Git-common-directory lock prevents concurrent
+maintenance; stale locks require inspection. Prepare confirmed changes in a separate
+worktree, leaving the primary checkout on the accepted default branch. Failures
+retain the request worktree/branch and report recovery and any pushed resources.
+Read-only commands do not change branches. Check pending PR paths before committing;
+reject overlapping requests rather than silently stacking them. Main is accepted
+configuration; pending PRs are proposals, and publication state is separate.
 
 ### 7.1 Non-interactive mode
 
@@ -112,8 +125,9 @@ Respect `NO_COLOR`, `TERM=dumb`, and per-stream terminal detection everywhere.
 Plain output must remain readable without ANSI escapes. Summaries distinguish
 local changes, workflow dispatch, migration PR creation, and actual publication;
 never report a dispatch or successful local validation as published.
-Both checkout and archive additions recommend review of `git diff` and
-`caur validate --build` before committing. Package metadata lists use readable
+Both checkout and archive additions direct maintainers to review the created PR
+and its required CI checks, not perform manual commit/push or duplicate local builds.
+Package metadata lists use readable
 comma-separated values or separate bullet lines rather than debug array syntax.
 This CLI-only presentation change keeps template 1.1.0, schemas, generated files
 and standalone automation's output contracts unchanged; no migration is needed.
@@ -274,7 +288,9 @@ The command:
 9. copies the reviewed package definition into `packages/<package-name>/`, regenerates `.SRCINFO` in an isolated Arch build environment, and records the source repository and immutable onboarding revision in `package.yaml`; and
 10. regenerates derived documentation and validates the managed repository.
 
-Adding a package does not publish it immediately. The maintainer reviews and commits the local changes. After the changes reach the protected default branch, the trusted publication workflow builds, signs, and publishes the package.
+Adding creates a PR with validated metadata and derived documentation. Review
+the recipe, sources and CI results there. After merge, the trusted publication
+workflow builds, signs and publishes; the CLI must not claim publication occurred.
 
 Package addition displays an initial status before managed-repository validation
 and announces slow stages before executing them: authentication, upstream metadata,
@@ -302,7 +318,7 @@ automation JSON stdout captured unchanged.
 The local CLI enables controlled Python progress on stderr with `CAUR_PROGRESS=1`
 and explicitly sets `CAUR_VERBOSE=1` only for `--verbose` (otherwise `0`).
 Standalone automation remains quiet by default; verbose Docker diagnostics
-require both opt-ins. Progress must not bypass confirmation or trigger
+require both opt-ins. Progress must not bypass confirmation or independently trigger
 commits/pushes/publication.
 Compatibility decision: this local-CLI presentation change and optional stderr
 diagnostics, including the opt-in verbose helper, preserve the template 1.1.0
@@ -370,14 +386,21 @@ CLI alone does not change their stored automation.
 ### 8.3 Remove or disable a package
 
 ```bash
-caur package remove <package-name> [--purge] [--yes]
+caur package remove <package-name> [--purge] [--yes] [--confirm-purge <package-name>]
 ```
 
 By default, removal is non-destructive: the package is marked disabled, update checks stop, and it is removed from the active catalog. Existing published binaries remain available so a definition change cannot unexpectedly break consumers.
 
-`--purge` requests removal from the active repository database and future generated sites. It must display the affected package versions and require explicit confirmation, including in scripted usage through `--yes`. Historical artifact deletion is not implied; retention follows the managed repository's configured policy.
+`--purge` requests removal of all downloadable binaries/signatures, database
+entries and website catalog entries on the next successful publication. Display
+affected versions and ask only the shared Continue confirmation interactively:
+no package-name typing. Scripted `--purge --yes` requires `--confirm-purge NAME`
+exactly matching the package. Already-installed copies and historical GitHub
+Actions artifacts are unaffected. Explain these effects in plain language.
 
-The command updates the package's local metadata and generated documentation. Publication occurs only after review and merge.
+The command updates metadata/documentation in an isolated request worktree and
+automatically commits, pushes and creates a PR. Local main and live downloads do
+not include the request until merge and successful publication respectively.
 
 ### 8.4 Refresh packages
 
@@ -409,8 +432,8 @@ the proposed configuration in memory, validate it and verify its host/path
 against the Pages API before confirmation. On the dedicated branch update only
 the `pages_url` field, preserve unrelated YAML/comments, and regenerate derived
 documentation. Do not mutate DNS, CNAME, GitHub settings or secrets. With an
-already-current template, direct the maintainer to a reviewed configuration/
-documentation PR rather than silently ignoring the override.
+already-current template, create a dedicated configuration/documentation PR using
+the same isolated request flow; an unchanged URL is a successful no-op.
 
 ### 8.6 Check host prerequisites
 
@@ -700,7 +723,26 @@ Key rotation requires an explicit, documented maintainer operation. It must publ
 
 ## 12. Validation and build security
 
-Every pull request that changes package definitions, per-package metadata, generated workflows, templates, or configuration runs validation appropriate to the changed files. At minimum, validation checks:
+Template 2.1.0 uses operation-specific required PR CI (`validate`):
+
+- All requests: schemas, supported static recipes, generated README catalog,
+  workflow action pins/unsafe-trigger checks, public signing-key consistency.
+- Add/update or enabled package definition/policy changes: regenerate metadata,
+  verify source checksums, build only affected packages once in isolation and
+  verify output name/version/architecture.
+- Disable/purge: no builds; verify catalog exclusion and the production purge
+  filter against multiple synthetic versions, preserving disabled and unrelated
+  package records. Physical definition deletion fails rather than silently
+  deleting published binaries.
+- Automation or build/publication workflow changes: validate workflow structure
+  and build all enabled packages potentially affected by the changed behavior.
+- Scope comes from the diff against an immutable base commit, not PR labels/titles.
+  No signing credentials, PAT or deployment credentials are available.
+
+Strict required checks must run against current default-branch changes before
+merging. Production signing, database/site assembly and consumer installation
+checks remain in trusted publication, not duplicated in every PR. The following
+full checks apply to publication and explicitly requested full local validation:
 
 - each YAML document against its independently versioned schema, plus global package-name and source-repository uniqueness;
 - that `.SRCINFO` exactly matches `PKGBUILD`;
@@ -938,6 +980,26 @@ stay unchanged. Schema 3 is accepted only on template 2.0.0.
 Reuse clean-tree, safe-path, remote-HEAD, no-existing-branch and documentation
 preservation checks from the archive migration. Current-template upgrade is a
 no-op. Local transformation tests are not proof of live PR/publication behavior.
+
+### 16.3 Migration request-ci-2.1.0
+
+Template 2.1.0 is a backward-compatible minor addition. YAML schemas and build
+network defaults remain unchanged. It replaces `.caur/automation.py` and
+`.github/workflows/validate.yml`, updates template/provenance, refreshes marked
+maintenance guidance and regenerates documentation on an isolated request branch.
+Known 2.0.0 automation baseline: Git blob
+`aec4164f5ed6174512ed6dd6d7fd0265cb71f2e5`.
+The validation workflow must exactly match the branch-rendered historical
+`templates/baselines/validate-2.0.0.yml` (blob
+`2ada62f5e354a24f2e164229e18bee87f62a3c22` before rendering).
+Reject modified executable/workflow variants, unsafe parents and unrelated edits.
+Supported 1.0.0/1.1.0 paths retain their fingerprint gates and append this migration
+after the ordered archive/network migrations, writing the combined result in one PR.
+Existing package schemas and handwritten documentation remain preserved.
+The CLI can create maintenance PRs for supported legacy templates without rewriting
+their automation; their old broad CI remains until the upgrade PR is merged.
+Schema 3 is accepted on both 2.0.0 and 2.1.0.
+No live GitHub operations are authorized merely to validate this migration.
 
 ## 17. Failure handling and observability
 

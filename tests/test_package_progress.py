@@ -21,7 +21,15 @@ import json, os, pathlib, signal, sys, time
 tool = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 if tool == "git":
-    if args == ["rev-parse", "--show-toplevel"]:
+    if args == ["rev-parse", "--git-common-dir"]:
+        print(str(pathlib.Path(os.environ["FIXTURE_ROOT"]) / ".git"))
+    elif args == ["branch", "--show-current"]:
+        print("main")
+    elif args in (["rev-parse", "FETCH_HEAD"], ["rev-parse", "HEAD"]):
+        print("a" * 40)
+    elif args == ["remote", "get-url", "origin"]:
+        print("https://github.com/owner/repo")
+    elif args == ["rev-parse", "--show-toplevel"]:
         print(os.getcwd())
     elif args[0] == "clone":
         if os.environ.get("FIXTURE_REVIEW"):
@@ -50,8 +58,10 @@ elif tool == "gh":
             sys.exit(1)
     elif "/commits/" in args[1]:
         print(json.dumps({"sha": "a" * 40}))
+    elif args == ["api", "repos/owner/repo/pages"]:
+        print(json.dumps({"html_url": "https://owner.github.io/repo"}))
     else:
-        print(json.dumps({"private": False, "default_branch": "main"}))
+        print(json.dumps({"private": False, "default_branch": "main", "full_name": "owner/repo"}))
 elif tool == "python3":
     print("Inspecting fixture metadata...", file=sys.stderr, flush=True)
     print(json.dumps({"srcinfo": "pkgbase = fixture\npkgname = fixture\n"
@@ -66,6 +76,7 @@ class PackageProgress(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="caur-progress-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        (self.root / ".git").mkdir()
         tools = self.root / "tools"
         tools.mkdir()
         for name in ("git", "gh", "docker", "python3"):
@@ -85,7 +96,8 @@ class PackageProgress(unittest.TestCase):
             "signing:\n  fingerprint: '" + "A" * 40 + "'\n"
             "  public_key_file: repository-signing-key.asc\n")
         self.env = dict(os.environ, PATH=str(tools), TERM="xterm-256color",
-                        FIXTURE_TOKEN="fixture-sensitive-value", CAUR_VERBOSE="1")
+                        FIXTURE_TOKEN="fixture-sensitive-value", CAUR_VERBOSE="1",
+                        FIXTURE_ROOT=str(self.root))
         self.env.pop("CI", None)
 
     def command(self, verbose=False):

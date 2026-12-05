@@ -12,13 +12,13 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | `caur init [NAME]` | Defaults to `caur-repo` and a new signing key; creates local/remote resources, workflows, and initial commit/push | [Create](../../start/create/) |
 | `caur init NAME --resume` | Resumes a checkpointed setup from its original parent directory after verifying actual resource state | [Recover](../../operations/recover/) |
 | `caur doctor` | Checks host runtime tools, PyYAML, GitHub authentication, and Docker access without changing anything | [Install](../../start/install/) |
-| `caur package add github-user/project-repo` | Imports a supported definition at an immutable revision; changes local files | [Add](../../packages/add/) |
+| `caur package add github-user/project-repo` | Imports a supported definition and automatically commits/pushes a separate branch and creates a PR | [Add](../../packages/add/) |
 | `caur validate` | Validates schemas, supported definitions, metadata, and documentation | [Validate](../../packages/publish/) |
 | `caur validate --build` | Also regenerates isolated metadata and performs clean builds | [Validate](../../packages/publish/) |
 | `caur refresh [NAME]` | Dispatches the update workflow for one or all enabled packages | [Update](../../packages/update/) |
 | `caur package remove NAME` | Disables updates/catalog entry while preserving published binaries | [Remove](../../packages/remove/) |
 | `caur package remove NAME --purge` | Requests exclusion of all its versions from the next active publication | [Purge](../../packages/remove/) |
-| `caur upgrade [--to VERSION] [--pages-url HTTPS_URL]` | Migrates supported 1.0.0/1.1.0 baselines to 2.0.0 on a branch and opens a PR, disclosing network-enabled build defaults and optionally including a verified custom Pages endpoint; current 2.0.0 is a no-op without an override | [Upgrade](../../operations/upgrade/) |
+| `caur upgrade [--to VERSION] [--pages-url HTTPS_URL]` | Migrates known 1.0.0/1.1.0/2.0.0 baselines to 2.1.0 in a separate worktree and creates a PR; a verified Pages URL change also gets a PR when already current | [Upgrade](../../operations/upgrade/) |
 
 ## Initialization options
 
@@ -62,15 +62,17 @@ contain `-arch`, and end `.tar.gz`. Quote them to avoid shell expansion.
 
 ## Local versus remote effects
 
-Maintenance commands run in the root of a managed Git working tree.
-Add/remove edit local definitions and derived files; they do not commit or push.
+Maintenance mutations start on a clean configured default branch. caur safely
+fast-forwards accepted remote changes, prepares add/remove/upgrade requests in
+separate worktrees, commits/pushes only intended files and prints the PR URL.
+The primary checkout remains on main, without pending request changes.
 `refresh` is a remote workflow dispatch. `validate` performs checks and isolated
 work, not publication.
 
 Initialization is a documented exception: after confirmation it creates
 GitHub resources, configures settings/secrets, commits, and pushes the scaffold.
-`upgrade` also explicitly creates/pushes a migration branch and opens a PR after
-confirmation; it does not merge, change secrets/settings, or deploy.
+Add/remove/upgrade ask for confirmation before request creation; they do not
+merge, change secrets/settings, or deploy.
 Publishing otherwise happens through the reviewed default-branch workflow.
 
 There are no standalone `caur publish`, `resume`, `rollback`, `rotate`, or

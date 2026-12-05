@@ -394,7 +394,9 @@ pub fn add(
         );
     }
     let entry = Package {
-        schema_version: if repo.metadata.template_version == crate::TEMPLATE {
+        schema_version: if semver::Version::parse(&repo.metadata.template_version)?
+            >= semver::Version::parse("2.0.0")?
+        {
             3
         } else {
             1
@@ -416,9 +418,13 @@ pub fn add(
         build: None,
     };
     entry.validate()?;
-    confirm(&format!("Add {} {}: {}\nArchitecture: {}\nLicenses: {}\nSource: {slug}@{revision}\nUpdate policy: stable GitHub Releases, strip one leading v.\nBuild network: enabled by default on template 2.0.0; configure package schema 3 build.network to restrict stages.\nWarning: PKGBUILD code is untrusted; review the complete definition before committing.\nCreate packages/{}/ and regenerate the catalog; no commit, push, or publication.",
+    confirm(&format!("Add {} {}: {}\nArchitecture: {}\nLicenses: {}\nSource: {slug}@{revision}\nUpdate policy: stable GitHub Releases, strip one leading v.\nBuild network: enabled by default on template 2.0.0 and newer; configure package schema 3 build.network to restrict stages.\nWarning: PKGBUILD code is untrusted; review the recipe and sources in the PR.\nCreate packages/{}/, regenerate the catalog, commit and push a separate branch, and create a pull request.\nNothing is published until merge and successful publication.",
         metadata.name, metadata.version, metadata.description, metadata.architectures.join(", "), metadata.licenses.join(", "), metadata.name), yes)?;
     templates_preflight(repo)?;
+    let request = crate::pull_request::Request::new(repo, "package/add")?;
+    request.apply(|root| {
+    let repo = Managed::load_at(root, false)?;
+    let dest = root.join("packages").join(&entry.name);
     crate::progress::action(&format!(
         "Writing reviewed definition to packages/{}/...",
         metadata.name
@@ -428,11 +434,11 @@ pub fn add(
     config::write(&dest.join("package.yaml"), &entry)?;
     crate::progress::action("Regenerating documentation and validating the managed repository...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
-    Managed::load().context(
-        "package was written, but validation failed; review local changes before committing",
-    )?;
-    added_summary(&entry);
-    Ok(())
+    Managed::load_at(root, false)?;
+    crate::templates::check_generated(root, &repo.config)?;
+    request.finish(&format!("Add {}", entry.name), &crate::pull_request::package_paths(&entry.name),
+        "Add the reviewed package definition. PR CI verifies checksums, metadata and one clean isolated build of the affected package.")
+    })
 }
 
 #[derive(Deserialize)]
@@ -458,7 +464,10 @@ fn add_archive(
     asset: Option<&str>,
     yes: bool,
 ) -> Result<()> {
-    if !matches!(repo.metadata.template_version.as_str(), "1.1.0" | "2.0.0") {
+    if !matches!(
+        repo.metadata.template_version.as_str(),
+        "1.1.0" | "2.0.0" | "2.1.0"
+    ) {
         bail!("release-archive imports require template 1.1.0 or newer; run caur upgrade and review/merge its PR first");
     }
     let temp = tempfile::tempdir()?;
@@ -525,7 +534,9 @@ fn add_archive(
         );
     }
     let entry = Package {
-        schema_version: if repo.metadata.template_version == crate::TEMPLATE {
+        schema_version: if semver::Version::parse(&repo.metadata.template_version)?
+            >= semver::Version::parse("2.0.0")?
+        {
             3
         } else {
             2
@@ -548,10 +559,14 @@ fn add_archive(
     };
     entry.validate()?;
     let archive = entry.source.release_archive.as_ref().unwrap();
-    confirm(&format!("Add {} {} from {slug} release {}.\nAsset: {}\nSHA256: {}\nDefinition: {}\nPatterns:\n  • {}\nArchitecture: {}\nLicenses: {}\nBuild network: enabled by default on template 2.0.0; configure package schema 3 build.network to restrict stages.\nReview the untrusted recipe and its sources. No commit, push, or publication.",
+    confirm(&format!("Add {} {} from {slug} release {}.\nAsset: {}\nSHA256: {}\nDefinition: {}\nPatterns:\n  • {}\nArchitecture: {}\nLicenses: {}\nBuild network: enabled by default on template 2.0.0 and newer; configure package schema 3 build.network to restrict stages.\nReview the untrusted recipe and sources in the PR.\ncaur will commit, push a separate branch and create a pull request. Nothing is published yet.",
         metadata.name, metadata.version, archive.tag, archive.asset, archive.sha256,
         entry.source.pkgbuild_path, archive.asset_patterns.join("\n  • "), metadata.architectures.join(", "), metadata.licenses.join(", ")), yes)?;
     templates_preflight(repo)?;
+    let request = crate::pull_request::Request::new(repo, "package/add")?;
+    request.apply(|root| {
+    let repo = Managed::load_at(root, false)?;
+    let dest = root.join("packages").join(&entry.name);
     crate::progress::action(&format!(
         "Writing reviewed definition to packages/{}/...",
         metadata.name
@@ -561,32 +576,11 @@ fn add_archive(
     config::write(&dest.join("package.yaml"), &entry)?;
     crate::progress::action("Regenerating documentation and validating the managed repository...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
-    Managed::load().context("package was written but validation failed; review local changes")?;
-    added_summary(&entry);
-    Ok(())
-}
-
-fn added_summary(entry: &Package) {
-    crate::progress::summary(
-        &format!("Added {}.", entry.name),
-        &[
-            ("Package", &entry.name),
-            ("Definition", &format!("packages/{}/PKGBUILD", entry.name)),
-            ("Source", &entry.source.repository),
-        ],
-        &["No commit or push. Nothing published."],
-        &[
-            &format!(
-                "Review the untrusted recipe, sources and {}.",
-                crate::progress::highlight("git diff")
-            ),
-            &format!(
-                "Run {} before committing.",
-                crate::progress::highlight("caur validate --build")
-            ),
-            "Commit the reviewed changes on a branch and open a pull request.",
-        ],
-    );
+    Managed::load_at(root, false)?;
+    crate::templates::check_generated(root, &repo.config)?;
+    request.finish(&format!("Add {}", entry.name), &crate::pull_request::package_paths(&entry.name),
+        "Add the archive-derived package definition with immutable onboarding provenance. PR CI verifies checksums, metadata and one clean isolated build of the affected package.")
+    })
 }
 
 pub fn remove(
@@ -623,24 +617,17 @@ pub fn remove(
         versions.sort();
         versions.dedup();
     }
-    confirm(&format!("{} {name}. Affected maintained/published versions: {}.\n{}\nUpdate local metadata and catalog only; review and merge to publish.",
+    confirm(&format!("{} {name}\nVersions: {}\nAfter this PR is merged and published:\n{}\nAlready-installed copies are unaffected.\ncaur will validate the change, commit and push a separate branch, and create a pull request.\nNothing changes in the live repository yet.",
         if purge { "Purge" } else { "Disable" }, versions.join(", "),
-        if purge { "Remove all versions from the next active database and site; historical CI artifact retention is unchanged." }
-        else { "Stop updates and hide from the active catalog. Existing published binaries remain available." }), yes)?;
-    if purge && !yes {
-        crate::progress::prompt(&format!("Type {name} to confirm purge: "));
-        use std::io::Write;
-        std::io::stdout().flush()?;
-        let mut answer = String::new();
-        std::io::stdin().read_line(&mut answer)?;
-        if answer.trim() != name {
-            bail!("purge not confirmed; no changes applied");
-        }
-    }
+        if purge { "  Remove the package from the website and pacman repository.\n  Remove all downloadable versions and their signatures.\n  Old GitHub Actions artifacts are not deleted." }
+        else { "  Stop updates and hide the package from the website catalog.\n  Existing published binaries remain available." }), yes)?;
     crate::progress::action(
         "Checking generated documentation before updating local package metadata...",
     );
     templates_preflight(repo)?;
+    let request = crate::pull_request::Request::new(repo, "package/remove")?;
+    request.apply(|root| {
+    let repo = Managed::load_at(root, false)?;
     entry.enabled = false;
     entry.purge |= purge;
     config::write(
@@ -649,34 +636,13 @@ pub fn remove(
     )?;
     crate::progress::action("Regenerating the local package catalog and documentation...");
     crate::templates::regenerate(&repo.root, &repo.config)?;
-    crate::progress::summary(
-        &format!(
-            "{} {name}.",
-            if purge {
-                "Requested purge of"
-            } else {
-                "Disabled"
-            }
-        ),
-        &[("Metadata", &format!("packages/{name}/package.yaml"))],
-        &[
-            "No commit or push. Nothing published.",
-            if purge {
-                "Purge takes effect after review and merge; historical CI artifacts are unchanged."
-            } else {
-                "Updates disabled locally. Existing published binaries remain available."
-            },
-        ],
-        &[
-            &format!("Review {}.", crate::progress::highlight("git diff")),
-            &format!(
-                "Run {}.",
-                crate::progress::highlight("caur validate --build")
-            ),
-            "Commit the reviewed changes on a branch and open a pull request.",
-        ],
-    );
-    Ok(())
+    Managed::load_at(root, false)?;
+    crate::templates::check_generated(root, &repo.config)?;
+    request.finish(&format!("{} {name}", if purge { "Purge" } else { "Disable" }),
+        &crate::pull_request::package_paths(name),
+        if purge { "After merge and successful publication, remove all downloadable versions, signatures, pacman database entries and website catalog entries. Already-installed copies and old GitHub Actions artifacts are unaffected." }
+        else { "After merge and successful publication, stop updates and hide the package from the website catalog. Existing published binaries remain available." })
+    })
 }
 fn templates_preflight(repo: &Managed) -> Result<()> {
     crate::templates::check_generated(&repo.root, &repo.config)?;

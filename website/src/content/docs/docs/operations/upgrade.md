@@ -17,7 +17,7 @@ This reports the installed **CLI version**. Your managed repository's
 
 ```yaml
 schema_version: 1
-template_version: 2.0.0
+template_version: 2.1.0
 created_by: 1.0.0
 last_upgraded_by: 1.0.0
 ```
@@ -43,15 +43,19 @@ The proposed HTTPS hostname/path must match GitHub Pages metadata. API-only
 HTTP is informational; actual downloads remain HTTPS. The override does not
 alter DNS or GitHub settings and preserves unrelated YAML/comments.
 
-Template `2.0.0` is current. On a supported `1.1.0` baseline, this proposes
-`build-network-2.0.0`. On `1.0.0`, the path includes `archive-assets-1.1.0` first.
+Template `2.1.0` is current. A known `2.0.0` baseline gets `request-ci-2.1.0`,
+which builds only affected enabled packages in PR CI and avoids builds for
+disable/purge. On supported `1.1.0`, the path includes `build-network-2.0.0`;
+on `1.0.0`, it also includes `archive-assets-1.1.0` first.
 Legacy checkout/archive maintenance remains supported on 1.0.0/1.1.0 respectively.
 
-**Changed default:** all prepare/build/check/package stages have network access,
+**When upgrading from 1.x:** all prepare/build/check/package stages gain network access,
 including existing packages. Review this exposure before merging. Package schema
 3 accepts `build.network: false` or individual prepare/build/package booleans;
 omitted stages default true and check follows build. Existing schema 1/2 metadata
-stays unchanged, but its builds also become network-enabled.
+stays unchanged, but its builds also become network-enabled. Upgrading from 2.0.0
+preserves network policies. An already-current `--pages-url` change creates its
+own configuration/documentation PR; no URL change is a no-op.
 
 `--to VERSION` requests a template target, but does not make an unshipped
 migration available. Unsupported targets, downgrade requests, and missing
@@ -59,25 +63,28 @@ tested paths fail without changing files.
 
 ## 3. Follow an actual shipped migration
 
-Start with a clean working tree at the current remote default-branch commit.
-The migration checks the supported 1.0.0 or 1.1.0 executable-automation baselines by Git
+Start with a clean configured default branch. caur fetches and safely
+fast-forwards it, rejecting divergent or local-only commits.
+The migration checks supported 1.0.0, 1.1.0 or 2.0.0 executable-automation baselines by Git
 blob hash. Modified executable automation blocks it; preserve and reconcile those
-changes rather than overwriting them. Documentation differences do not block it.
+changes rather than overwriting them. The historical validation workflow must
+also match its known baseline. Documentation differences do not block it.
 
-After confirmation, caur creates `caur/upgrade/build-network-2.0.0` (or the
-combined ordered-migration branch from 1.0.0), replaces
+After confirmation, caur creates a uniquely named `caur/upgrade/…` branch in
+a separate worktree, replaces
 `.caur/automation.py`, preserves existing maintainer text and appends/updates a
 marked maintenance section, updates `.caur.yaml`, regenerates
 derived docs while preserving handwritten README content, validates, commits,
-pushes without force, and opens a reviewable PR. Existing schema-1/2 packages and
-workflows remain unchanged. Malformed optional maintainer-documentation markers
+pushes without force, and prints the reviewable PR URL. Existing package schemas
+remain unchanged; `validate.yml` gains operation-specific CI. Malformed optional maintainer-documentation markers
 warn and leave that file unchanged. No merge, deployment, signing-key or GitHub-settings
 change is implied.
 
 Review and merge that PR before onboarding archive packages. An unsuccessful
 migration retains its branch/files for inspection and does not automatically
 reset anything. Abandoning an unmerged branch leaves main and the published
-repository unchanged. Re-running on current 2.0.0 is a successful no-op.
+repository unchanged. The primary checkout stays on main, without pending
+migration changes. Re-running on current 2.1.0 is a successful no-op.
 
 Don't edit `template_version` merely to suppress a compatibility error or
 blindly replace the repository with newly generated files.

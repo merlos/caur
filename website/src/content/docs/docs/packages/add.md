@@ -24,12 +24,12 @@ assignments, and ambiguous definitions are unsupported. Automatic updates
 require source URLs deriving their version from `$pkgver` or `${pkgver}`.
 Do not try to fix rejection by disabling integrity checks.
 
-## 2. Work on a review branch
+## 2. Let caur create the request
 
-From the root of your managed repository, start with a clean working tree:
+From the root of your managed repository, start on a clean configured default
+branch (`main` by default), authenticated with `gh`:
 
 ```sh
-git switch -c add-example
 caur package add github-user/project-repo
 ```
 
@@ -115,7 +115,7 @@ current upstream recipe also needs reviewed bundled-source, dependency-
 fetch and license/LTO adjustments. caur does not silently rewrite application
 recipes or weaken architecture/integrity checks.
 
-## 3. Inspect the imported files
+## 3. Review the imported files in the PR
 
 ```text
 packages/example/
@@ -129,17 +129,17 @@ not continually mirror upstream PKGBUILD changes. `package.yaml` records
 provenance and update policy; `.SRCINFO` is derived metadata, not something to
 edit independently.
 
-```sh
-git diff
-caur validate --build
-```
-
 Review the full source, URLs, checksums, build logs, metadata, and generated
-documentation. Local validation can take time and needs Docker.
+documentation in the PR URL printed by caur. PR CI builds the affected package
+once; a duplicate local build is not required. On legacy templates, CI remains
+broader until the reviewed template 2.1.0 upgrade is merged.
 
 ## 4. Submit the reviewed change
 
-Commit and push only the files you reviewed, then open a pull request using
-your usual Git workflow. caur does not commit or push this change for you.
+caur has already committed, pushed and created the PR in a separate worktree.
+Your primary checkout stays clean on main; the request is not accepted state.
+Review the CI checks and merge. Publication is a separate workflow after merge.
+Dirty/divergent local state and conflicting pending requests are refused rather
+than overwritten or silently stacked.
 
 **Next:** [Validate and publish changes](../publish/).

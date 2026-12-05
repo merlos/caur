@@ -257,10 +257,13 @@ impl Managed {
         Self::load_inner(true)
     }
     fn load_inner(upgrade: bool) -> Result<Self> {
+        Self::load_at(&std::env::current_dir()?, upgrade)
+    }
+    pub fn load_at(directory: &Path, upgrade: bool) -> Result<Self> {
         crate::dependencies(&["git"])?;
-        let root = std::env::current_dir()?.canonicalize()?;
+        let root = directory.canonicalize()?;
         let git_root = PathBuf::from(
-            crate::command("git", &["rev-parse", "--show-toplevel"])
+            crate::command_at("git", &["rev-parse", "--show-toplevel"], &root)
                 .context("run this command at the root of a managed Git repository")?
                 .trim(),
         )
@@ -279,6 +282,7 @@ impl Managed {
         if version != semver::Version::parse(crate::TEMPLATE)?
             && version != semver::Version::parse("1.0.0")?
             && version != semver::Version::parse("1.1.0")?
+            && version != semver::Version::parse("2.0.0")?
             && !upgrade
         {
             bail!("template {version} is unsupported by this command; run caur upgrade or use an intermediate CLI for older template majors");
@@ -310,7 +314,7 @@ impl Managed {
                 }
                 let package: Package = read(&entry.path().join("package.yaml"))?;
                 package.validate()?;
-                if package.schema_version == 3 && metadata.template_version != crate::TEMPLATE {
+                if package.schema_version == 3 && version < semver::Version::parse("2.0.0")? {
                     bail!("package schema 3 requires template 2.0.0; run caur upgrade");
                 }
                 if package.source.release_archive.is_some() && metadata.template_version == "1.0.0"

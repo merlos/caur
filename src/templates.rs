@@ -2,7 +2,7 @@ use crate::{
     config::{self, Metadata, Repository},
     TEMPLATE, VERSION,
 };
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use std::{fs, path::Path};
 
 pub const START: &str = "<!-- caur:generated:start -->";
@@ -21,14 +21,19 @@ const NETWORK_BASELINES: &[&str] = &[
 
 fn migration_name(version: &str) -> &'static str {
     if version == "1.0.0" {
-        "archive-assets-1.1.0+build-network-2.0.0"
+        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0"
+    } else if version == "2.0.0" {
+        "request-ci-2.1.0"
     } else {
-        "build-network-2.0.0"
+        "build-network-2.0.0+request-ci-2.1.0"
     }
 }
 
 fn migration_preflight(repo: &config::Managed) -> Result<()> {
-    if !matches!(repo.metadata.template_version.as_str(), "1.0.0" | "1.1.0") {
+    if !matches!(
+        repo.metadata.template_version.as_str(),
+        "1.0.0" | "1.1.0" | "2.0.0"
+    ) {
         bail!(
             "no tested migration from {} to {}; no files changed",
             repo.metadata.template_version,
@@ -51,12 +56,29 @@ fn migration_preflight(repo: &config::Managed) -> Result<()> {
         let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
         let supported = if repo.metadata.template_version == "1.0.0" {
             actual.trim() == expected
-        } else {
+        } else if repo.metadata.template_version == "1.1.0" {
             NETWORK_BASELINES.contains(&actual.trim())
+        } else {
+            actual.trim() == "aec4164f5ed6174512ed6dd6d7fd0265cb71f2e5"
         };
         if !supported {
             bail!("{relative} differs from the supported {} baseline; preserve your edits and reconcile them before migration {}", repo.metadata.template_version, migration_name(&repo.metadata.template_version));
         }
+    }
+    for parent in [".github", ".github/workflows"] {
+        if !fs::symlink_metadata(repo.root.join(parent))?
+            .file_type()
+            .is_dir()
+        {
+            bail!("{parent} must be a real directory");
+        }
+    }
+    let workflow = repo.root.join(".github/workflows/validate.yml");
+    config::regular(&workflow)?;
+    let expected = include_str!("../templates/baselines/validate-2.0.0.yml")
+        .replace("@BRANCH@", &repo.config.github.default_branch);
+    if fs::read_to_string(&workflow)? != expected {
+        bail!("validate.yml differs from the supported baseline; preserve and reconcile your workflow edits before migration");
     }
     Ok(())
 }
@@ -68,6 +90,11 @@ fn apply_archive_migration(repo: &config::Managed) -> Result<()> {
 
 fn write_archive_migration(repo: &config::Managed) -> Result<()> {
     fs::write(repo.root.join(".caur/automation.py"), crate::AUTOMATION)?;
+    fs::write(
+        repo.root.join(".github/workflows/validate.yml"),
+        include_str!("../templates/validate.yml")
+            .replace("@BRANCH@", &repo.config.github.default_branch),
+    )?;
     let docs = repo.root.join("docs/maintainers.md");
     let parent = docs.parent().unwrap();
     match fs::symlink_metadata(parent) {
@@ -150,6 +177,13 @@ fn upgrade_prompt(
     } else {
         "Update repository.yaml with the proposed Pages URL."
     };
+    let network = if semver::Version::parse(current)
+        .is_ok_and(|v| v < semver::Version::new(2, 0, 0))
+    {
+        "  • Enable network access by default for prepare/build/package.\n    Review each package; schema 3 build.network can disable individual stages."
+    } else {
+        "  • Keep existing build network policies unchanged."
+    };
     format!(
         "Upgrade repository template: {current} → {proposed}
 
@@ -163,8 +197,8 @@ Local changes
   • Preserve your maintainer notes and add the new guidance.
   • Regenerate README and website content.
   • Validate the updated repository.
-  • Enable network access by default for prepare/build/package.
-    Review each package; schema 3 build.network can disable individual stages.
+  • Update validate.yml: build affected packages only; no removal builds.
+{network}
 
 Git and GitHub
   • Create migration branch: {branch}
@@ -194,35 +228,13 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
     let repo = &migration;
     crate::progress::action("Checking migration compatibility and local Git state...");
     migration_preflight(repo)?;
-    if !crate::command_at("git", &["status", "--porcelain"], &repo.root)?
-        .trim()
-        .is_empty()
-    {
-        bail!("upgrade requires a clean working tree; preserve and commit your changes first");
-    }
     let migration_id = migration_name(&repo.metadata.template_version);
     let branch = format!("caur/upgrade/{migration_id}");
     let branch = branch.as_str();
-    // Reject an existing branch instead of resetting it.
-    if crate::command_at(
-        "git",
-        &["show-ref", "--verify", &format!("refs/heads/{branch}")],
-        &repo.root,
-    )
-    .is_ok()
-    {
-        bail!("migration branch {branch} already exists; inspect/resume it manually");
-    }
     crate::progress::action(
         "Verifying GitHub authentication, repository identity and migration base...",
     );
     crate::github::verify(&repo.config)?;
-    let base = &repo.config.github.default_branch;
-    let local = crate::command_at("git", &["rev-parse", "HEAD"], &repo.root)?;
-    let remote = crate::github::api(&format!("repos/{}/commits/{base}", repo.config.slug()))?;
-    if remote["sha"].as_str() != Some(local.trim()) {
-        bail!("upgrade must start at the current remote default-branch commit");
-    }
     crate::confirm(
         &upgrade_prompt(
             &original.metadata.template_version,
@@ -233,90 +245,54 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
         ),
         yes,
     )?;
-    crate::progress::action("Creating the dedicated migration branch...");
-    crate::command_at("git", &["switch", "-c", branch], &repo.root)?;
-    if repo.config.github.pages_url != original.config.github.pages_url {
-        change_pages_url(&repo.root, &repo.config.github.pages_url)?;
+    let request = crate::pull_request::Request::new(original, &format!("upgrade/{migration_id}"))?;
+    request.apply(|root| {
+        let migration = config::Managed {
+            root: root.clone(),
+            metadata: repo.metadata.clone(),
+            config: config::read(&root.join("repository.yaml"))?,
+            packages: repo.packages.clone(),
+        };
+        // Preflight against the unchanged known baseline before applying the URL.
+        migration_preflight(&migration)?;
+        if repo.config.github.pages_url != original.config.github.pages_url {
+            change_pages_url(root, &repo.config.github.pages_url)?;
+        }
+        let migration = config::Managed { config: config::read(&root.join("repository.yaml"))?, ..migration };
+        crate::progress::action("Applying the migration and validating configuration/documentation...");
+        apply_archive_migration(&migration)?;
+        let updated = config::Managed::load_at(root, false)?;
+        check_generated(root, &updated.config)?;
+        let paths = [".caur/automation.py", ".github/workflows/validate.yml", "docs/maintainers.md",
+            ".caur.yaml", "repository.yaml", "README.md", "site/index.html", "site/packages.json"]
+            .map(String::from);
+        let network = if original.metadata.template_version == "2.0.0" { "Build network policies are unchanged." }
+            else { "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build." };
+        request.finish(&format!("Upgrade caur template to {TEMPLATE}"), &paths,
+            &format!("Migrations: {migration_id}. {network} Template 2.1.0 runs lightweight checks for removals and builds only affected packages in PR CI. Existing package metadata is preserved. DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic."))
+    })
+}
+
+pub fn pages_request(repo: &config::Managed, url: &str, yes: bool) -> Result<()> {
+    if url == repo.config.github.pages_url {
+        crate::progress::summary(
+            "Pages URL is already current.",
+            &[],
+            &["Nothing changed or published."],
+            &[],
+        );
+        return Ok(());
     }
-    crate::progress::action(
-        "Applying the reviewed template migration and regenerating documentation...",
-    );
-    apply_archive_migration(repo)
-        .context("migration failed; branch retained for inspection, no automatic rollback")?;
-    crate::progress::action("Validating the migrated repository in isolation...");
-    crate::automation(&["validate"], &repo.root)?;
-    crate::progress::action("Staging and committing the migration changes...");
-    crate::command_at(
-        "git",
-        &[
-            "add",
-            "--",
-            ".caur/automation.py",
-            "docs/maintainers.md",
-            ".caur.yaml",
-            "repository.yaml",
-            "README.md",
-            "site/index.html",
-            "site/packages.json",
-        ],
-        &repo.root,
-    )?;
-    crate::command_at(
-        "git",
-        &[
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-m",
-            &format!("Upgrade caur template to {TEMPLATE} ({migration_id})"),
-        ],
-        &repo.root,
-    )?;
-    crate::progress::action("Pushing the migration branch without force...");
-    crate::command_at(
-        "git",
-        &["push", "--set-upstream", "origin", branch],
-        &repo.root,
-    )?;
-    crate::progress::action("Opening the migration pull request for review...");
-    let body = format!("Migrations: {migration_id}. Template 2.0.0 enables build networking by default, including existing packages. Package schema 3 accepts boolean or prepare/build/package network policies; omitted stages default to true. check() follows build. Existing schema-1/2 metadata stays unchanged. Review network exposure and set explicit offline policies before merging if needed. No host home, Docker socket or secrets are passed to containers. Local schema/docs validation passed; clean builds, signing and live publication remain separate checks. To abandon before merging, retain or explicitly remove this branch; main and published files have not been changed.");
-    let output = crate::command_at(
-        "gh",
-        &[
-            "pr",
-            "create",
-            "--repo",
-            &repo.config.slug(),
-            "--base",
-            base,
-            "--head",
-            branch,
-            "--title",
-            &format!("Upgrade caur template to {TEMPLATE}"),
-            "--body",
-            &body,
-        ],
-        &repo.root,
-    )?;
-    crate::progress::summary(
-        &format!("Template {TEMPLATE} migration pull request opened."),
-        &[("Migration PR", output.trim()), ("Branch", branch)],
-        &[
-            "Migration changes committed and pushed; local schema/docs validation passed.",
-            "No automatic merge or deployment. DNS and GitHub Pages settings unchanged.",
-        ],
-        &[
-            "Review the migration diff, maintainer guidance and validation results.",
-            &format!(
-                "Run {} for clean, isolated builds.",
-                crate::progress::highlight("caur validate --build")
-            ),
-            "Merge only after review; signing and live publication remain separate checks.",
-        ],
-    );
-    Ok(())
+    crate::confirm(&format!("Update the configured Pages URL.\nCurrent: {}\nProposed: {url}\nRegenerate documentation, commit and push a separate branch, and create a pull request.\nDNS and GitHub Pages settings are unchanged. No automatic merge or deployment.", repo.config.github.pages_url), yes)?;
+    let request = crate::pull_request::Request::new(repo, "pages-url")?;
+    request.apply(|root| {
+        change_pages_url(root, url)?;
+        let updated = config::Managed::load_at(root, false)?;
+        regenerate(root, &updated.config)?;
+        check_generated(root, &updated.config)?;
+        request.finish("Update Pages URL", &["repository.yaml", "README.md", "site/index.html", "site/packages.json"].map(String::from),
+            &format!("Pages URL: {} → {url}. The proposed endpoint was verified with GitHub. Consumers must update their pacman Server URL after publication. DNS and GitHub Pages settings are not changed.", repo.config.github.pages_url))
+    })
 }
 
 pub fn scaffold(root: &Path, config: &Repository, public_key: &str) -> Result<()> {
@@ -678,7 +654,7 @@ mod tests {
         );
         crate::command_at("git", &["init", "-b", "main"], temp.path()).unwrap();
         let script = temp.path().join("check.py");
-        fs::write(&script, "import runpy\nm=runpy.run_path('.caur/automation.py',run_name='caur_test')\nc,p=m['load']()\nm['check_docs'](c,p)\n").unwrap();
+        fs::write(&script, "import runpy\nm=runpy.run_path('.caur/automation.py',run_name='caur_test')\nc,p=m['load']()\nm['check_docs'](c,p)\nm['check_definition_site'](c)\n").unwrap();
         crate::command_at("python3", &["check.py"], temp.path()).unwrap();
     }
 }

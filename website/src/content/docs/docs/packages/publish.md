@@ -6,7 +6,15 @@ description: Review package changes and follow the protected build, signing, and
 **Goal:** publish a reviewed repository change while preserving signature
 verification and credential isolation.
 
-## 1. Validate before submitting
+## 1. Review automatic validation
+
+Package add/remove and upgrades create PRs automatically. On template 2.1.0,
+PR CI checks configuration, generated catalog and public-key consistency.
+Add/update builds only affected packages; disable/purge checks selection without
+builds. Automation or build-workflow edits may affect all enabled packages.
+Review these checks in the PR; duplicate local builds are not required.
+
+For manually prepared changes or optional troubleshooting:
 
 From the managed repository:
 
@@ -39,8 +47,8 @@ and offline failures suggest explicit settings without automatically retrying.
 Existing repositories need a reviewed `caur upgrade`; updating the CLI alone
 does not replace their stored automation.
 
-Review diffs and logs. Commit and push the reviewed changes to a branch and open
-a PR. Maintenance commands do not do that for you.
+Review diffs and logs. Manual edits still need your own branch/commit/PR;
+caur add/remove/upgrade requests already include those steps.
 
 ## 2. Review and merge
 
@@ -49,6 +57,8 @@ successful `validate` check and review the diff yourself before merging into the
 protected default branch.
 
 A PR does not publish. Merging the reviewed change triggers `publish.yml`.
+Main records accepted configuration, not a guarantee of deployment: if
+publication fails, the live repository can still serve the previous state.
 Manual publication runs must also use the default branch and receive
 publication-environment authorization.
 

@@ -9,6 +9,12 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 
 - `src/`: Rust CLI, configuration validation, package management, GitHub
   operations, signing, and scaffold generation.
+- `src/pull_request.rs`: shared clean-default-branch preflight/lock, safe
+  fast-forward, isolated request worktrees, intended-file staging, pending-PR
+  conflict checks and automatic commit/push/PR summaries. Never force, stash or
+  discard user work; retain failed requests separately from accepted main.
+- `templates/baselines/validate-2.0.0.yml`: exact historical workflow compatibility
+  boundary for `request-ci-2.1.0`; never edit it to broaden migration acceptance.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.
@@ -115,7 +121,7 @@ Do not create duplicate `agents.md` or `specs.md` files.
   `packages/*/package.yaml`; do not introduce a global package registry.
 - Generated-output changes require an explicit template-version and migration
   decision under the specification. Do not invent historical migrations.
-- Current template **2.0.0** enables networking by default for all build stages.
+- Current template **2.1.0** preserves 2.0.0 networking defaults for all build stages.
   Package schema 3 adds optional `build.network` as a boolean or strict
   prepare/build/package mapping; omitted stages default true, check follows build.
   Schemas 1/2 remain accepted unchanged without explicit build settings.
@@ -130,6 +136,18 @@ Do not create duplicate `agents.md` or `specs.md` files.
   migration first. Upgrade confirmation must disclose the new network default.
   `tests/test_build_network.py` covers strict policy parsing and protocol/progress;
   `tests/test_docker.py` covers route changes, shell state, checks and artifacts.
+- `request-ci-2.1.0` fingerprints the known 2.0.0 automation and branch-rendered
+  historical validate workflow; older supported paths retain their prior gates.
+  New PR CI builds only affected enabled packages; disable/purge has no builds.
+  Git diff against an immutable base determines scope, not PR labels.
+  CLI add/remove/upgrade create PRs by default after a single confirmation.
+  Interactive purge does not ask for name typing; scripted exact-name guard stays.
+  Preserve configuration/publication distinction and the accepted default checkout.
+- `tests/test_maintenance.py`: real local Git/bare remotes and fake GitHub/container
+  tools exercise requests and fingerprinted migrations without network access.
+  Historical migration fixtures read the explicitly named Git blobs; keep them
+  available in test checkouts. `tests/test_pr_validation.py` verifies CI scope,
+  no-build removals and shared purge selection with isolated mocks.
 
 ## Security
 

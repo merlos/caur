@@ -5,6 +5,7 @@ mod initialization;
 mod interrupt;
 mod package;
 mod progress;
+mod pull_request;
 mod signing;
 mod templates;
 
@@ -18,7 +19,7 @@ use std::{
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const TEMPLATE: &str = "2.0.0";
+pub const TEMPLATE: &str = "2.1.0";
 pub const AUTOMATION: &str = include_str!("../templates/automation.py");
 
 #[derive(Parser)]
@@ -155,6 +156,8 @@ fn run() -> Result<()> {
         Commands::Package { command } => {
             progress::action("Loading managed repository and checking package definitions...");
             let repo = config::Managed::load()?;
+            let _maintenance = pull_request::Maintenance::start(&repo, None)?;
+            let repo = config::Managed::load()?;
             match command {
                 PackageCommands::Add {
                     github_repository,
@@ -236,6 +239,8 @@ fn run() -> Result<()> {
         Commands::Upgrade { to, pages_url } => {
             progress::action("Loading managed repository and checking template compatibility...");
             let repo = config::Managed::load_for_upgrade()?;
+            let _maintenance = pull_request::Maintenance::start(&repo, pages_url.as_deref())?;
+            let repo = config::Managed::load_for_upgrade()?;
             let target = to.unwrap_or_else(|| TEMPLATE.to_owned());
             let target_version = semver::Version::parse(&target)?;
             let current = semver::Version::parse(&repo.metadata.template_version)?;
@@ -247,7 +252,7 @@ fn run() -> Result<()> {
             }
             if current == target_version {
                 if pages_url.is_some() {
-                    bail!("template {target} is already current; change github.pages_url through a reviewed repository.yaml/documentation PR");
+                    return templates::pages_request(&repo, pages_url.as_deref().unwrap(), cli.yes);
                 }
                 progress::summary(
                     &format!("Template {target} is current; no changes or pull request needed."),

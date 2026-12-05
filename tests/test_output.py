@@ -11,7 +11,7 @@ import test_package_progress as progress_fixture
 BINARY = progress_fixture.BINARY
 
 EXTRA_FAKE = r'''
-import json, os, pathlib, sys
+import json, os, pathlib, sys, shutil
 tool = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 if os.environ.get("FIXTURE_DIAGNOSTICS"):
@@ -27,6 +27,30 @@ if os.environ.get("FIXTURE_DIAGNOSTICS"):
         print("Safe automation progress", file=sys.stderr, flush=True)
         if os.environ["CAUR_VERBOSE"] == "1":
             print("container-detail", file=sys.stderr, flush=True)
+if tool == "git" and "worktree" in args:
+    index = args.index("worktree")
+    if args[index + 1] == "add":
+        destination = pathlib.Path(args[-2])
+        shutil.copytree(os.environ["FIXTURE_ROOT"], destination, dirs_exist_ok=True)
+    else:
+        source = pathlib.Path(args[-1])
+        snapshot = pathlib.Path(os.environ["FIXTURE_SNAPSHOT"])
+        shutil.copytree(source, snapshot, dirs_exist_ok=True)
+        shutil.rmtree(source)
+    sys.exit(0)
+if tool == "git" and args[:1] in (["status"], ["ls-files"]):
+    root = pathlib.Path(os.getcwd())
+    original = pathlib.Path(os.environ["FIXTURE_ROOT"])
+    if root != original:
+        changed = [str(p.relative_to(root)) for p in root.rglob("*")
+                   if p.is_file() and not str(p.relative_to(root)).startswith((".git/", "tools/"))
+                   and (not (original / p.relative_to(root)).exists()
+                        or p.read_bytes() != (original / p.relative_to(root)).read_bytes())]
+        if args[0] == "status":
+            print("\n".join(" M " + p for p in changed))
+        else:
+            print("\0".join(changed), end="\0")
+    sys.exit(0)
 if tool == "git" and args == ["remote", "get-url", "origin"]:
     print("https://github.com/owner/repo")
     sys.exit(0)
@@ -40,6 +64,9 @@ if tool == "git" and os.environ.get("FIXTURE_UPGRADE"):
         print("a" * 40)
         sys.exit(0)
 if tool == "gh":
+    if args[:2] == ["pr", "list"]:
+        print("[]")
+        sys.exit(0)
     if args[:2] == ["pr", "create"]:
         print("https://github.com/owner/repo/pull/42")
         sys.exit(0)
@@ -93,7 +120,7 @@ class CommandOutput(unittest.TestCase):
         progress_fixture.PackageProgress.setUp(self)
         metadata = self.root / ".caur.yaml"
         metadata.write_text(metadata.read_text().replace("template_version: 1.1.0",
-                                                        "template_version: 2.0.0"))
+                                                        "template_version: 2.1.0"))
         for tool in ("git", "gh", "python3"):
             (self.root / "tools" / tool).write_text(
                 "#!/usr/bin/python3\n" + EXTRA_FAKE + progress_fixture.FAKE)
@@ -105,25 +132,45 @@ class CommandOutput(unittest.TestCase):
         (self.root / "templates/index.html.tmpl").write_text("Fixture")
         (self.root / "README.md").write_text(
             "<!-- caur:generated:start -->\nFixture\n<!-- caur:generated:end -->\n")
+        (self.root / ".github/workflows").mkdir(parents=True)
+        (self.root / ".github/workflows/validate.yml").write_text(
+            (progress_fixture.ROOT / "templates/baselines/validate-2.0.0.yml")
+            .read_text().replace("@BRANCH@", "main"))
         self.env["FIXTURE_REVIEW"] = "1"
+        import tempfile
+        self.snapshot = tempfile.TemporaryDirectory(prefix="caur-output-snapshot-")
+        self.addCleanup(self.snapshot.cleanup)
+        self.env["FIXTURE_SNAPSHOT"] = self.snapshot.name
 
     def run_command(self, args):
-        return subprocess.run([str(BINARY), *args], cwd=self.root, env=self.env,
-                              capture_output=True, text=True, timeout=10)
+        result = subprocess.run([str(BINARY), *args], cwd=self.root, env=self.env,
+                                capture_output=True, text=True, timeout=10)
+        # Fake acceptance between independent formatting cases, not real Git.
+        # Real checkout isolation is exercised by test_maintenance.py.
+        if result.returncode == 0 and args[:2] == ["package", "add"]:
+            import shutil
+            from pathlib import Path
+            for name in ("packages", "README.md", "site"):
+                source = Path(self.snapshot.name) / name
+                if source.is_dir():
+                    shutil.copytree(source, self.root / name, dirs_exist_ok=True)
+                else:
+                    shutil.copyfile(source, self.root / name)
+        return result
 
-    def test_package_add_and_disable_have_numbered_review_steps(self):
+    def test_package_add_and_disable_create_prs_with_numbered_review_steps(self):
         added = self.run_command(["package", "add", "owner/source", "--yes"])
         self.assertEqual(added.returncode, 0, added.stderr)
-        self.assertIn("Added fixture.\nPackage: fixture\n", added.stdout)
-        self.assertIn("No commit or push. Nothing published.", added.stdout)
-        self.assertIn("Next:\n1. Review the untrusted recipe, sources and git diff.", added.stdout)
-        self.assertIn("2. Run caur validate --build before committing.", added.stdout)
+        self.assertIn("Add fixture — pull request created.", added.stdout)
+        self.assertIn("Nothing published.", added.stdout)
+        self.assertIn("Next:\n1. Review the pull request and required CI checks, then merge.", added.stdout)
+        self.assertIn("Pull request: https://github.com/owner/repo/pull/42", added.stdout)
         self.assertNotIn('["any"]', added.stdout)
         disabled = self.run_command(["package", "remove", "fixture", "--yes"])
         self.assertEqual(disabled.returncode, 0, disabled.stderr)
-        self.assertIn("Disabled fixture.\nMetadata: packages/fixture/package.yaml", disabled.stdout)
+        self.assertIn("Disable fixture — pull request created.", disabled.stdout)
         self.assertIn("Existing published binaries remain available.", disabled.stdout)
-        self.assertIn("Next:\n1. Review git diff.\n2. Run caur validate --build.", disabled.stdout)
+        self.assertIn("Local checkout: main", disabled.stdout)
         self.assertNotIn("\x1b", added.stdout + added.stderr + disabled.stdout + disabled.stderr)
 
     def test_validation_and_current_template_summaries_are_accurate(self):
@@ -136,7 +183,7 @@ class CommandOutput(unittest.TestCase):
             self.assertNotIn("\x1b", result.stdout + result.stderr)
         result = self.run_command(["upgrade"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Template 2.0.0 is current", result.stdout)
+        self.assertIn("Template 2.1.0 is current", result.stdout)
         self.assertNotIn("Next:", result.stdout)
 
     def test_archive_summary_and_readable_metadata_lists(self):
@@ -145,8 +192,8 @@ class CommandOutput(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Patterns:\n  • source-*-arch.src.tar.gz\n  • *-arch*.tar.gz", result.stdout)
         self.assertIn("Architecture: x86_64, aarch64\nLicenses: MIT", result.stdout)
-        self.assertIn("Added fixture.\nPackage: fixture", result.stdout)
-        self.assertIn("2. Run caur validate --build before committing.", result.stdout)
+        self.assertIn("Add fixture — pull request created.", result.stdout)
+        self.assertNotIn("Run caur validate --build", result.stdout)
 
     def test_refresh_reports_dispatch_not_publication(self):
         result = self.run_command(["refresh", "--yes"])
@@ -232,30 +279,29 @@ class CommandOutput(unittest.TestCase):
         result = self.run_command([
             "package", "remove", "fixture", "--purge", "--yes", "--confirm-purge", "fixture"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Requested purge of fixture.", result.stdout)
+        self.assertIn("Purge fixture — pull request created.", result.stdout)
         self.assertIn("Nothing published.", result.stdout)
-        self.assertIn("historical CI artifacts are unchanged.", result.stdout)
-        self.assertIn("Next:\n1. Review git diff.", result.stdout)
+        self.assertIn("Old GitHub Actions artifacts are not deleted.", result.stdout)
+        self.assertIn("Next:\n1. Review the pull request", result.stdout)
 
     def test_migration_summary_distinguishes_pr_from_deployment(self):
         self.env["FIXTURE_UPGRADE"] = "1"
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.0.0", "1.0.0"))
+        metadata.write_text(metadata.read_text().replace("2.1.0", "1.0.0"))
         (self.root / ".caur").mkdir()
         (self.root / ".caur/automation.py").write_text("Fixture baseline")
         self.env["FIXTURE_DIAGNOSTICS"] = "1"
         result = self.run_command(["upgrade", "--yes", "--verbose"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Template 2.0.0 migration pull request opened.", result.stdout)
+        self.assertIn("Upgrade caur template to 2.1.0 — pull request created.", result.stdout)
         self.assertIn("Enable network access by default", result.stdout)
         self.assertIn("archive-assets-1.1.0+build-network-2.0.0", result.stdout)
-        self.assertIn("Migration PR: https://github.com/owner/repo/pull/42", result.stdout)
-        self.assertIn("Migration changes committed and pushed", result.stdout)
+        self.assertIn("Pull request: https://github.com/owner/repo/pull/42", result.stdout)
         self.assertIn("No automatic merge or deployment.", result.stdout)
-        self.assertIn("Next:\n1. Review the migration diff", result.stdout)
+        self.assertIn("Next:\n1. Review the pull request", result.stdout)
         self.assertIn("git-detail", result.stderr)
         self.assertIn("gh-detail", result.stderr)
-        self.assertIn("container-detail", result.stderr)
+        self.assertNotIn("container-detail", result.stderr)
         self.assertNotIn("fixture-sensitive-value", result.stdout + result.stderr)
         self.assertNotIn('"private"', result.stdout + result.stderr)
 
@@ -272,7 +318,7 @@ class CommandOutput(unittest.TestCase):
         for fingerprint in ("dd96591e324ca8b47aded998d68e535d8f009331",
                             "e58e7f277fc802fdf3f049c008cffab9c6679e86"):
             with self.subTest(fingerprint=fingerprint):
-                metadata.write_text(metadata.read_text().replace("2.0.0", "1.1.0"))
+                metadata.write_text(metadata.read_text().replace("2.1.0", "1.1.0"))
                 baseline.write_text("Fixture baseline")
                 self.env["FIXTURE_BASELINE"] = fingerprint
                 result = self.run_command(["upgrade", "--yes"])
@@ -280,8 +326,8 @@ class CommandOutput(unittest.TestCase):
                 self.assertIn("caur/upgrade/build-network-2.0.0", result.stdout)
                 self.assertIn("Enable network access by default", result.stdout)
                 self.assertEqual(package.read_text(), original)
-                self.assertIn("template_version: 2.0.0", metadata.read_text())
-        metadata.write_text(metadata.read_text().replace("2.0.0", "1.1.0"))
+                self.assertIn("template_version: 1.1.0", metadata.read_text())
+        metadata.write_text(metadata.read_text().replace("2.1.0", "1.1.0"))
         baseline.write_text("Maintainer work")
         self.env["FIXTURE_BASELINE"] = "0" * 40
         result = self.run_command(["upgrade", "--yes"])
