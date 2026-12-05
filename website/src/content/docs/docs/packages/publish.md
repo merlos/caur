@@ -18,7 +18,26 @@ caur validate --build
 The first checks repository schemas, supported definitions, metadata, and
 derived documentation. `--build` also regenerates metadata and performs clean
 isolated builds. Downloading declared sources and dependencies uses network
-access; the packaging phase runs offline.
+access. On template 2.0.0 all build stages also have network access by default.
+To restrict stages, change the package's `schema_version` to `3`, preserving all
+existing metadata, and add:
+
+```yaml
+build:
+  network:
+    prepare: true
+    build: false
+    package: false
+```
+
+Omitted stages default to `true`; `network: false` disables all three stages.
+`check()` follows `build`. Metadata inspection remains offline. Scripts can
+reach external and Docker-reachable local services when networking is enabled;
+no host home, Docker socket or secrets are passed to builds. Policies apply
+container-wide, including background tasks. Build output shows stage policies,
+and offline failures suggest explicit settings without automatically retrying.
+Existing repositories need a reviewed `caur upgrade`; updating the CLI alone
+does not replace their stored automation.
 
 Review diffs and logs. Commit and push the reviewed changes to a branch and open
 a PR. Maintenance commands do not do that for you.

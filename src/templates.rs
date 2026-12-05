@@ -2,11 +2,322 @@ use crate::{
     config::{self, Metadata, Repository},
     TEMPLATE, VERSION,
 };
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use std::{fs, path::Path};
 
 pub const START: &str = "<!-- caur:generated:start -->";
 pub const END: &str = "<!-- caur:generated:end -->";
+const MAINTENANCE_START: &str = "<!-- caur:archive-maintenance:start -->";
+const MAINTENANCE_END: &str = "<!-- caur:archive-maintenance:end -->";
+
+const ARCHIVE_MIGRATION: [(&str, &str); 1] = [(
+    ".caur/automation.py",
+    "3fa0d898a9082c0cc575a303d0626a2356646f16",
+)];
+const NETWORK_BASELINES: &[&str] = &[
+    "dd96591e324ca8b47aded998d68e535d8f009331",
+    "e58e7f277fc802fdf3f049c008cffab9c6679e86",
+];
+
+fn migration_name(version: &str) -> &'static str {
+    if version == "1.0.0" {
+        "archive-assets-1.1.0+build-network-2.0.0"
+    } else {
+        "build-network-2.0.0"
+    }
+}
+
+fn migration_preflight(repo: &config::Managed) -> Result<()> {
+    if !matches!(repo.metadata.template_version.as_str(), "1.0.0" | "1.1.0") {
+        bail!(
+            "no tested migration from {} to {}; no files changed",
+            repo.metadata.template_version,
+            TEMPLATE
+        );
+    }
+    // Documentation content is not an executable compatibility boundary.
+    // Regeneration repairs stale generated README content, preserving handwriting.
+    check_markers(&repo.root)?;
+    for (relative, expected) in ARCHIVE_MIGRATION {
+        let path = repo.root.join(relative);
+        let parent = path.parent().unwrap();
+        if !fs::symlink_metadata(parent)?.file_type().is_dir() {
+            bail!(
+                "migration parent {} must be a real directory",
+                parent.display()
+            );
+        }
+        config::regular(&path)?;
+        let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
+        let supported = if repo.metadata.template_version == "1.0.0" {
+            actual.trim() == expected
+        } else {
+            NETWORK_BASELINES.contains(&actual.trim())
+        };
+        if !supported {
+            bail!("{relative} differs from the supported {} baseline; preserve your edits and reconcile them before migration {}", repo.metadata.template_version, migration_name(&repo.metadata.template_version));
+        }
+    }
+    Ok(())
+}
+
+fn apply_archive_migration(repo: &config::Managed) -> Result<()> {
+    migration_preflight(repo)?;
+    write_archive_migration(repo)
+}
+
+fn write_archive_migration(repo: &config::Managed) -> Result<()> {
+    fs::write(repo.root.join(".caur/automation.py"), crate::AUTOMATION)?;
+    let docs = repo.root.join("docs/maintainers.md");
+    let parent = docs.parent().unwrap();
+    match fs::symlink_metadata(parent) {
+        Ok(metadata) if metadata.file_type().is_dir() => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => fs::create_dir(parent)?,
+        _ => bail!("{} must be a real directory", parent.display()),
+    }
+    let previous = match fs::symlink_metadata(&docs) {
+        Ok(_) => {
+            config::regular(&docs)?;
+            fs::read_to_string(&docs)?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    fs::write(&docs, maintenance_documentation(&previous))?;
+    let mut metadata = repo.metadata.clone();
+    metadata.template_version = TEMPLATE.into();
+    metadata.last_upgraded_by = VERSION.into();
+    config::write(&repo.root.join(".caur.yaml"), &metadata)?;
+    regenerate(&repo.root, &repo.config)?;
+    Ok(())
+}
+
+fn maintenance_documentation(previous: &str) -> String {
+    let template = include_str!("../templates/maintainers.md");
+    let section = template
+        .split_once(MAINTENANCE_START)
+        .unwrap()
+        .1
+        .split_once(MAINTENANCE_END)
+        .unwrap()
+        .0
+        .trim();
+    let starts = previous.matches(MAINTENANCE_START).count();
+    let ends = previous.matches(MAINTENANCE_END).count();
+    if starts == 0 && ends == 0 {
+        return format!("{previous}\n\n{MAINTENANCE_START}\n{section}\n{MAINTENANCE_END}\n");
+    }
+    if starts == 1 && ends == 1 {
+        let start = previous.find(MAINTENANCE_START).unwrap() + MAINTENANCE_START.len();
+        let end = previous.find(MAINTENANCE_END).unwrap();
+        if start <= end {
+            return format!("{}\n{section}\n{}", &previous[..start], &previous[end..]);
+        }
+    }
+    // Do not make handwritten documentation or malformed optional markers a gate.
+    crate::progress::warning("Warning: maintainer documentation markers are ambiguous; preserved the file unchanged. See the current caur archive/upgrade guide.");
+    previous.to_owned()
+}
+
+fn change_pages_url(root: &Path, value: &str) -> Result<()> {
+    let path = root.join("repository.yaml");
+    config::regular(&path)?;
+    let previous = fs::read_to_string(&path)?;
+    let expression = regex::Regex::new(r"(?m)^([ \t]+pages_url:[ \t]*)([^\n]*)$")?;
+    if expression.captures_iter(&previous).count() != 1 {
+        bail!("repository.yaml must have one literal indented pages_url field; update its URL manually in a reviewed PR");
+    }
+    let updated = expression.replace(&previous, |capture: &regex::Captures<'_>| {
+        let comment = capture[2]
+            .split_once('#')
+            .map(|(_, comment)| format!(" #{comment}"))
+            .unwrap_or_default();
+        format!("{}{value}{comment}", &capture[1])
+    });
+    fs::write(path, updated.as_bytes())?;
+    Ok(())
+}
+
+fn upgrade_prompt(
+    current: &str,
+    proposed: &str,
+    current_url: &str,
+    proposed_url: &str,
+    branch: &str,
+) -> String {
+    let url_change = if current_url == proposed_url {
+        "Keep the Pages URL in repository.yaml unchanged."
+    } else {
+        "Update repository.yaml with the proposed Pages URL."
+    };
+    format!(
+        "Upgrade repository template: {current} → {proposed}
+
+Pages URL
+  Current:  {current_url}
+  Proposed: {proposed_url}
+
+Local changes
+  • Update .caur/automation.py and .caur.yaml.
+  • {url_change}
+  • Preserve your maintainer notes and add the new guidance.
+  • Regenerate README and website content.
+  • Validate the updated repository.
+  • Enable network access by default for prepare/build/package.
+    Review each package; schema 3 build.network can disable individual stages.
+
+Git and GitHub
+  • Create migration branch: {branch}
+  • Commit and push the changes without force.
+  • Open a pull request for your review.
+
+No automatic merge or deployment.
+DNS and GitHub Pages settings will not be changed.
+"
+    )
+}
+
+pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -> Result<()> {
+    // Build a proposed configuration in memory; write only after confirmation
+    // and on the dedicated migration branch.
+    let mut settings: Repository = serde_yaml::from_str(&serde_yaml::to_string(&original.config)?)?;
+    if let Some(url) = pages_url {
+        settings.github.pages_url = url.into();
+        settings.validate()?;
+    }
+    let migration = config::Managed {
+        root: original.root.clone(),
+        metadata: original.metadata.clone(),
+        config: settings,
+        packages: original.packages.clone(),
+    };
+    let repo = &migration;
+    crate::progress::action("Checking migration compatibility and local Git state...");
+    migration_preflight(repo)?;
+    if !crate::command_at("git", &["status", "--porcelain"], &repo.root)?
+        .trim()
+        .is_empty()
+    {
+        bail!("upgrade requires a clean working tree; preserve and commit your changes first");
+    }
+    let migration_id = migration_name(&repo.metadata.template_version);
+    let branch = format!("caur/upgrade/{migration_id}");
+    let branch = branch.as_str();
+    // Reject an existing branch instead of resetting it.
+    if crate::command_at(
+        "git",
+        &["show-ref", "--verify", &format!("refs/heads/{branch}")],
+        &repo.root,
+    )
+    .is_ok()
+    {
+        bail!("migration branch {branch} already exists; inspect/resume it manually");
+    }
+    crate::progress::action(
+        "Verifying GitHub authentication, repository identity and migration base...",
+    );
+    crate::github::verify(&repo.config)?;
+    let base = &repo.config.github.default_branch;
+    let local = crate::command_at("git", &["rev-parse", "HEAD"], &repo.root)?;
+    let remote = crate::github::api(&format!("repos/{}/commits/{base}", repo.config.slug()))?;
+    if remote["sha"].as_str() != Some(local.trim()) {
+        bail!("upgrade must start at the current remote default-branch commit");
+    }
+    crate::confirm(
+        &upgrade_prompt(
+            &original.metadata.template_version,
+            TEMPLATE,
+            &original.config.github.pages_url,
+            &repo.config.github.pages_url,
+            branch,
+        ),
+        yes,
+    )?;
+    crate::progress::action("Creating the dedicated migration branch...");
+    crate::command_at("git", &["switch", "-c", branch], &repo.root)?;
+    if repo.config.github.pages_url != original.config.github.pages_url {
+        change_pages_url(&repo.root, &repo.config.github.pages_url)?;
+    }
+    crate::progress::action(
+        "Applying the reviewed template migration and regenerating documentation...",
+    );
+    apply_archive_migration(repo)
+        .context("migration failed; branch retained for inspection, no automatic rollback")?;
+    crate::progress::action("Validating the migrated repository in isolation...");
+    crate::automation(&["validate"], &repo.root)?;
+    crate::progress::action("Staging and committing the migration changes...");
+    crate::command_at(
+        "git",
+        &[
+            "add",
+            "--",
+            ".caur/automation.py",
+            "docs/maintainers.md",
+            ".caur.yaml",
+            "repository.yaml",
+            "README.md",
+            "site/index.html",
+            "site/packages.json",
+        ],
+        &repo.root,
+    )?;
+    crate::command_at(
+        "git",
+        &[
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-m",
+            &format!("Upgrade caur template to {TEMPLATE} ({migration_id})"),
+        ],
+        &repo.root,
+    )?;
+    crate::progress::action("Pushing the migration branch without force...");
+    crate::command_at(
+        "git",
+        &["push", "--set-upstream", "origin", branch],
+        &repo.root,
+    )?;
+    crate::progress::action("Opening the migration pull request for review...");
+    let body = format!("Migrations: {migration_id}. Template 2.0.0 enables build networking by default, including existing packages. Package schema 3 accepts boolean or prepare/build/package network policies; omitted stages default to true. check() follows build. Existing schema-1/2 metadata stays unchanged. Review network exposure and set explicit offline policies before merging if needed. No host home, Docker socket or secrets are passed to containers. Local schema/docs validation passed; clean builds, signing and live publication remain separate checks. To abandon before merging, retain or explicitly remove this branch; main and published files have not been changed.");
+    let output = crate::command_at(
+        "gh",
+        &[
+            "pr",
+            "create",
+            "--repo",
+            &repo.config.slug(),
+            "--base",
+            base,
+            "--head",
+            branch,
+            "--title",
+            &format!("Upgrade caur template to {TEMPLATE}"),
+            "--body",
+            &body,
+        ],
+        &repo.root,
+    )?;
+    crate::progress::summary(
+        &format!("Template {TEMPLATE} migration pull request opened."),
+        &[("Migration PR", output.trim()), ("Branch", branch)],
+        &[
+            "Migration changes committed and pushed; local schema/docs validation passed.",
+            "No automatic merge or deployment. DNS and GitHub Pages settings unchanged.",
+        ],
+        &[
+            "Review the migration diff, maintainer guidance and validation results.",
+            &format!(
+                "Run {} for clean, isolated builds.",
+                crate::progress::highlight("caur validate --build")
+            ),
+            "Merge only after review; signing and live publication remain separate checks.",
+        ],
+    );
+    Ok(())
+}
 
 pub fn scaffold(root: &Path, config: &Repository, public_key: &str) -> Result<()> {
     config::write(
@@ -170,6 +481,163 @@ pub fn regenerate(root: &Path, config: &Repository) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrade_prompt_separates_urls_local_changes_and_remote_effects() {
+        let prompt = upgrade_prompt(
+            "1.0.0",
+            "1.1.0",
+            "https://merlos.github.io/caur-repo",
+            "https://www.merlos.org/caur-repo",
+            "caur/upgrade/archive-assets-1.1.0",
+        );
+        assert!(prompt.starts_with("Upgrade repository template: 1.0.0 → 1.1.0\n"));
+        assert!(prompt.contains("\nPages URL\n  Current:  https://merlos.github.io/caur-repo\n  Proposed: https://www.merlos.org/caur-repo\n"));
+        assert!(prompt.contains("\nLocal changes\n  • Update .caur/automation.py and .caur.yaml."));
+        assert!(prompt.contains("  • Update repository.yaml with the proposed Pages URL."));
+        assert!(prompt.contains(
+            "\nGit and GitHub\n  • Create migration branch: caur/upgrade/archive-assets-1.1.0\n"
+        ));
+        assert!(prompt.contains("No automatic merge or deployment.\nDNS and GitHub Pages settings will not be changed.\n"));
+        assert!(!prompt.contains("Continue?")); // The common confirmation helper adds this once.
+    }
+    #[test]
+    fn upgrade_prompt_does_not_claim_an_unchanged_url_will_be_modified() {
+        let prompt = upgrade_prompt(
+            "1.0.0",
+            "1.1.0",
+            "https://owner.github.io/repo",
+            "https://owner.github.io/repo",
+            "migration-branch",
+        );
+        assert!(prompt.contains("Keep the Pages URL in repository.yaml unchanged."));
+        assert!(!prompt.contains("Update repository.yaml with the proposed Pages URL."));
+    }
+    #[test]
+    fn pages_url_change_preserves_other_configuration_and_comments() {
+        let temp = tempfile::tempdir().unwrap();
+        let previous = "# custom configuration\ngithub:\n  owner: owner\n  pages_url: 'https://owner.github.io/repo' # keep this\nrepository:\n  database_name: repo\n";
+        fs::write(temp.path().join("repository.yaml"), previous).unwrap();
+        change_pages_url(temp.path(), "https://packages.example.org/repo").unwrap();
+        assert_eq!(
+            fs::read_to_string(temp.path().join("repository.yaml")).unwrap(),
+            previous.replace(
+                "'https://owner.github.io/repo'",
+                "https://packages.example.org/repo"
+            )
+        );
+    }
+    #[test]
+    fn migration_renders_custom_domain_consumer_urls() {
+        let (_temp, mut repo) = migration_fixture();
+        repo.config.github.pages_url = "https://www.merlos.org/caur-repo".into();
+        change_pages_url(&repo.root, &repo.config.github.pages_url).unwrap();
+        write_archive_migration(&repo).unwrap();
+        let settings: Repository = config::read(&repo.root.join("repository.yaml")).unwrap();
+        assert_eq!(settings.github.pages_url, repo.config.github.pages_url);
+        let readme = fs::read_to_string(repo.root.join("README.md")).unwrap();
+        assert!(readme.contains("Server = https://www.merlos.org/caur-repo"));
+        assert!(readme.contains("https://www.merlos.org/caur-repo/repository-signing-key.asc"));
+    }
+    fn migration_fixture() -> (tempfile::TempDir, config::Managed) {
+        let temp = tempfile::tempdir().unwrap();
+        let settings = Repository::new("owner", "repo", &"A".repeat(40));
+        scaffold(temp.path(), &settings, "public key fixture").unwrap();
+        crate::command_at("git", &["init", "-b", "main"], temp.path()).unwrap();
+        let metadata = Metadata {
+            schema_version: 1,
+            template_version: "1.0.0".into(),
+            created_by: "1.0.0".into(),
+            last_upgraded_by: "1.0.0".into(),
+        };
+        config::write(&temp.path().join(".caur.yaml"), &metadata).unwrap();
+        let repo = config::Managed {
+            root: temp.path().into(),
+            metadata,
+            config: settings,
+            packages: vec![],
+        };
+        (temp, repo)
+    }
+    #[test]
+    fn archive_migration_writes_idempotently_and_preserves_handwritten_docs() {
+        let (_temp, repo) = migration_fixture();
+        let readme = repo.root.join("README.md");
+        fs::write(
+            &readme,
+            format!(
+                "Custom introduction\n{}\nCustom footer\n",
+                fs::read_to_string(&readme).unwrap()
+            ),
+        )
+        .unwrap();
+        write_archive_migration(&repo).unwrap();
+        let first = fs::read_to_string(&readme).unwrap();
+        assert!(first.starts_with("Custom introduction\n"));
+        assert!(first.ends_with("Custom footer\n"));
+        let metadata: Metadata = config::read(&repo.root.join(".caur.yaml")).unwrap();
+        assert_eq!(metadata.template_version, TEMPLATE);
+        assert_eq!(metadata.created_by, "1.0.0");
+        assert_eq!(
+            fs::read_to_string(repo.root.join(".caur/automation.py")).unwrap(),
+            crate::AUTOMATION
+        );
+        write_archive_migration(&repo).unwrap();
+        assert_eq!(first, fs::read_to_string(&readme).unwrap());
+    }
+    #[test]
+    fn maintenance_documentation_accepts_older_and_custom_text() {
+        for previous in [
+            "# Maintainer notes\n\ncaur package add owner/project\n",
+            "# My custom instructions\n\nKeep these bytes.\n\n",
+            "",
+        ] {
+            let updated = maintenance_documentation(previous);
+            assert!(updated.starts_with(previous));
+            assert_eq!(updated.matches(MAINTENANCE_START).count(), 1);
+            assert!(updated.contains("## Template 1.1.0 maintenance"));
+            assert_eq!(maintenance_documentation(&updated), updated);
+        }
+    }
+    #[test]
+    fn malformed_optional_documentation_markers_preserve_text_without_blocking() {
+        for previous in [
+            format!("custom\n{MAINTENANCE_START}\nunclosed"),
+            format!("{MAINTENANCE_END}\ncustom\n{MAINTENANCE_START}"),
+            format!("{MAINTENANCE_START}\n{MAINTENANCE_START}\n{MAINTENANCE_END}"),
+        ] {
+            assert_eq!(maintenance_documentation(&previous), previous);
+        }
+    }
+    #[test]
+    fn migration_preserves_custom_maintainer_documentation_and_handles_missing_file() {
+        let (_temp, repo) = migration_fixture();
+        let docs = repo.root.join("docs/maintainers.md");
+        let original = "# My repository\n\ncaur package add owner/project\nCustom instructions.\n";
+        fs::write(&docs, original).unwrap();
+        write_archive_migration(&repo).unwrap();
+        let first = fs::read_to_string(&docs).unwrap();
+        assert!(first.starts_with(original));
+        write_archive_migration(&repo).unwrap();
+        assert_eq!(fs::read_to_string(&docs).unwrap(), first);
+        fs::remove_file(&docs).unwrap();
+        write_archive_migration(&repo).unwrap();
+        assert!(fs::read_to_string(&docs)
+            .unwrap()
+            .contains("## Template 1.1.0 maintenance"));
+    }
+    #[test]
+    fn archive_migration_refuses_nonbaseline_files_without_overwriting() {
+        let (_temp, repo) = migration_fixture();
+        let path = repo.root.join(".caur/automation.py");
+        fs::write(&path, "maintainer work\n").unwrap();
+        assert!(apply_archive_migration(&repo)
+            .unwrap_err()
+            .to_string()
+            .contains("differs"));
+        assert_eq!(fs::read_to_string(path).unwrap(), "maintainer work\n");
+        let metadata: Metadata = config::read(&repo.root.join(".caur.yaml")).unwrap();
+        assert_eq!(metadata.template_version, "1.0.0");
+    }
     #[test]
     fn maintainer_documentation_describes_secure_prompts() {
         let docs = include_str!("../templates/maintainers.md");

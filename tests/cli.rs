@@ -262,3 +262,18 @@ fn maintenance_still_accepts_global_yes_in_every_position() {
         assert!(!error.contains("does not support --yes"), "{error}");
     }
 }
+
+#[test]
+fn package_add_reports_activity_before_repository_validation() {
+    let root = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_caur"))
+        .args(["package", "add", "merlos/agenthub"])
+        .current_dir(root.path())
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8(output.stdout)
+        .unwrap()
+        .starts_with("Loading managed repository and checking package definitions...\n"));
+}
