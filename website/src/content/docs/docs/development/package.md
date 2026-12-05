@@ -96,12 +96,12 @@ self-hosting mechanism and no automatic AUR submission.
 
 ## Automated releases in merlos/caur
 
-The release workflow runs on pushed **annotated** `vX.Y.Z` tags. The version
+The release workflow runs on pushed **lightweight or annotated** `vX.Y.Z` tags. The version
 must exactly match `Cargo.toml`, and the tagged commit must already belong to
 `main`. Merge the version change and review the commit before tagging:
 
 ```sh
-git tag -a v0.1.0 COMMIT_ON_MAIN -m 'Release caur 0.1.0'
+git tag v0.1.0 COMMIT_ON_MAIN
 git push origin v0.1.0
 ```
 

@@ -1036,7 +1036,7 @@ separately published vendored source asset using a `$pkgver`-derived URL and
 checksums its exact bytes. Both archives are required release assets.
 
 `.github/workflows/release.yml` publishes only in `merlos/caur`, on pushed
-annotated `vX.Y.Z` tags whose stable numeric version matches `Cargo.toml` and
+lightweight or annotated `vX.Y.Z` tags whose stable numeric version matches `Cargo.toml` and
 whose peeled commit equals the event commit and belongs to `main`. It checks
 Rust MSRV tests and Python regressions, generates outputs twice and compares
 their bytes, validates archive safety/layout and package metadata using caur's

@@ -42,7 +42,7 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   container: Rust unit tests need Git and the embedded Python automation's YAML
   import even when makepkg uses `--nodeps`.
 - `.github/workflows/test.yml`: this project's CI.
-- `.github/workflows/release.yml`: annotated `vX.Y.Z` releases in `merlos/caur`;
+- `.github/workflows/release.yml`: lightweight or annotated `vX.Y.Z` releases in `merlos/caur`;
   requires Cargo version equality and main ancestry, separates read-only build
   from write-only publication responsibility, publishes both vendored sources
   and stable-root `-arch.src.tar.gz` bundles without overwriting release assets.

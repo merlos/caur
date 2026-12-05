@@ -505,12 +505,12 @@ for the full procedure.
 
 ### Automated tagged releases
 
-In `merlos/caur`, `.github/workflows/release.yml` publishes when an **annotated**
+In `merlos/caur`, `.github/workflows/release.yml` publishes when a **lightweight or annotated**
 `vX.Y.Z` tag is pushed. The tag must match `Cargo.toml` and point to a commit
 already on `main`. After merging the version change and reviewing the commit:
 
 ```sh
-git tag -a v0.1.0 COMMIT_ON_MAIN -m 'Release caur 0.1.0'
+git tag v0.1.0 COMMIT_ON_MAIN
 git push origin v0.1.0
 ```
 

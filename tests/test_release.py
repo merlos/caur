@@ -3,7 +3,9 @@ import hashlib
 import importlib.util
 import contextlib
 import io
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -163,6 +165,58 @@ class ReleaseTests(unittest.TestCase):
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_tag_validation_accepts_both_types_and_preserves_security_checks(self):
+        workflow = yaml.load((ROOT / ".github/workflows/release.yml").read_text(),
+                             Loader=yaml.BaseLoader)
+        step = next(step for step in workflow["jobs"]["build"]["steps"]
+                    if step.get("name") == "Validate release tag and reviewed ancestry")
+        for tag_type in ("lightweight", "annotated"):
+            with self.subTest(tag_type=tag_type), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null",
+                           GIT_AUTHOR_NAME="Release fixture", GIT_AUTHOR_EMAIL="fixture@example.com",
+                           GIT_COMMITTER_NAME="Release fixture",
+                           GIT_COMMITTER_EMAIL="fixture@example.com")
+
+                def git(*args):
+                    return subprocess.run(["git", *args], cwd=root, env=env, check=True,
+                                          capture_output=True, text=True).stdout.strip()
+
+                git("init", "-b", "main")
+                (root / "Cargo.toml").write_text('[package]\nversion = "0.1.0"\n')
+                (root / "packaging").mkdir()
+                (root / "packaging/release.py").write_text(
+                    (ROOT / "packaging/release.py").read_text())
+                git("add", ".")
+                git("-c", "commit.gpgsign=false", "commit", "-m", "Reviewed release")
+                reviewed = git("rev-parse", "HEAD")
+                git("update-ref", "refs/remotes/origin/main", reviewed)
+
+                def tag(name):
+                    if tag_type == "annotated":
+                        git("-c", "tag.gpgsign=false", "tag", "-a", name, "-m", name)
+                    else:
+                        git("tag", "--no-sign", name)
+
+                tag("v0.1.0")
+                tag("v0.1.1")
+
+                def validate(name, sha):
+                    return subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root,
+                                          env=dict(env, RELEASE_TAG=name, GITHUB_SHA=sha),
+                                          capture_output=True, text=True)
+
+                result = validate("v0.1.0", reviewed)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotEqual(validate("v0.1.1", reviewed).returncode, 0)
+                git("-c", "commit.gpgsign=false", "commit", "--allow-empty",
+                    "-m", "Unreviewed commit")
+                unreviewed = git("rev-parse", "HEAD")
+                self.assertNotEqual(validate("v0.1.0", unreviewed).returncode, 0)
+                git("tag", "-d", "v0.1.0")
+                tag("v0.1.0")
+                self.assertNotEqual(validate("v0.1.0", unreviewed).returncode, 0)
+
     def test_trigger_security_and_publication_order(self):
         workflow = yaml.load((ROOT / ".github/workflows/release.yml").read_text(),
                              Loader=yaml.BaseLoader)
@@ -182,7 +236,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
                     self.assertRegex(step["uses"], r"^[\w/-]+@[0-9a-f]{40}$")
         commands = "\n".join(step.get("run", "") for step in build["steps"])
         self.assertIn("git merge-base --is-ancestor", commands)
-        self.assertIn('test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag', commands)
+        self.assertIn('test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"',
+                      commands)
         self.assertIn("cargo +1.80.0 test --locked", commands)
         self.assertIn("packaging/validate_release.py", commands)
         publish_command = publish["steps"][-1]["run"]
