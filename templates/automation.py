@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""caur template 2.1.0 automation. Only this file and templates are generated.
+"""caur template 2.3.0 automation. Only this file and templates are generated.
 
 Untrusted package shell code runs exclusively in disposable Arch containers.
 Signing never invokes PKGBUILD code. Secrets are never passed to containers.
@@ -336,12 +336,21 @@ def subset(text, info):
 
 def load():
     metadata = document(".caur.yaml", ("schema_version", "template_version", "created_by", "last_upgraded_by"))
-    if metadata["template_version"] not in ("1.0.0", "1.1.0", "2.0.0", "2.1.0"):
+    if metadata["template_version"] not in ("1.0.0", "1.1.0", "2.0.0", "2.1.0", "2.2.0", "2.3.0"):
         fail("unsupported template; run caur upgrade with a compatible CLI")
     for key in ("created_by", "last_upgraded_by"):
         if not isinstance(metadata[key], str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][\w.+-]+)?", metadata[key]):
             fail(f"{key} must be a semantic version")
-    config = document("repository.yaml", ("schema_version", "github", "repository", "updates", "retention", "signing"))
+    config = document("repository.yaml", ("schema_version", "github", "repository", "updates", "retention", "signing"), ("website",), (1, 2))
+    if config["schema_version"] == 1:
+        if "website" in config:
+            fail("repository schema 1 does not support website settings")
+    else:
+        if "website" not in config:
+            fail("repository schema 2 requires website settings")
+        exact(config["website"], ("style",))
+        if config["website"]["style"] not in ("modern", "tui", "minimalist", "html"):
+            fail("invalid website style")
     exact(config["github"], ("owner", "repository", "default_branch", "pages_url"))
     gh = config["github"]
     slug(f'{gh["owner"]}/{gh["repository"]}')
@@ -370,7 +379,7 @@ def load():
         if directory.is_symlink() or not directory.is_dir():
             fail(f"unexpected package path {directory}")
         entry = document(directory / "package.yaml", ("schema_version", "name", "source", "updates", "enabled"), ("purge", "build"), (1, 2, 3))
-        if entry["schema_version"] == 3 and metadata["template_version"] not in ("2.0.0", "2.1.0"):
+        if entry["schema_version"] == 3 and metadata["template_version"] not in ("2.0.0", "2.1.0", "2.2.0", "2.3.0"):
             fail("package schema 3 requires template 2.0.0; run caur upgrade")
         if "build" in entry and entry["schema_version"] != 3:
             fail("build settings require package schema 3 and template 2.0.0")
@@ -384,7 +393,7 @@ def load():
         if entry["schema_version"] != 3 and (entry["schema_version"] == 2) != ("release_archive" in source):
             fail("package schema 2 requires release_archive; checkout imports use schema 1")
         if "release_archive" in source:
-            if metadata["template_version"] not in ("1.1.0", "2.0.0", "2.1.0"):
+            if metadata["template_version"] not in ("1.1.0", "2.0.0", "2.1.0", "2.2.0", "2.3.0"):
                 fail("release-archive packages require template 1.1.0; run caur upgrade")
             archive_policy(source["release_archive"])
         slug(source["repository"])
@@ -449,7 +458,7 @@ def arch(directory, *, network=True):
     directory = Path(directory).resolve()
     identity = builder_identity_setup(os.getuid(), os.getgid())
     progress("Starting an isolated Arch container (the image may need downloading)...")
-    container = run(["docker", "run", "-d", "--rm", "--init", "--cap-drop=ALL",
+    container = run(["docker", "run", "-d", "--rm", "--cap-drop=ALL",
                      "--cap-add=CHOWN", "--cap-add=SETUID", "--cap-add=SETGID",
                      "--cap-add=DAC_OVERRIDE", "--cap-add=FOWNER",
                      "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=6g",
@@ -1017,6 +1026,24 @@ After this setup, `yay` and `paru` use the same binary repository through pacman
 """
 
 
+def website_style(config):
+    return config.get("website", {}).get("style", "modern")
+
+
+def selected_style(config):
+    return regular(Path("templates/styles") / f"{website_style(config)}.css").read_text()
+
+
+def setup_script(config):
+    template = regular("templates/setup.sh.tmpl").read_text()
+    values = {"database": config["repository"]["database_name"],
+              "pages_url": config["github"]["pages_url"],
+              "fingerprint": config["signing"]["fingerprint"]}
+    for key, value in values.items():
+        template = template.replace("{{" + key + "}}", value)
+    return template
+
+
 def markdown_html(text):
     """Small, safe renderer for generated setup text; supports code and paragraphs."""
     output, paragraph, code = [], [], None
@@ -1075,8 +1102,11 @@ def check_docs(config, packages):
             if not re.fullmatch(r"[^@]+@[a-f0-9]{40}", action):
                 fail(f"third-party action must use an immutable commit: {action}")
     template = regular("templates/index.html.tmpl").read_text()
-    if "<script" in template.lower():
-        fail("catalog must work without JavaScript")
+    if template.lower().count("<script>") != 1 or template.lower().count("</script>") != 1 or re.search(r"<script\s+[^>]*src=", template, re.I):
+        fail("catalog must contain exactly one reviewed inline progressive-enhancement script")
+    regular("templates/setup.sh.tmpl")
+    for style in ("modern", "tui", "minimalist", "html"):
+        regular(Path("templates/styles") / f"{style}.css")
 
 
 def validate(do_build, only_missing=False):
@@ -1168,6 +1198,10 @@ def check_definition_site(config):
         fail("generated definition website is stale")
     if json.loads(regular("site/packages.json").read_text()) != []:
         fail("definition preview must not claim packages are already published")
+    if regular("site/setup.sh").read_text() != setup_script(config):
+        fail("generated setup script is stale")
+    if regular("site/style.css").read_text() != selected_style(config):
+        fail("generated website stylesheet is stale")
 
 
 def pr_validate(base):
@@ -1270,19 +1304,33 @@ def github_identity(config):
     return target
 
 
-def download(url):
+def download(url, *, accept_encoding="deflate"):
     if not url.startswith("https://"):
         fail("publication fetch must use HTTPS")
-    request = urllib.request.Request(url, headers={"User-Agent": "caur/1.0", "Cache-Control": "no-cache"})
+    request = urllib.request.Request(url, headers={"User-Agent": "caur/1.0",
+                                                  "Accept-Encoding": accept_encoding,
+                                                  "Cache-Control": "no-cache, no-store, max-age=0",
+                                                  "Pragma": "no-cache"})
     try:
         with https_open(request, timeout=60) as response:
             if not response.url.startswith("https://"):
                 fail("publication fetch redirected to insecure transport")
+            if response.headers.get("Content-Encoding"):
+                fail("publication fetch applied a content encoding; exact-byte verification unavailable")
             return response.read()
     except urllib.error.HTTPError:
         raise
     except (OSError, urllib.error.URLError) as error:
         fail(f"HTTPS fetch failed for {url}: {error}; retry after resolving network access")
+
+
+def download_verified(urls, expected):
+    for url in urls:
+        for encoding in ("deflate", "identity", "br"):
+            content = download(url, accept_encoding=encoding)
+            if hashlib.sha256(content).hexdigest() == expected:
+                return content
+    fail("previous published file checksum mismatch after verified CDN variants")
 
 
 def manifest(config, *, optional=False):
@@ -1309,7 +1357,7 @@ def manifest(config, *, optional=False):
     for name, checksum in value["files"].items():
         safe_filename(name)
         db = re.escape(config["repository"]["database_name"])
-        allowed = (name in ("index.html", "packages.json", "repository-signing-key.asc") or
+        allowed = (name in ("index.html", "packages.json", "repository-signing-key.asc", "setup.sh", "style.css") or
                    re.fullmatch(rf"{db}\.(?:db|files)(?:\.tar\.gz)?(?:\.sig)?", name) or
                    re.fullmatch(r"[a-z0-9][a-z0-9@._+\-]*\.pkg\.tar\.zst(?:\.sig)?", name))
         if not allowed:
@@ -1519,10 +1567,19 @@ def fetch_previous(config, destination):
     if value is None:
         return None
     destination.mkdir(parents=True, exist_ok=True)
+    db = config["repository"]["database_name"]
     for filename, expected in value["files"].items():
         safe_filename(filename)
         path = destination / filename
-        path.write_bytes(download(config["github"]["pages_url"] + "/" + urllib.parse.quote(filename)))
+        sources = [filename]
+        pairs = {f"{db}.db": f"{db}.db.tar.gz", f"{db}.files": f"{db}.files.tar.gz",
+                 f"{db}.db.sig": f"{db}.db.tar.gz.sig", f"{db}.files.sig": f"{db}.files.tar.gz.sig"}
+        for alias, canonical in pairs.items():
+            other = canonical if filename == alias else alias if filename == canonical else None
+            if other and value["files"].get(other) == expected:
+                sources.append(other)
+        urls = [config["github"]["pages_url"] + "/" + urllib.parse.quote(source) for source in sources]
+        path.write_bytes(download_verified(urls, expected))
         if checksum(path) != expected:
             fail(f"previous published file checksum mismatch: {filename}")
     write_json(destination / "manifest.json", value)
@@ -1583,24 +1640,37 @@ def retain(config, packages, records):
 def render_site(config, packages, directory, records):
     enabled = {entry["name"] for entry in packages if entry["enabled"]}
     active = [record for record in records if record["name"] in enabled]
-    rows = []
-    for record in sorted(active, key=lambda p: (p["name"], p["version"])):
+    cards = []
+    for index, record in enumerate(sorted(active, key=lambda p: (p["name"], p["version"]))):
         name = html.escape(record["name"])
         filename = html.escape(safe_filename(record["artifact_filename"]), quote=True)
         signature = html.escape(safe_filename(record["signature_filename"]), quote=True)
-        rows.append("<tr>" + f'<th scope="row">{name}</th>'
-                    f'<td>{html.escape(record["description"])}</td>'
-                    f'<td>{html.escape(record["version"])}</td>'
-                    f'<td>{html.escape(record["architecture"])}</td>'
-                    f'<td><a href="https://github.com/{html.escape(slug(record["source_repository"]))}">Source</a></td>'
-                    f'<td><a href="{filename}">{filename}</a><br><a href="{signature}">Signature</a></td>'
-                    f'<td><code>{html.escape(record["checksum"])}</code></td>'
-                    f'<td>{html.escape(record["publication_time"])}</td></tr>')
-    catalog = ('<div class="table"><table><caption>Verified published packages</caption><thead><tr>'
-               '<th scope="col">Name</th><th scope="col">Description</th><th scope="col">Version</th>'
-               '<th scope="col">Architecture</th><th scope="col">Source</th><th scope="col">Files</th>'
-               '<th scope="col">SHA-256</th><th scope="col">Published (UTC)</th>'
-               '</tr></thead><tbody>' + "".join(rows) + "</tbody></table></div>") if rows else "<p>No enabled packages published yet.</p>"
+        published = datetime.datetime.fromisoformat(record["publication_time"])
+        if published.tzinfo is None:
+            fail("package publication time must include a timezone")
+        exact_time = html.escape(record["publication_time"], quote=True)
+        friendly_time = html.escape(published.astimezone(datetime.timezone.utc).strftime("%d %b %Y"))
+        command_id = f"package-command-{index}"
+        command = f"sudo pacman -S {name}"
+        cards.append(
+            f'<article class="package-card"><header><div><h3>{name}</h3>'
+            f'<p>{html.escape(record["description"])}</p></div>'
+            f'<p class="package-version"><span>Version {html.escape(record["version"])}</span> '
+            f'<span>{html.escape(record["architecture"])}</span></p></header>'
+            f'<dl class="package-summary"><div><dt>Published</dt><dd><time datetime="{exact_time}" '
+            f'title="{exact_time}" data-relative>{friendly_time}</time></dd></div>'
+            f'<div><dt>Source</dt><dd><a href="https://github.com/{html.escape(slug(record["source_repository"]), quote=True)}">'
+            f'{html.escape(record["source_repository"])}</a></dd></div></dl>'
+            f'<div class="command package-command"><pre><code id="{command_id}">{command}</code></pre>'
+            f'<button type="button" class="copy" data-copy-source="{command_id}" hidden>Copy'
+            f'<span class="copy-status" aria-live="polite"></span></button></div>'
+            '<details class="package-details"><summary>Package files and verification</summary><dl>'
+            f'<div><dt>Package</dt><dd><a href="{filename}">{filename}</a></dd></div>'
+            f'<div><dt>Signature</dt><dd><a href="{signature}">{signature}</a></dd></div>'
+            f'<div><dt>SHA-256</dt><dd><code>{html.escape(record["checksum"])}</code></dd></div>'
+            '</dl></details></article>')
+    catalog = ('<div class="package-grid" aria-label="Verified published packages">' +
+               "".join(cards) + "</div>") if cards else "<p>No enabled packages published yet.</p>"
     template = regular("templates/index.html.tmpl").read_text()
     substitutions = {"database": html.escape(config["repository"]["database_name"]),
                      "pages_url": html.escape(config["github"]["pages_url"], quote=True),
@@ -1610,6 +1680,9 @@ def render_site(config, packages, directory, records):
         template = template.replace("{{" + key + "}}", value)
     (directory / "index.html").write_text(template)
     write_json(directory / "packages.json", active)
+    (directory / "setup.sh").write_text(setup_script(config))
+    (directory / "setup.sh").chmod(0o755)
+    (directory / "style.css").write_text(selected_style(config))
 
 
 def verify_directory(config, directory):

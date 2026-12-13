@@ -18,21 +18,27 @@ const NETWORK_BASELINES: &[&str] = &[
     "dd96591e324ca8b47aded998d68e535d8f009331",
     "e58e7f277fc802fdf3f049c008cffab9c6679e86",
 ];
+const TEMPLATE_2_1_AUTOMATION: &str = "cd4952880754b29f492ebb6d3e19d9308f4c0b74";
+const TEMPLATE_2_2_AUTOMATION: &str = "513081774a7b186c32d2d3615aff405634ec3f41";
 
 fn migration_name(version: &str) -> &'static str {
-    if version == "1.0.0" {
-        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0"
+    if version == "2.2.0" {
+        "catalog-experience-2.3.0"
+    } else if version == "2.1.0" {
+        "guided-setup-styles-2.2.0+catalog-experience-2.3.0"
+    } else if version == "1.0.0" {
+        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
     } else if version == "2.0.0" {
-        "request-ci-2.1.0"
+        "request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
     } else {
-        "build-network-2.0.0+request-ci-2.1.0"
+        "build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
     }
 }
 
-fn migration_preflight(repo: &config::Managed) -> Result<()> {
+fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     if !matches!(
         repo.metadata.template_version.as_str(),
-        "1.0.0" | "1.1.0" | "2.0.0"
+        "1.0.0" | "1.1.0" | "2.0.0" | "2.1.0" | "2.2.0"
     ) {
         bail!(
             "no tested migration from {} to {}; no files changed",
@@ -54,14 +60,18 @@ fn migration_preflight(repo: &config::Managed) -> Result<()> {
         }
         config::regular(&path)?;
         let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
-        let supported = if repo.metadata.template_version == "1.0.0" {
+        let supported = if repo.metadata.template_version == "2.2.0" {
+            actual.trim() == TEMPLATE_2_2_AUTOMATION
+        } else if repo.metadata.template_version == "2.1.0" {
+            actual.trim() == TEMPLATE_2_1_AUTOMATION
+        } else if repo.metadata.template_version == "1.0.0" {
             actual.trim() == expected
         } else if repo.metadata.template_version == "1.1.0" {
             NETWORK_BASELINES.contains(&actual.trim())
         } else {
             actual.trim() == "aec4164f5ed6174512ed6dd6d7fd0265cb71f2e5"
         };
-        if !supported {
+        if !supported && !force {
             bail!("{relative} differs from the supported {} baseline; preserve your edits and reconcile them before migration {}", repo.metadata.template_version, migration_name(&repo.metadata.template_version));
         }
     }
@@ -75,16 +85,21 @@ fn migration_preflight(repo: &config::Managed) -> Result<()> {
     }
     let workflow = repo.root.join(".github/workflows/validate.yml");
     config::regular(&workflow)?;
-    let expected = include_str!("../templates/baselines/validate-2.0.0.yml")
-        .replace("@BRANCH@", &repo.config.github.default_branch);
-    if fs::read_to_string(&workflow)? != expected {
+    let expected = if matches!(repo.metadata.template_version.as_str(), "2.1.0" | "2.2.0") {
+        include_str!("../templates/baselines/validate-2.1.0.yml")
+            .replace("@BRANCH@", &repo.config.github.default_branch)
+    } else {
+        include_str!("../templates/baselines/validate-2.0.0.yml")
+            .replace("@BRANCH@", &repo.config.github.default_branch)
+    };
+    if fs::read_to_string(&workflow)? != expected && !force {
         bail!("validate.yml differs from the supported baseline; preserve and reconcile your workflow edits before migration");
     }
     Ok(())
 }
 
-fn apply_archive_migration(repo: &config::Managed) -> Result<()> {
-    migration_preflight(repo)?;
+fn apply_archive_migration(repo: &config::Managed, force: bool) -> Result<()> {
+    migration_preflight(repo, force)?;
     write_archive_migration(repo)
 }
 
@@ -95,6 +110,7 @@ fn write_archive_migration(repo: &config::Managed) -> Result<()> {
         include_str!("../templates/validate.yml")
             .replace("@BRANCH@", &repo.config.github.default_branch),
     )?;
+    write_web_templates(&repo.root)?;
     let docs = repo.root.join("docs/maintainers.md");
     let parent = docs.parent().unwrap();
     match fs::symlink_metadata(parent) {
@@ -111,11 +127,43 @@ fn write_archive_migration(repo: &config::Managed) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     fs::write(&docs, maintenance_documentation(&previous))?;
+    let mut settings: Repository = serde_yaml::from_str(&serde_yaml::to_string(&repo.config)?)?;
+    settings.schema_version = 2;
+    if settings.website.is_none() {
+        settings.website = Some(config::Website {
+            style: "modern".into(),
+        });
+    }
+    config::write(&repo.root.join("repository.yaml"), &settings)?;
     let mut metadata = repo.metadata.clone();
     metadata.template_version = TEMPLATE.into();
     metadata.last_upgraded_by = VERSION.into();
     config::write(&repo.root.join(".caur.yaml"), &metadata)?;
-    regenerate(&repo.root, &repo.config)?;
+    regenerate(&repo.root, &settings)?;
+    Ok(())
+}
+
+fn write_web_templates(root: &Path) -> Result<()> {
+    fs::create_dir_all(root.join("templates/styles"))?;
+    fs::write(
+        root.join("templates/index.html.tmpl"),
+        include_str!("../templates/index.html.tmpl"),
+    )?;
+    fs::write(
+        root.join("templates/setup.sh.tmpl"),
+        include_str!("../templates/setup.sh.tmpl"),
+    )?;
+    for (name, content) in [
+        ("modern.css", include_str!("../templates/styles/modern.css")),
+        ("tui.css", include_str!("../templates/styles/tui.css")),
+        (
+            "minimalist.css",
+            include_str!("../templates/styles/minimalist.css"),
+        ),
+        ("html.css", include_str!("../templates/styles/html.css")),
+    ] {
+        fs::write(root.join("templates/styles").join(name), content)?;
+    }
     Ok(())
 }
 
@@ -171,6 +219,7 @@ fn upgrade_prompt(
     current_url: &str,
     proposed_url: &str,
     branch: &str,
+    force: bool,
 ) -> String {
     let url_change = if current_url == proposed_url {
         "Keep the Pages URL in repository.yaml unchanged."
@@ -184,6 +233,11 @@ fn upgrade_prompt(
     } else {
         "  • Keep existing build network policies unchanged."
     };
+    let forced_replacement = if force {
+        "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py and .github/workflows/validate.yml even if customized.\n  • Review the pull-request diff and reapply any required custom behavior to the new versions.\n"
+    } else {
+        ""
+    };
     format!(
         "Upgrade repository template: {current} → {proposed}
 
@@ -195,10 +249,12 @@ Local changes
   • Update .caur/automation.py and .caur.yaml.
   • {url_change}
   • Preserve your maintainer notes and add the new guidance.
-  • Regenerate README and website content.
+  • Add Quick/Manual setup tabs, reviewed copy controls and package cards.
+  • Preserve the selected website style and regenerate README and website content.
   • Validate the updated repository.
   • Update validate.yml: build affected packages only; no removal builds.
 {network}
+{forced_replacement}
 
 Git and GitHub
   • Create migration branch: {branch}
@@ -211,7 +267,12 @@ DNS and GitHub Pages settings will not be changed.
     )
 }
 
-pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -> Result<()> {
+pub fn upgrade(
+    original: &config::Managed,
+    pages_url: Option<&str>,
+    force: bool,
+    yes: bool,
+) -> Result<()> {
     // Build a proposed configuration in memory; write only after confirmation
     // and on the dedicated migration branch.
     let mut settings: Repository = serde_yaml::from_str(&serde_yaml::to_string(&original.config)?)?;
@@ -227,7 +288,7 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
     };
     let repo = &migration;
     crate::progress::action("Checking migration compatibility and local Git state...");
-    migration_preflight(repo)?;
+    migration_preflight(repo, force)?;
     let migration_id = migration_name(&repo.metadata.template_version);
     let branch = format!("caur/upgrade/{migration_id}");
     let branch = branch.as_str();
@@ -242,6 +303,7 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
             &original.config.github.pages_url,
             &repo.config.github.pages_url,
             branch,
+            force,
         ),
         yes,
     )?;
@@ -254,22 +316,23 @@ pub fn upgrade(original: &config::Managed, pages_url: Option<&str>, yes: bool) -
             packages: repo.packages.clone(),
         };
         // Preflight against the unchanged known baseline before applying the URL.
-        migration_preflight(&migration)?;
+        migration_preflight(&migration, force)?;
         if repo.config.github.pages_url != original.config.github.pages_url {
             change_pages_url(root, &repo.config.github.pages_url)?;
         }
         let migration = config::Managed { config: config::read(&root.join("repository.yaml"))?, ..migration };
         crate::progress::action("Applying the migration and validating configuration/documentation...");
-        apply_archive_migration(&migration)?;
+        apply_archive_migration(&migration, force)?;
         let updated = config::Managed::load_at(root, false)?;
         check_generated(root, &updated.config)?;
         let paths = [".caur/automation.py", ".github/workflows/validate.yml", "docs/maintainers.md",
-            ".caur.yaml", "repository.yaml", "README.md", "site/index.html", "site/packages.json"]
+            ".caur.yaml", "repository.yaml", "README.md", "templates/index.html.tmpl", "templates/setup.sh.tmpl",
+            "templates/styles", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"]
             .map(String::from);
         let network = if original.metadata.template_version == "2.0.0" { "Build network policies are unchanged." }
             else { "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build." };
         request.finish(&format!("Upgrade caur template to {TEMPLATE}"), &paths,
-            &format!("Migrations: {migration_id}. {network} Template 2.1.0 runs lightweight checks for removals and builds only affected packages in PR CI. Existing package metadata is preserved. DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic."))
+            &format!("Migrations: {migration_id}. {network} Template 2.3.0 adds accessible Quick/Manual setup tabs, copy controls, package cards and human-friendly publication dates. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow content; review the diff and reapply required custom behavior." } else { "" }))
     })
 }
 
@@ -290,7 +353,7 @@ pub fn pages_request(repo: &config::Managed, url: &str, yes: bool) -> Result<()>
         let updated = config::Managed::load_at(root, false)?;
         regenerate(root, &updated.config)?;
         check_generated(root, &updated.config)?;
-        request.finish("Update Pages URL", &["repository.yaml", "README.md", "site/index.html", "site/packages.json"].map(String::from),
+        request.finish("Update Pages URL", &["repository.yaml", "README.md", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"].map(String::from),
             &format!("Pages URL: {} → {url}. The proposed endpoint was verified with GitHub. Consumers must update their pacman Server URL after publication. DNS and GitHub Pages settings are not changed.", repo.config.github.pages_url))
     })
 }
@@ -325,10 +388,7 @@ pub fn scaffold(root: &Path, config: &Repository, public_key: &str) -> Result<()
         root.join("templates/README.md.tmpl"),
         include_str!("../templates/README.md.tmpl"),
     )?;
-    fs::write(
-        root.join("templates/index.html.tmpl"),
-        include_str!("../templates/index.html.tmpl"),
-    )?;
+    write_web_templates(root)?;
     fs::write(
         root.join("docs/maintainers.md"),
         include_str!("../templates/maintainers.md"),
@@ -356,7 +416,10 @@ pub fn check_markers(root: &Path) -> Result<()> {
     for path in [
         "templates/README.md.tmpl",
         "templates/index.html.tmpl",
+        "templates/setup.sh.tmpl",
         "site/index.html",
+        "site/setup.sh",
+        "site/style.css",
         "site/packages.json",
     ] {
         let path = root.join(path);
@@ -376,6 +439,18 @@ pub fn check_markers(root: &Path) -> Result<()> {
 }
 pub fn check_generated(root: &Path, config: &Repository) -> Result<()> {
     check_markers(root)?;
+    if config.schema_version == 2 {
+        let styles = root.join("templates/styles");
+        if !styles.is_dir() || fs::symlink_metadata(&styles)?.file_type().is_symlink() {
+            bail!("{} must be a real managed directory", styles.display());
+        }
+        for style in ["modern", "tui", "minimalist", "html"] {
+            config::regular(&styles.join(format!("{style}.css")))?;
+        }
+        for path in ["templates/setup.sh.tmpl", "site/setup.sh", "site/style.css"] {
+            config::regular(&root.join(path))?;
+        }
+    }
     let readme = fs::read_to_string(root.join("README.md"))?;
     let section = readme
         .split_once(START)
@@ -451,6 +526,18 @@ pub fn regenerate(root: &Path, config: &Repository) -> Result<()> {
             "<p>No packages published yet. Package definitions are not the published catalog.</p>",
         );
     fs::write(root.join("site/index.html"), site)?;
+    if config.schema_version == 2 {
+        let setup = fs::read_to_string(root.join("templates/setup.sh.tmpl"))?
+            .replace("{{database}}", &config.repository.database_name)
+            .replace("{{pages_url}}", &config.github.pages_url)
+            .replace("{{fingerprint}}", &config.signing.fingerprint);
+        fs::write(root.join("site/setup.sh"), setup)?;
+        let style = config.website.as_ref().unwrap().style.as_str();
+        fs::write(
+            root.join("site/style.css"),
+            fs::read_to_string(root.join("templates/styles").join(format!("{style}.css")))?,
+        )?;
+    }
     fs::write(root.join("site/packages.json"), "[]\n")?;
     Ok(())
 }
@@ -465,6 +552,7 @@ mod tests {
             "https://merlos.github.io/caur-repo",
             "https://www.merlos.org/caur-repo",
             "caur/upgrade/archive-assets-1.1.0",
+            false,
         );
         assert!(prompt.starts_with("Upgrade repository template: 1.0.0 → 1.1.0\n"));
         assert!(prompt.contains("\nPages URL\n  Current:  https://merlos.github.io/caur-repo\n  Proposed: https://www.merlos.org/caur-repo\n"));
@@ -484,9 +572,24 @@ mod tests {
             "https://owner.github.io/repo",
             "https://owner.github.io/repo",
             "migration-branch",
+            false,
         );
         assert!(prompt.contains("Keep the Pages URL in repository.yaml unchanged."));
         assert!(!prompt.contains("Update repository.yaml with the proposed Pages URL."));
+    }
+    #[test]
+    fn forced_upgrade_prompt_warns_about_managed_file_replacement() {
+        let prompt = upgrade_prompt(
+            "2.0.0",
+            "2.2.0",
+            "https://owner.github.io/repo",
+            "https://owner.github.io/repo",
+            "migration-branch",
+            true,
+        );
+        assert!(prompt.contains("WARNING: --force bypasses the supported-content checks"));
+        assert!(prompt.contains("Replace .caur/automation.py and .github/workflows/validate.yml"));
+        assert!(prompt.contains("Open a pull request for your review"));
     }
     #[test]
     fn pages_url_change_preserves_other_configuration_and_comments() {
@@ -606,13 +709,29 @@ mod tests {
         let (_temp, repo) = migration_fixture();
         let path = repo.root.join(".caur/automation.py");
         fs::write(&path, "maintainer work\n").unwrap();
-        assert!(apply_archive_migration(&repo)
+        assert!(apply_archive_migration(&repo, false)
             .unwrap_err()
             .to_string()
             .contains("differs"));
         assert_eq!(fs::read_to_string(path).unwrap(), "maintainer work\n");
         let metadata: Metadata = config::read(&repo.root.join(".caur.yaml")).unwrap();
         assert_eq!(metadata.template_version, "1.0.0");
+    }
+    #[test]
+    fn forced_migration_replaces_modified_managed_files() {
+        let (_temp, repo) = migration_fixture();
+        let automation = repo.root.join(".caur/automation.py");
+        let workflow = repo.root.join(".github/workflows/validate.yml");
+        fs::write(&automation, "maintainer automation\n").unwrap();
+        fs::write(&workflow, "maintainer workflow\n").unwrap();
+
+        apply_archive_migration(&repo, true).unwrap();
+
+        assert_eq!(fs::read_to_string(automation).unwrap(), crate::AUTOMATION);
+        assert_eq!(
+            fs::read_to_string(workflow).unwrap(),
+            include_str!("../templates/validate.yml").replace("@BRANCH@", "main")
+        );
     }
     #[test]
     fn maintainer_documentation_describes_secure_prompts() {

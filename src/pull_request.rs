@@ -301,6 +301,8 @@ pub fn package_paths(name: &str) -> Vec<String> {
         format!("packages/{name}"),
         "README.md".into(),
         "site/index.html".into(),
+        "site/setup.sh".into(),
+        "site/style.css".into(),
         "site/packages.json".into(),
     ]
 }

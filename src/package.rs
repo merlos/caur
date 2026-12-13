@@ -466,7 +466,7 @@ fn add_archive(
 ) -> Result<()> {
     if !matches!(
         repo.metadata.template_version.as_str(),
-        "1.1.0" | "2.0.0" | "2.1.0"
+        "1.1.0" | "2.0.0" | "2.1.0" | "2.2.0" | "2.3.0"
     ) {
         bail!("release-archive imports require template 1.1.0 or newer; run caur upgrade and review/merge its PR first");
     }

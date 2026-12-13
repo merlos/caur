@@ -25,6 +25,8 @@ pub struct Repository {
     pub updates: Schedule,
     pub retention: Retention,
     pub signing: Signing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub website: Option<Website>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -56,6 +58,11 @@ pub struct Retention {
 pub struct Signing {
     pub fingerprint: String,
     pub public_key_file: String,
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Website {
+    pub style: String,
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -177,7 +184,7 @@ pub struct Managed {
 impl Repository {
     pub fn new(owner: &str, name: &str, fingerprint: &str) -> Self {
         Self {
-            schema_version: 1,
+            schema_version: 2,
             github: Github {
                 owner: owner.into(),
                 repository: name.into(),
@@ -199,13 +206,28 @@ impl Repository {
                 fingerprint: fingerprint.into(),
                 public_key_file: "repository-signing-key.asc".into(),
             },
+            website: Some(Website {
+                style: "modern".into(),
+            }),
         }
     }
     pub fn slug(&self) -> String {
         format!("{}/{}", self.github.owner, self.github.repository)
     }
     pub fn validate(&self) -> Result<()> {
-        schema(self.schema_version)?;
+        repository_schema(self.schema_version)?;
+        match (self.schema_version, &self.website) {
+            (1, None) => {}
+            (2, Some(website))
+                if matches!(
+                    website.style.as_str(),
+                    "modern" | "tui" | "minimalist" | "html"
+                ) => {}
+            (1, Some(_)) => bail!("repository schema 1 does not support website settings"),
+            (2, None) => bail!("repository schema 2 requires website.style"),
+            (2, Some(_)) => bail!("website.style must be modern, tui, minimalist, or html"),
+            _ => unreachable!(),
+        }
         validate_owner(&self.github.owner)?;
         validate_repo_name(&self.github.repository)?;
         validate_repo_name(&self.repository.database_name)?;
@@ -409,6 +431,13 @@ impl Package {
 pub fn schema(version: u32) -> Result<()> {
     if version != 1 {
         bail!("unsupported schema version {version}; install a compatible CLI");
+    }
+    Ok(())
+}
+
+fn repository_schema(version: u32) -> Result<()> {
+    if !matches!(version, 1 | 2) {
+        bail!("unsupported repository schema version {version}; install a compatible CLI");
     }
     Ok(())
 }
@@ -618,6 +647,20 @@ mod tests {
     #[test]
     fn schema_rejects_unknown_fields() {
         assert!(serde_yaml::from_str::<Metadata>("schema_version: 1\ntemplate_version: 1.0.0\ncreated_by: 1.0.0\nlast_upgraded_by: 1.0.0\nsecret: nope").is_err());
+    }
+    #[test]
+    fn repository_schema_two_requires_a_known_website_style() {
+        let mut repository = Repository::new("owner", "repo", &"A".repeat(40));
+        for style in ["modern", "tui", "minimalist", "html"] {
+            repository.website.as_mut().unwrap().style = style.into();
+            repository.validate().unwrap();
+        }
+        repository.website.as_mut().unwrap().style = "unknown".into();
+        assert!(repository.validate().is_err());
+        repository.website = None;
+        assert!(repository.validate().is_err());
+        repository.schema_version = 1;
+        repository.validate().unwrap();
     }
     #[test]
     fn paths_cannot_escape() {

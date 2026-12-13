@@ -3,8 +3,7 @@ title: Upgrade repository templates
 description: Distinguish the installed caur CLI version from your managed repository's template version.
 ---
 
-**Goal:** check compatibility without inventing or forcing an unsupported
-migration.
+**Goal:** check compatibility and create a reviewed migration pull request.
 
 ## 1. Identify the two versions
 
@@ -17,7 +16,7 @@ This reports the installed **CLI version**. Your managed repository's
 
 ```yaml
 schema_version: 1
-template_version: 2.1.0
+template_version: 2.2.0
 created_by: 1.0.0
 last_upgraded_by: 1.0.0
 ```
@@ -43,7 +42,7 @@ The proposed HTTPS hostname/path must match GitHub Pages metadata. API-only
 HTTP is informational; actual downloads remain HTTPS. The override does not
 alter DNS or GitHub settings and preserves unrelated YAML/comments.
 
-Template `2.1.0` is current. A known `2.0.0` baseline gets `request-ci-2.1.0`,
+Template `2.2.0` is current. A known `2.0.0` baseline gets `request-ci-2.1.0`,
 which builds only affected enabled packages in PR CI and avoids builds for
 disable/purge. On supported `1.1.0`, the path includes `build-network-2.0.0`;
 on `1.0.0`, it also includes `archive-assets-1.1.0` first.
@@ -65,10 +64,23 @@ tested paths fail without changing files.
 
 Start with a clean configured default branch. caur fetches and safely
 fast-forwards it, rejecting divergent or local-only commits.
-The migration checks supported 1.0.0, 1.1.0 or 2.0.0 executable-automation baselines by Git
-blob hash. Modified executable automation blocks it; preserve and reconcile those
-changes rather than overwriting them. The historical validation workflow must
-also match its known baseline. Documentation differences do not block it.
+The migration checks supported executable-automation baselines by Git blob hash.
+Modified executable automation blocks it by default, and the historical validation
+workflow must also match its known baseline. Documentation differences do not block it.
+
+If you have reviewed and preserved the custom files and intentionally want the
+migration PR to replace them, use:
+
+```sh
+caur upgrade --force
+```
+
+`--force` bypasses only the content-fingerprint checks for
+`.caur/automation.py` and `.github/workflows/validate.yml`. The confirmation
+warns that those files will be replaced. It does not bypass safe-path checks,
+the clean and synchronized default-branch requirement, validation, confirmation,
+non-force pushing, or PR review. Reapply required custom behavior to the new
+versions after reviewing the migration diff.
 
 After confirmation, caur creates a uniquely named `caur/upgrade/…` branch in
 a separate worktree, replaces
@@ -84,7 +96,7 @@ Review and merge that PR before onboarding archive packages. An unsuccessful
 migration retains its branch/files for inspection and does not automatically
 reset anything. Abandoning an unmerged branch leaves main and the published
 repository unchanged. The primary checkout stays on main, without pending
-migration changes. Re-running on current 2.1.0 is a successful no-op.
+migration changes. Re-running on current 2.2.0 is a successful no-op.
 
 Don't edit `template_version` merely to suppress a compatibility error or
 blindly replace the repository with newly generated files.

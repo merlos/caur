@@ -18,7 +18,7 @@ Run `caur --help` or `caur COMMAND --help` for the installed CLI's flags.
 | `caur refresh [NAME]` | Dispatches the update workflow for one or all enabled packages | [Update](../../packages/update/) |
 | `caur package remove NAME` | Disables updates/catalog entry while preserving published binaries | [Remove](../../packages/remove/) |
 | `caur package remove NAME --purge` | Requests exclusion of all its versions from the next active publication | [Purge](../../packages/remove/) |
-| `caur upgrade [--to VERSION] [--pages-url HTTPS_URL]` | Migrates known 1.0.0/1.1.0/2.0.0 baselines to 2.1.0 in a separate worktree and creates a PR; a verified Pages URL change also gets a PR when already current | [Upgrade](../../operations/upgrade/) |
+| `caur upgrade [--to VERSION] [--pages-url HTTPS_URL] [--force]` | Migrates supported older templates to 2.2.0 in a separate worktree and creates a PR; `--force` replaces modified managed automation/workflow files after a warning | [Upgrade](../../operations/upgrade/) |
 
 ## Initialization options
 

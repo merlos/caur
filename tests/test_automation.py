@@ -187,6 +187,9 @@ class Safety(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "setup failed"):
                 with a.arch(Path(temp)):
                     self.fail("setup must fail before yielding")
+            container_args = run.call_args_list[0].args[0]
+            self.assertNotIn("--init", container_args)
+            self.assertEqual(container_args[:5], ["docker", "run", "-d", "--rm", "--cap-drop=ALL"])
             script = run.call_args_list[1].args[0][-1]
             self.assertIn("--uid 1001 --gid 1234 builder", script)
             self.assertNotIn("chown", script)
@@ -253,6 +256,93 @@ class Publication(unittest.TestCase):
         rendered = a.markdown_html(instructions)
         self.assertIn("<strong>STOP:", rendered)
         self.assertIn("<pre><code>", rendered)
+
+    def test_guided_setup_is_logged_confirmed_and_verifies_before_trust(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40},
+                  "website": {"style": "modern"}}
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(Path(__file__).parents[1])
+            script = a.setup_script(config)
+        finally:
+            os.chdir(previous)
+        self.assertIn("/dev/tty", script)
+        self.assertIn("XDG_STATE_HOME", script)
+        self.assertIn("STEP $STEP", script)
+        self.assertIn("NO_COLOR", script)
+        self.assertIn("caur", script)
+        self.assertLess(script.index("ACTUAL="), script.index("pacman-key --add"))
+        self.assertLess(script.index("pacman-key --add"), script.index("pacman-key --lsign-key"))
+        self.assertNotIn("TrustAll", script)
+        subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+
+    def test_all_styles_share_one_html_template_and_are_reviewable(self):
+        root = Path(__file__).parents[1]
+        html_template = (root / "templates/index.html.tmpl").read_text()
+        self.assertEqual(html_template.count('<link rel="stylesheet" href="style.css">'), 1)
+        self.assertEqual(html_template.lower().count("<script>"), 1)
+        self.assertNotIn("src=", html_template.lower().split("<script>", 1)[1])
+        self.assertIn("curl --fail --silent --show-error --location {{pages_url}}/setup.sh | bash", html_template)
+        self.assertLess(html_template.index("Warning:"), html_template.index("| bash"))
+        self.assertIn('role="tablist"', html_template)
+        self.assertIn('aria-selected="true" aria-controls="quick-setup"', html_template)
+        self.assertIn("Steps to review", html_template)
+        self.assertIn("review the <code>setup.sh</code> script", html_template)
+        self.assertIn('<a href="setup.sh">Review setup.sh</a>', html_template)
+        self.assertNotIn('class="button"', html_template)
+        self.assertIn("# Download the script", html_template)
+        self.assertIn("# Review the contents", html_template)
+        self.assertIn("# Run it", html_template)
+        self.assertIn('data-tab-target="manual-tab"', html_template)
+        self.assertLess(html_template.index("Published packages"), html_template.index("Repository identity"))
+        for style in ("modern", "tui", "minimalist", "html"):
+            with self.subTest(style=style):
+                path = root / "templates/styles" / f"{style}.css"
+                self.assertTrue(path.is_file())
+                self.assertNotIn("<", path.read_text())
+                if style == "modern":
+                    self.assertIn(".warning a { color:#4532a8; }", path.read_text())
+                    self.assertIn(".warning a { color:#d8d2ff; }", path.read_text())
+                config = {"website": {"style": style}}
+                previous = Path.cwd()
+                try:
+                    import os
+                    os.chdir(root)
+                    self.assertEqual(a.selected_style(config), path.read_text())
+                finally:
+                    os.chdir(previous)
+
+    def test_rendered_catalog_uses_cards_and_preserves_verification_details(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40},
+                  "website": {"style": "modern"}}
+        packages = [{"name": "example", "enabled": True}]
+        records = [{"name": "example", "description": "An example", "version": "1.2-1",
+                    "architecture": "x86_64", "source_repository": "owner/example",
+                    "artifact_filename": "example-1.2-1-x86_64.pkg.tar.zst",
+                    "signature_filename": "example-1.2-1-x86_64.pkg.tar.zst.sig",
+                    "checksum": "a" * 64, "publication_time": "2026-12-01T12:30:00+00:00"}]
+        root = Path(__file__).parents[1]
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(root)
+            with tempfile.TemporaryDirectory() as temp:
+                a.render_site(config, packages, Path(temp), records)
+                rendered = (Path(temp) / "index.html").read_text()
+        finally:
+            os.chdir(previous)
+        self.assertIn('<article class="package-card">', rendered)
+        self.assertNotIn("<table", rendered)
+        self.assertIn("sudo pacman -S example", rendered)
+        self.assertIn("Package files and verification", rendered)
+        self.assertIn('datetime="2026-12-01T12:30:00+00:00"', rendered)
+        self.assertIn('title="2026-12-01T12:30:00+00:00"', rendered)
+        self.assertIn("01 Dec 2026", rendered)
 
 
 if __name__ == "__main__":

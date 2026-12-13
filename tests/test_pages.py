@@ -1,7 +1,9 @@
 import importlib.util
+import hashlib
 from pathlib import Path
+import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("pages_automation", Path(__file__).parents[1] / "templates/automation.py")
 a = importlib.util.module_from_spec(spec)
@@ -48,6 +50,64 @@ class PagesURLs(unittest.TestCase):
         redirected = handler.redirect_request(request, None, 302, "", {},
                                               "https://cdn.example.org/manifest.json")
         self.assertEqual(redirected.full_url, "https://cdn.example.org/manifest.json")
+
+    def test_download_forces_cdn_revalidation_without_weakening_https(self):
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.url = "https://packages.example.org/repo.db"
+        response.headers = {}
+        response.read.return_value = b"database"
+        with patch.object(a, "https_open", return_value=response) as fetch:
+            self.assertEqual(a.download("https://packages.example.org/repo.db"), b"database")
+        request = fetch.call_args.args[0]
+        self.assertEqual(request.full_url, "https://packages.example.org/repo.db")
+        self.assertEqual(request.get_header("Accept-encoding"), "deflate")
+        self.assertEqual(request.get_header("Cache-control"), "no-cache, no-store, max-age=0")
+        self.assertEqual(request.get_header("Pragma"), "no-cache")
+
+        response.headers = {"Content-Encoding": "deflate"}
+        with patch.object(a, "https_open", return_value=response), \
+                self.assertRaisesRegex(RuntimeError, "exact-byte verification"):
+            a.download("https://packages.example.org/repo.db")
+
+    def test_predecessor_alias_uses_identical_canonical_archive(self):
+        payload = b"canonical database"
+        digest = hashlib.sha256(payload).hexdigest()
+        config = {"github": {"pages_url": "https://packages.example.org"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40}}
+        manifest = {"schema_version": 1, "database_name": "repo", "fingerprint": "A" * 40,
+                    "files": {"repo.db": digest, "repo.db.tar.gz": digest}, "packages": []}
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(a, "manifest", return_value=manifest), \
+                patch.object(a, "download_verified", return_value=payload) as download, \
+                patch.object(a, "verify_directory"):
+            self.assertEqual(a.fetch_previous(config, Path(temp)), manifest)
+        self.assertEqual(download.call_args_list[0].args[0],
+                         ["https://packages.example.org/repo.db",
+                          "https://packages.example.org/repo.db.tar.gz"])
+
+        other = b"different canonical database"
+        manifest["files"]["repo.db.tar.gz"] = hashlib.sha256(other).hexdigest()
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(a, "manifest", return_value=manifest), \
+                patch.object(a, "download_verified", side_effect=[payload, other]) as download, \
+                patch.object(a, "verify_directory"):
+            a.fetch_previous(config, Path(temp))
+            self.assertEqual(download.call_args_list[0].args[0],
+                             ["https://packages.example.org/repo.db"])
+
+    def test_verified_download_rejects_mismatches_across_bounded_variants(self):
+        expected = hashlib.sha256(b"verified").hexdigest()
+        with patch.object(a, "download", side_effect=[b"", b"stale", b"verified"]) as download:
+            self.assertEqual(a.download_verified(["https://packages.example.org/file"], expected),
+                             b"verified")
+        self.assertEqual([call.kwargs["accept_encoding"] for call in download.call_args_list],
+                         ["deflate", "identity", "br"])
+        with patch.object(a, "download", return_value=b"stale"), \
+                self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+            a.download_verified(["https://packages.example.org/file"], expected)
 
 
 if __name__ == "__main__":
