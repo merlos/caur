@@ -87,7 +87,7 @@ class Maintenance(unittest.TestCase):
         for tool, script in (("git", GIT), ("gh", GH), ("python3", PYTHON)):
             (self.root / "tools" / tool).write_text("#!/usr/bin/python3\n" + script)
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("1.1.0", "2.2.0"))
+        metadata.write_text(metadata.read_text().replace("1.1.0", "2.3.0"))
         repository = self.root / "repository.yaml"
         repository.write_text(repository.read_text().replace(
             "schema_version: 1\n", "schema_version: 2\n", 1) + "website:\n  style: modern\n")
@@ -317,7 +317,7 @@ class Maintenance(unittest.TestCase):
         workflow = (fixture.ROOT / "templates/baselines/validate-2.1.0.yml").read_text().replace("@BRANCH@", "main")
         (self.root / ".github/workflows/validate.yml").write_text(workflow)
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.2.0", "2.1.0"))
+        metadata.write_text(metadata.read_text().replace("2.3.0", "2.1.0"))
         repository = self.root / "repository.yaml"
         document = yaml.safe_load(repository.read_text())
         document["schema_version"] = 1
@@ -339,6 +339,34 @@ class Maintenance(unittest.TestCase):
         self.assertIn("XDG_STATE_HOME", script)
         self.assertIn("/dev/tty", script)
 
+    def test_catalog_experience_migration_from_exact_2_2_baseline_preserves_style(self):
+        (self.root / ".caur").mkdir()
+        baseline = subprocess.check_output(
+            ["/usr/bin/git", "cat-file", "-p", "513081774a7b186c32d2d3615aff405634ec3f41"],
+            cwd=fixture.ROOT, text=True)
+        (self.root / ".caur/automation.py").write_text(baseline)
+        (self.root / ".github/workflows").mkdir(parents=True)
+        workflow = (fixture.ROOT / "templates/baselines/validate-2.1.0.yml").read_text().replace("@BRANCH@", "main")
+        (self.root / ".github/workflows/validate.yml").write_text(workflow)
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.3.0", "2.2.0"))
+        repository = self.root / "repository.yaml"
+        repository.write_text(repository.read_text().replace("style: modern", "style: tui"))
+        original = (self.root / "packages/fixture/package.yaml").read_text()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        self.assertEqual((self.root / "packages/fixture/package.yaml").read_text(), original)
+        branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()
+        proposal = branches[-1]
+        upgraded = yaml.safe_load(self.git("show", f"{proposal}:repository.yaml"))
+        self.assertEqual(upgraded["website"], {"style": "tui"})
+        index = self.git("show", f"{proposal}:templates/index.html.tmpl")
+        self.assertIn("Quick setup", index)
+        self.assertIn('role="tablist"', index)
+
     def test_modified_workflow_blocks_migration_without_overwrite(self):
         (self.root / ".caur").mkdir()
         baseline = subprocess.check_output(
@@ -349,7 +377,7 @@ class Maintenance(unittest.TestCase):
         workflow = self.root / ".github/workflows/validate.yml"
         workflow.write_text("My reviewed workflow edits")
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.2.0", "2.0.0"))
+        metadata.write_text(metadata.read_text().replace("2.3.0", "2.0.0"))
         self.commit()
         self.head = self.git("rev-parse", "HEAD").strip()
         result = self.run_caur("upgrade", "--yes")

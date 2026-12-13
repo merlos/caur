@@ -283,9 +283,18 @@ class Publication(unittest.TestCase):
         root = Path(__file__).parents[1]
         html_template = (root / "templates/index.html.tmpl").read_text()
         self.assertEqual(html_template.count('<link rel="stylesheet" href="style.css">'), 1)
-        self.assertNotIn("<script", html_template.lower())
+        self.assertEqual(html_template.lower().count("<script>"), 1)
+        self.assertNotIn("src=", html_template.lower().split("<script>", 1)[1])
         self.assertIn("curl --fail --silent --show-error --location {{pages_url}}/setup.sh | bash", html_template)
         self.assertLess(html_template.index("Warning:"), html_template.index("| bash"))
+        self.assertIn('role="tablist"', html_template)
+        self.assertIn('aria-selected="true" aria-controls="quick-setup"', html_template)
+        self.assertIn("Steps to review", html_template)
+        self.assertIn("# Download the script", html_template)
+        self.assertIn("# Review the contents", html_template)
+        self.assertIn("# Run it", html_template)
+        self.assertIn('data-tab-target="manual-tab"', html_template)
+        self.assertLess(html_template.index("Published packages"), html_template.index("Repository identity"))
         for style in ("modern", "tui", "minimalist", "html"):
             with self.subTest(style=style):
                 path = root / "templates/styles" / f"{style}.css"
@@ -299,6 +308,35 @@ class Publication(unittest.TestCase):
                     self.assertEqual(a.selected_style(config), path.read_text())
                 finally:
                     os.chdir(previous)
+
+    def test_rendered_catalog_uses_cards_and_preserves_verification_details(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40},
+                  "website": {"style": "modern"}}
+        packages = [{"name": "example", "enabled": True}]
+        records = [{"name": "example", "description": "An example", "version": "1.2-1",
+                    "architecture": "x86_64", "source_repository": "owner/example",
+                    "artifact_filename": "example-1.2-1-x86_64.pkg.tar.zst",
+                    "signature_filename": "example-1.2-1-x86_64.pkg.tar.zst.sig",
+                    "checksum": "a" * 64, "publication_time": "2026-12-01T12:30:00+00:00"}]
+        root = Path(__file__).parents[1]
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(root)
+            with tempfile.TemporaryDirectory() as temp:
+                a.render_site(config, packages, Path(temp), records)
+                rendered = (Path(temp) / "index.html").read_text()
+        finally:
+            os.chdir(previous)
+        self.assertIn('<article class="package-card">', rendered)
+        self.assertNotIn("<table", rendered)
+        self.assertIn("sudo pacman -S example", rendered)
+        self.assertIn("Package files and verification", rendered)
+        self.assertIn('datetime="2026-12-01T12:30:00+00:00"', rendered)
+        self.assertIn('title="2026-12-01T12:30:00+00:00"', rendered)
+        self.assertIn("01 Dec 2026", rendered)
 
 
 if __name__ == "__main__":

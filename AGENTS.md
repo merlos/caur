@@ -17,6 +17,10 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   boundary for `request-ci-2.1.0`; never edit it to broaden migration acceptance.
 - `templates/baselines/validate-2.1.0.yml`: exact historical workflow compatibility
   boundary for `guided-setup-styles-2.2.0`; never edit it to broaden migration acceptance.
+- Template 2.3.0 migration `catalog-experience-2.3.0` accepts the exact 2.2.0
+  automation Git blob `513081774a7b186c32d2d3615aff405634ec3f41` and the
+  branch-rendered 2.1.0 validation baseline. It preserves the selected style and
+  adds progressively enhanced setup tabs/copy controls and semantic package cards.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.
@@ -149,7 +153,7 @@ Do not create duplicate `agents.md` or `specs.md` files.
   fingerprints. It must warn that customized managed files will be replaced in
   the review PR; never bypass safe paths, clean/default-branch checks,
   confirmation, validation, non-force push, or PR review.
-- Current template **2.2.0** preserves 2.0.0 networking defaults for all build stages.
+- Current template **2.3.0** preserves 2.0.0 networking defaults for all build stages.
   Package schema 3 adds optional `build.network` as a boolean or strict
   prepare/build/package mapping; omitted stages default true, check follows build.
   Schemas 1/2 remain accepted unchanged without explicit build settings.

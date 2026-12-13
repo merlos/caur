@@ -877,8 +877,24 @@ The canonical compressed database and files archives, plus any aliases needed by
 - provides complete key verification and pacman configuration instructions;
 - lists all enabled published packages and their source repositories;
 - provides troubleshooting for unknown keys, invalid signatures, refresh failures, and unsupported architectures;
-- works without JavaScript; and
-- uses semantic headings and tables, keyboard-accessible links, sufficient contrast, and text that does not rely on color alone.
+- works without JavaScript; progressive enhancement may add accessible tabs, clipboard controls, disclosures and relative dates while leaving all instructions and commands usable when scripting is unavailable; and
+- uses semantic headings and package articles, keyboard-accessible controls and links, sufficient contrast, and text that does not rely on color alone.
+
+Repository identity appears in the footer and includes the Pages URL, database
+name, public-key link and full fingerprint. Installation is presented as Quick
+setup and Manual setup, with Quick setup selected by default when progressive
+enhancement is available and both sections visible otherwise. The script warning
+contains a Steps to review control that reveals commented download, review and
+run commands and links to Manual setup. Direct setup and per-package pacman
+commands have clipboard controls when the browser supports them.
+
+Published packages are semantic cards. Each card emphasizes the package name,
+description, version, architecture, source, a copyable `sudo pacman -S <name>`
+command and a human-friendly publication date. The exact publication timestamp
+remains available through the `time` element's machine-readable value and title.
+Artifact filename, signature filename and SHA-256 remain available in a native
+Package files and verification disclosure so secondary verification information
+does not obscure the installation action.
 
 The page prominently warns consumers to review administrative scripts before
 execution. It provides both a direct `curl ... | bash` command and a safer
@@ -952,7 +968,26 @@ A newer CLI may operate on an older template only when the command declares that
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
 
-### 16.1 Migration guided-setup-styles-2.2.0
+### 16.1 Migration catalog-experience-2.3.0
+
+Template 2.3.0 redesigns only generated consumer-site presentation. It moves
+repository identity into the footer; renames Guided setup to Quick setup; adds
+progressively enhanced Quick/Manual tabs, reviewed clipboard controls and review
+steps; and replaces the package table with semantic package cards, human-friendly
+publication dates and native verification disclosures. All setup content and
+commands remain available without JavaScript. Repository schema, package schemas,
+build-network policy, Pages URL, DNS and GitHub Pages settings are unchanged.
+
+Migration from 2.2.0 accepts only automation Git blob
+`513081774a7b186c32d2d3615aff405634ec3f41` and the branch-rendered
+`templates/baselines/validate-2.1.0.yml`. It preserves the selected website style,
+package metadata and handwritten README content, and regenerates managed site and
+documentation files through a reviewed pull request. Older supported paths apply
+their existing executable migrations first. Modified executable/workflow variants
+are rejected unless `caur upgrade --force` is explicit; force retains all existing
+path, Git-state, confirmation, non-force push and pull-request safeguards.
+
+### 16.2 Migration guided-setup-styles-2.2.0
 
 Template 2.2.0 and repository schema 2 add the guided setup script, selected CSS
 treatment, four reviewed CSS source templates and shared semantic HTML. Migration
@@ -972,7 +1007,7 @@ validation and reviewed-PR safeguards, and leave the default branch untouched.
 This migration changes repository schema 1
 to 2 without changing package schemas or build-network policy.
 
-### 16.2 Migration archive-assets-1.1.0
+### 16.3 Migration archive-assets-1.1.0
 
 The upgrade confirmation is a human-readable, multiline summary: show current
 and proposed template versions, labeled current/proposed Pages URLs, local file
@@ -1022,7 +1057,7 @@ Live PR/publication checks remain distinct from isolated migration tests.
 When `--pages-url` is supplied, include its verified `repository.yaml` endpoint
 change in the same branch and PR.
 
-### 16.3 Migration build-network-2.0.0
+### 16.4 Migration build-network-2.0.0
 
 Template 2.0.0 is a major security-policy change: omitted build settings now
 enable network access for existing as well as newly imported packages.
@@ -1047,7 +1082,7 @@ Reuse clean-tree, safe-path, remote-HEAD, no-existing-branch and documentation
 preservation checks from the archive migration. Current-template upgrade is a
 no-op. Local transformation tests are not proof of live PR/publication behavior.
 
-### 16.4 Migration request-ci-2.1.0
+### 16.5 Migration request-ci-2.1.0
 
 Template 2.1.0 is a backward-compatible minor addition. YAML schemas and build
 network defaults remain unchanged. It replaces `.caur/automation.py` and

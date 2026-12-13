@@ -19,23 +19,26 @@ const NETWORK_BASELINES: &[&str] = &[
     "e58e7f277fc802fdf3f049c008cffab9c6679e86",
 ];
 const TEMPLATE_2_1_AUTOMATION: &str = "cd4952880754b29f492ebb6d3e19d9308f4c0b74";
+const TEMPLATE_2_2_AUTOMATION: &str = "513081774a7b186c32d2d3615aff405634ec3f41";
 
 fn migration_name(version: &str) -> &'static str {
-    if version == "2.1.0" {
-        "guided-setup-styles-2.2.0"
+    if version == "2.2.0" {
+        "catalog-experience-2.3.0"
+    } else if version == "2.1.0" {
+        "guided-setup-styles-2.2.0+catalog-experience-2.3.0"
     } else if version == "1.0.0" {
-        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0"
+        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
     } else if version == "2.0.0" {
-        "request-ci-2.1.0+guided-setup-styles-2.2.0"
+        "request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
     } else {
-        "build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0"
+        "build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
     }
 }
 
 fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     if !matches!(
         repo.metadata.template_version.as_str(),
-        "1.0.0" | "1.1.0" | "2.0.0" | "2.1.0"
+        "1.0.0" | "1.1.0" | "2.0.0" | "2.1.0" | "2.2.0"
     ) {
         bail!(
             "no tested migration from {} to {}; no files changed",
@@ -57,7 +60,9 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
         }
         config::regular(&path)?;
         let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
-        let supported = if repo.metadata.template_version == "2.1.0" {
+        let supported = if repo.metadata.template_version == "2.2.0" {
+            actual.trim() == TEMPLATE_2_2_AUTOMATION
+        } else if repo.metadata.template_version == "2.1.0" {
             actual.trim() == TEMPLATE_2_1_AUTOMATION
         } else if repo.metadata.template_version == "1.0.0" {
             actual.trim() == expected
@@ -80,7 +85,7 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     }
     let workflow = repo.root.join(".github/workflows/validate.yml");
     config::regular(&workflow)?;
-    let expected = if repo.metadata.template_version == "2.1.0" {
+    let expected = if matches!(repo.metadata.template_version.as_str(), "2.1.0" | "2.2.0") {
         include_str!("../templates/baselines/validate-2.1.0.yml")
             .replace("@BRANCH@", &repo.config.github.default_branch)
     } else {
@@ -124,9 +129,11 @@ fn write_archive_migration(repo: &config::Managed) -> Result<()> {
     fs::write(&docs, maintenance_documentation(&previous))?;
     let mut settings: Repository = serde_yaml::from_str(&serde_yaml::to_string(&repo.config)?)?;
     settings.schema_version = 2;
-    settings.website = Some(config::Website {
-        style: "modern".into(),
-    });
+    if settings.website.is_none() {
+        settings.website = Some(config::Website {
+            style: "modern".into(),
+        });
+    }
     config::write(&repo.root.join("repository.yaml"), &settings)?;
     let mut metadata = repo.metadata.clone();
     metadata.template_version = TEMPLATE.into();
@@ -242,8 +249,8 @@ Local changes
   • Update .caur/automation.py and .caur.yaml.
   • {url_change}
   • Preserve your maintainer notes and add the new guidance.
-  • Add the reviewed guided setup script and four CSS-only website styles.
-  • Select the modern style by default and regenerate README and website content.
+  • Add Quick/Manual setup tabs, reviewed copy controls and package cards.
+  • Preserve the selected website style and regenerate README and website content.
   • Validate the updated repository.
   • Update validate.yml: build affected packages only; no removal builds.
 {network}
@@ -325,7 +332,7 @@ pub fn upgrade(
         let network = if original.metadata.template_version == "2.0.0" { "Build network policies are unchanged." }
             else { "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build." };
         request.finish(&format!("Upgrade caur template to {TEMPLATE}"), &paths,
-            &format!("Migrations: {migration_id}. {network} Template 2.2.0 adds a logged guided consumer setup and selectable CSS-only website styles. Existing package metadata is preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow content; review the diff and reapply required custom behavior." } else { "" }))
+            &format!("Migrations: {migration_id}. {network} Template 2.3.0 adds accessible Quick/Manual setup tabs, copy controls, package cards and human-friendly publication dates. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow content; review the diff and reapply required custom behavior." } else { "" }))
     })
 }
 
