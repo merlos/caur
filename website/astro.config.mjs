@@ -12,6 +12,9 @@ export default defineConfig({
       favicon: '/favicon.svg',
       description: 'Task-oriented guides for maintaining signed Arch Linux repositories.',
       logo: { src: './src/assets/logo.svg', replacesTitle: false },
+      social: [
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/merlos/caur' },
+      ],
       customCss: ['./src/styles/docs.css'],
       components: { SiteTitle: './src/components/DocsTitle.astro' },
       sidebar: [
