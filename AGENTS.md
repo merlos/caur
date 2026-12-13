@@ -182,6 +182,15 @@ Do not create duplicate `agents.md` or `specs.md` files.
   executable/workflow variants. Migration defaults to `modern`, preserves package
   metadata/handwritten README content, and changes no DNS, Pages setting,
   build-network default or package schema.
+- Template 2.3.0 predecessor restoration forces CDN revalidation for the manifest
+  and each file and tries a bounded set of byte-preserving `Accept-Encoding` cache variants to
+  prevent GitHub Pages CDN races from mixing
+  consecutive atomic deployments. Extensionless pacman database aliases are
+  paired with canonical `.tar.gz` URLs only when both manifest digests match.
+  Exact checksum/signature verification remains fail-closed. This
+  compatibility-preserving automation fix has no migration;
+  existing managed repositories need a reviewed manual `.caur/automation.py`
+  backport.
 - `tests/test_maintenance.py`: real local Git/bare remotes and fake GitHub/container
   tools exercise requests and fingerprinted migrations without network access.
   Historical migration fixtures read the explicitly named Git blobs; keep them

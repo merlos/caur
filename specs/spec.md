@@ -839,6 +839,17 @@ The publication workflow:
 12. deploys the artifact atomically; and
 13. verifies the deployed HTTPS repository before reporting success.
 
+Predecessor restoration and post-deployment verification must prevent CDN cache
+state from combining files from different atomic Pages deployments. Request CDN
+revalidation and an explicit byte-preserving `Accept-Encoding` variant for the
+manifest and a bounded set of byte-preserving variants for every listed file,
+rejecting responses that apply a content encoding, while still verifying the exact
+downloaded bytes, signatures and complete artifact. Equivalent extensionless and
+canonical pacman database URLs may be tried only when the manifest declares
+identical SHA-256 values; this avoids independently stale cache variants without
+weakening byte verification. A checksum mismatch remains fail-closed;
+cache handling must never become a retry that accepts unmanifested content.
+
 Only one publication may update Pages at a time. A delayed older run must not replace a newer successful deployment. Re-running publication for the same commit is idempotent and must not create duplicate database entries.
 
 Two-version retention is best effort. The assembled Pages artifact has a configurable warning budget of 1 GiB by default. Exceeding that budget emits a prominent warning but does not remove either of the newest two versions or block publication; GitHub may still reject an artifact that exceeds an actual platform limit. Publication must never remove the current version to satisfy the warning budget.
@@ -986,6 +997,13 @@ documentation files through a reviewed pull request. Older supported paths apply
 their existing executable migrations first. Modified executable/workflow variants
 are rejected unless `caur upgrade --force` is explicit; force retains all existing
 path, Git-state, confirmation, non-force push and pull-request safeguards.
+
+The cache-revalidated Pages predecessor-fetch correction is a compatibility-preserving
+template 2.3.0 automation fix: schemas, commands, permissions and artifact bytes
+are unchanged, so it introduces no new template version or migration. Existing
+managed repositories require a reviewed manual backport of the matching
+`download`/`manifest`/`fetch_previous` change to `.caur/automation.py`; updating
+the local CLI alone does not rewrite stored automation.
 
 ### 16.2 Migration guided-setup-styles-2.2.0
 

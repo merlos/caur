@@ -102,6 +102,11 @@ Inspect `publish.yml` and the commit it attempted to publish:
 - **Key mismatch, expiry, or revocation:** resolve signing material using the
   [credential guide](../credentials/).
 - **Stale commit:** allow the current default-branch publication to proceed.
+- **Previous published file checksum mismatch:** rerun once after confirming the
+  live manifest and named file now agree. Older template 2.3.0 automation can see
+  a transient GitHub Pages CDN mix between consecutive deployments; apply the
+  reviewed cache-revalidated predecessor-fetch backport before repeated publication.
+  Never bypass the checksum or signature checks.
 - **HTTPS verification failed:** inspect both deployment and rollback steps.
 
 ## Check rollback
