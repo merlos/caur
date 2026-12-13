@@ -290,6 +290,9 @@ class Publication(unittest.TestCase):
         self.assertIn('role="tablist"', html_template)
         self.assertIn('aria-selected="true" aria-controls="quick-setup"', html_template)
         self.assertIn("Steps to review", html_template)
+        self.assertIn("review the <code>setup.sh</code> script", html_template)
+        self.assertIn('<a href="setup.sh">Review setup.sh</a>', html_template)
+        self.assertNotIn('class="button"', html_template)
         self.assertIn("# Download the script", html_template)
         self.assertIn("# Review the contents", html_template)
         self.assertIn("# Run it", html_template)
@@ -300,6 +303,9 @@ class Publication(unittest.TestCase):
                 path = root / "templates/styles" / f"{style}.css"
                 self.assertTrue(path.is_file())
                 self.assertNotIn("<", path.read_text())
+                if style == "modern":
+                    self.assertIn(".warning a { color:#4532a8; }", path.read_text())
+                    self.assertIn(".warning a { color:#d8d2ff; }", path.read_text())
                 config = {"website": {"style": style}}
                 previous = Path.cwd()
                 try:

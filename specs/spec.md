@@ -907,10 +907,14 @@ Artifact filename, signature filename and SHA-256 remain available in a native
 Package files and verification disclosure so secondary verification information
 does not obscure the installation action.
 
-The page prominently warns consumers to review administrative scripts before
+The page prominently warns consumers to review the `setup.sh` script before
 execution. It provides both a direct `curl ... | bash` command and a safer
 download, review, then execute sequence. Complete manual installation remains
-available independently of the script.
+available independently of the script. The `Review setup.sh` action is a regular
+link in every style, and warning links retain sufficient contrast in each style's
+supported color schemes. This compatibility-preserving content and styling fix
+retains template 2.3.0 and all schemas; it requires no migration. Existing managed
+repositories need a reviewed manual template and Modern stylesheet backport.
 
 The generated Bash `setup.sh` prints caur cat ASCII art, summarizes every
 planned operation before mutation and requires the complete expected fingerprint
