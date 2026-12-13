@@ -15,6 +15,8 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   discard user work; retain failed requests separately from accepted main.
 - `templates/baselines/validate-2.0.0.yml`: exact historical workflow compatibility
   boundary for `request-ci-2.1.0`; never edit it to broaden migration acceptance.
+- `templates/baselines/validate-2.1.0.yml`: exact historical workflow compatibility
+  boundary for `guided-setup-styles-2.2.0`; never edit it to broaden migration acceptance.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.
@@ -33,6 +35,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   keep terminal colors out of redirected streams and honor `NO_COLOR`/`TERM=dumb`.
 - `templates/`: generated repository workflows, documentation, website
   templates, and Python automation.
+- `templates/index.html.tmpl`, `templates/setup.sh.tmpl`, and
+  `templates/styles/`: shared generated catalog markup, logged consumer setup,
+  and modern/TUI/minimalist/pure-HTML CSS treatments. Whenever generated webpage
+  HTML or CSS changes, review and test all four styles against the same markup;
+  do not validate only the selected/default style.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
   Docker integration tests.
 - `packaging/`: vendored release/archive and Arch package generation.
@@ -54,6 +61,13 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   documentation. `/` is marketing; `/docs/` is maintainer documentation, with
   contributor/release tasks under `development/`. This is not the managed
   repository's generated package catalog.
+- `README.md`: contributor entry point for developing caur itself. Keep the
+  product overview and user quick start (`caur init`, then `caur package add`)
+  brief and link to the public website documentation for all other maintainer
+  usage. Focus the remainder on downloading, building, installing, testing,
+  packaging, and developing the marketing website. Keep prerequisites, commands,
+  project paths, and required implementation/acceptance gaps current when those
+  workflows change; do not duplicate the full user manual in the README.
 - `dist/` and `target/`: generated outputs, not authoritative source files.
 
 ## Keep instructions and specifications current
@@ -131,7 +145,11 @@ Do not create duplicate `agents.md` or `specs.md` files.
   `packages/*/package.yaml`; do not introduce a global package registry.
 - Generated-output changes require an explicit template-version and migration
   decision under the specification. Do not invent historical migrations.
-- Current template **2.1.0** preserves 2.0.0 networking defaults for all build stages.
+- `caur upgrade --force` bypasses only supported automation/workflow content
+  fingerprints. It must warn that customized managed files will be replaced in
+  the review PR; never bypass safe paths, clean/default-branch checks,
+  confirmation, validation, non-force push, or PR review.
+- Current template **2.2.0** preserves 2.0.0 networking defaults for all build stages.
   Package schema 3 adds optional `build.network` as a boolean or strict
   prepare/build/package mapping; omitted stages default true, check follows build.
   Schemas 1/2 remain accepted unchanged without explicit build settings.
@@ -153,6 +171,13 @@ Do not create duplicate `agents.md` or `specs.md` files.
   CLI add/remove/upgrade create PRs by default after a single confirmation.
   Interactive purge does not ask for name typing; scripted exact-name guard stays.
   Preserve configuration/publication distinction and the accepted default checkout.
+- `guided-setup-styles-2.2.0` introduces repository schema 2 with required
+  `website.style`, a fingerprint-confirmed logged consumer setup script, and four
+  CSS-only treatments over shared semantic HTML. The exact 2.1.0 automation
+  baseline is `cd4952880754b29f492ebb6d3e19d9308f4c0b74`; reject modified
+  executable/workflow variants. Migration defaults to `modern`, preserves package
+  metadata/handwritten README content, and changes no DNS, Pages setting,
+  build-network default or package schema.
 - `tests/test_maintenance.py`: real local Git/bare remotes and fake GitHub/container
   tools exercise requests and fingerprinted migrations without network access.
   Historical migration fixtures read the explicitly named Git blobs; keep them

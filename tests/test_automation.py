@@ -254,6 +254,49 @@ class Publication(unittest.TestCase):
         self.assertIn("<strong>STOP:", rendered)
         self.assertIn("<pre><code>", rendered)
 
+    def test_guided_setup_is_logged_confirmed_and_verifies_before_trust(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40},
+                  "website": {"style": "modern"}}
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(Path(__file__).parents[1])
+            script = a.setup_script(config)
+        finally:
+            os.chdir(previous)
+        self.assertIn("/dev/tty", script)
+        self.assertIn("XDG_STATE_HOME", script)
+        self.assertIn("STEP $STEP", script)
+        self.assertIn("NO_COLOR", script)
+        self.assertIn("caur", script)
+        self.assertLess(script.index("ACTUAL="), script.index("pacman-key --add"))
+        self.assertLess(script.index("pacman-key --add"), script.index("pacman-key --lsign-key"))
+        self.assertNotIn("TrustAll", script)
+        subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+
+    def test_all_styles_share_one_html_template_and_are_reviewable(self):
+        root = Path(__file__).parents[1]
+        html_template = (root / "templates/index.html.tmpl").read_text()
+        self.assertEqual(html_template.count('<link rel="stylesheet" href="style.css">'), 1)
+        self.assertNotIn("<script", html_template.lower())
+        self.assertIn("curl --fail --silent --show-error --location {{pages_url}}/setup.sh | bash", html_template)
+        self.assertLess(html_template.index("Warning:"), html_template.index("| bash"))
+        for style in ("modern", "tui", "minimalist", "html"):
+            with self.subTest(style=style):
+                path = root / "templates/styles" / f"{style}.css"
+                self.assertTrue(path.is_file())
+                self.assertNotIn("<", path.read_text())
+                config = {"website": {"style": style}}
+                previous = Path.cwd()
+                try:
+                    import os
+                    os.chdir(root)
+                    self.assertEqual(a.selected_style(config), path.read_text())
+                finally:
+                    os.chdir(previous)
+
 
 if __name__ == "__main__":
     unittest.main()

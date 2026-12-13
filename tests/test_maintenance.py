@@ -87,12 +87,18 @@ class Maintenance(unittest.TestCase):
         for tool, script in (("git", GIT), ("gh", GH), ("python3", PYTHON)):
             (self.root / "tools" / tool).write_text("#!/usr/bin/python3\n" + script)
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("1.1.0", "2.1.0"))
+        metadata.write_text(metadata.read_text().replace("1.1.0", "2.2.0"))
+        repository = self.root / "repository.yaml"
+        repository.write_text(repository.read_text().replace(
+            "schema_version: 1\n", "schema_version: 2\n", 1) + "website:\n  style: modern\n")
         (self.root / "packages").mkdir()
         (self.root / "site").mkdir()
         (self.root / "templates").mkdir()
-        for name in ("README.md.tmpl", "index.html.tmpl"):
+        for name in ("README.md.tmpl", "index.html.tmpl", "setup.sh.tmpl"):
             (self.root / "templates" / name).write_text((fixture.ROOT / "templates" / name).read_text())
+        (self.root / "templates/styles").mkdir()
+        for path in (fixture.ROOT / "templates/styles").iterdir():
+            (self.root / "templates/styles" / path.name).write_text(path.read_text())
         (self.root / "repository-signing-key.asc").write_text("Fixture public key")
         self.package()
         self.regenerate()
@@ -124,6 +130,8 @@ class Maintenance(unittest.TestCase):
             (self.root / "README.md").write_text(f"{a.START}\n{a.readme_generated(config, packages)}\n{a.END}\n")
             (self.root / "site/index.html").write_text("Fixture")
             (self.root / "site/packages.json").write_text("[]\n")
+            (self.root / "site/setup.sh").write_text(a.setup_script(config))
+            (self.root / "site/style.css").write_text(a.selected_style(config))
         finally:
             os.chdir(previous)
 
@@ -299,6 +307,38 @@ class Maintenance(unittest.TestCase):
                 self.assertIn(f"template_version: {version}", (self.root / ".caur.yaml").read_text())
                 self.assertEqual("Enable network access by default" in result.stdout, version != "2.0.0")
 
+    def test_guided_setup_migration_from_exact_2_1_baseline(self):
+        (self.root / ".caur").mkdir()
+        baseline = subprocess.check_output(
+            ["/usr/bin/git", "cat-file", "-p", "cd4952880754b29f492ebb6d3e19d9308f4c0b74"],
+            cwd=fixture.ROOT, text=True)
+        (self.root / ".caur/automation.py").write_text(baseline)
+        (self.root / ".github/workflows").mkdir(parents=True)
+        workflow = (fixture.ROOT / "templates/baselines/validate-2.1.0.yml").read_text().replace("@BRANCH@", "main")
+        (self.root / ".github/workflows/validate.yml").write_text(workflow)
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.2.0", "2.1.0"))
+        repository = self.root / "repository.yaml"
+        document = yaml.safe_load(repository.read_text())
+        document["schema_version"] = 1
+        document.pop("website")
+        repository.write_text(yaml.safe_dump(document, sort_keys=False))
+        original = (self.root / "packages/fixture/package.yaml").read_text()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        self.assertEqual((self.root / "packages/fixture/package.yaml").read_text(), original)
+        branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()
+        proposal = branches[-1]
+        upgraded = yaml.safe_load(self.git("show", f"{proposal}:repository.yaml"))
+        self.assertEqual(upgraded["schema_version"], 2)
+        self.assertEqual(upgraded["website"], {"style": "modern"})
+        script = self.git("show", f"{proposal}:site/setup.sh")
+        self.assertIn("XDG_STATE_HOME", script)
+        self.assertIn("/dev/tty", script)
+
     def test_modified_workflow_blocks_migration_without_overwrite(self):
         (self.root / ".caur").mkdir()
         baseline = subprocess.check_output(
@@ -309,13 +349,24 @@ class Maintenance(unittest.TestCase):
         workflow = self.root / ".github/workflows/validate.yml"
         workflow.write_text("My reviewed workflow edits")
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.1.0", "2.0.0"))
+        metadata.write_text(metadata.read_text().replace("2.2.0", "2.0.0"))
         self.commit()
         self.head = self.git("rev-parse", "HEAD").strip()
         result = self.run_caur("upgrade", "--yes")
         self.assertIn("validate.yml differs", result.stderr)
         self.assert_main()
         self.assertEqual(workflow.read_text(), "My reviewed workflow edits")
+
+        result = self.run_caur("upgrade", "--force", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARNING: --force bypasses the supported-content checks", result.stdout)
+        self.assert_main()
+        self.assertEqual(workflow.read_text(), "My reviewed workflow edits")
+        branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()
+        proposal = branches[-1]
+        proposed_workflow = self.git("show", f"{proposal}:.github/workflows/validate.yml")
+        self.assertNotEqual(proposed_workflow, "My reviewed workflow edits")
+        self.assertIn("pull_request", proposed_workflow)
 
     def test_real_pr_diff_and_generated_site_validate_removals_without_builds(self):
         import contextlib

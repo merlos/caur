@@ -476,7 +476,9 @@ A managed repository contains at least:
 │       └── package.yaml
 ├── templates/
 │   ├── README.md.tmpl
-│   └── index.html.tmpl
+│   ├── index.html.tmpl
+│   ├── setup.sh.tmpl
+│   └── styles/{modern,tui,minimalist,html}.css
 ├── docs/
 │   └── maintainers.md
 └── .github/
@@ -499,10 +501,11 @@ last_upgraded_by: 1.0.0
 
 `template_version` controls compatibility and migration. `created_by` and `last_upgraded_by` are informational CLI versions and must not be used as substitutes for the template version.
 
-`repository.yaml` is the authoritative source for repository-wide settings. Its version 1 schema is:
+`repository.yaml` is the authoritative source for repository-wide settings. Its
+version 2 schema adds the required selected website style to version 1:
 
 ```yaml
-schema_version: 1
+schema_version: 2
 github:
   owner: example-owner
   repository: example-repository
@@ -519,7 +522,14 @@ retention:
 signing:
   fingerprint: '<FULL_FINGERPRINT>'
   public_key_file: repository-signing-key.asc
+website:
+  style: modern
 ```
+
+`website.style` is exactly one of `modern`, `tui`, `minimalist`, or `html`.
+All styles use the same semantic HTML; generation copies the selected treatment
+to `style.css`. `html` is intentionally empty and preserves browser-native
+rendering. Version 1 remains readable for migration and has no `website` field.
 
 The owner, repository, default branch, and Pages URL are stored explicitly and validated against the Git remote and GitHub API before security-sensitive operations. Version 1 supports public managed repositories only.
 
@@ -587,9 +597,10 @@ updates:
 enabled: true
 ```
 
-Schema 1 forbids `release_archive`; schema 2 requires it. Schema versions for
-`.caur.yaml` and `repository.yaml` remain 1. Validate archive provenance and globs
-consistently in Rust and Python, including the asset's match against saved globs.
+Package schema 1 forbids `release_archive`; package schema 2 requires it.
+`.caur.yaml` remains schema 1; repository schema 2 is introduced by template
+2.2.0. Validate archive provenance and globs consistently in Rust and Python,
+including the asset's match against saved globs.
 
 Each YAML document has an independent integer `schema_version`. Schema versions change only when the corresponding document structure changes; `template_version` tracks the generated repository as a whole.
 
@@ -616,7 +627,9 @@ build:
 and `package` booleans. Omitted `build`, `network`, or stages default to true.
 Reject nulls, strings, numbers, lists and unknown keys consistently in Rust and
 Python. `check()` follows the build policy; no separate check setting exists.
-`.caur.yaml` and `repository.yaml` schemas remain 1.
+This package-schema addition did not itself change `.caur.yaml` or
+`repository.yaml`; the later template 2.2.0 website addition changes only
+`repository.yaml` to schema 2.
 
 No pull-request workflow receives the private signing key, passphrase, PAT, or Pages deployment credentials. A failed update leaves the pull request open with actionable logs and does not modify published files.
 
@@ -838,6 +851,8 @@ The GitHub Pages output contains at least:
 /<package>-<pkgver>-<pkgrel>-x86_64.pkg.tar.zst.sig
 /repository-signing-key.asc
 /index.html
+/setup.sh
+/style.css
 /packages.json
 /manifest.json
 ```
@@ -855,6 +870,26 @@ The canonical compressed database and files archives, plus any aliases needed by
 - provides troubleshooting for unknown keys, invalid signatures, refresh failures, and unsupported architectures;
 - works without JavaScript; and
 - uses semantic headings and tables, keyboard-accessible links, sufficient contrast, and text that does not rely on color alone.
+
+The page prominently warns consumers to review administrative scripts before
+execution. It provides both a direct `curl ... | bash` command and a safer
+download, review, then execute sequence. Complete manual installation remains
+available independently of the script.
+
+The generated Bash `setup.sh` prints caur cat ASCII art, summarizes every
+planned operation before mutation and requires the complete expected fingerprint
+through `/dev/tty`. It refuses non-interactive execution, verifies the downloaded
+key's machine-readable full fingerprint before trust, refuses conflicting pacman
+sections, preserves required signatures, announces every step and prints a final
+changed-resource summary. Colors are used only on a capable terminal and honor
+`NO_COLOR` and `TERM=dumb`.
+
+Every announced step, confirmation outcome, success, failure, skip, changed
+resource and final status is recorded with UTC timestamps in a private plain-text
+log under `${XDG_STATE_HOME:-$HOME/.local/state}/caur/`. Logs contain no ANSI
+escapes, secrets, environment dumps or raw subprocess diagnostics and survive
+failure or handled interruption. The script prints the log path at startup,
+failure and completion.
 
 README and website installation instructions are generated from the same configuration and templates so names, URLs, fingerprints, and commands cannot drift.
 
@@ -908,7 +943,27 @@ A newer CLI may operate on an older template only when the command declares that
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
 
-### 16.1 Migration archive-assets-1.1.0
+### 16.1 Migration guided-setup-styles-2.2.0
+
+Template 2.2.0 and repository schema 2 add the guided setup script, selected CSS
+treatment, four reviewed CSS source templates and shared semantic HTML. Migration
+from the exact supported 2.1.0 executable/workflow baseline selects `modern`,
+preserves package metadata and handwritten README content, and regenerates only
+managed documentation/site files. Older supported paths apply their existing
+executable migrations first. Upgrade remains a reviewed pull request and does
+not merge, deploy, change DNS or change GitHub Pages settings.
+The exact supported 2.1.0 automation baseline is Git blob
+`cd4952880754b29f492ebb6d3e19d9308f4c0b74`; its validation workflow is the
+branch-rendered `templates/baselines/validate-2.1.0.yml` (blob
+`c7ace93534674eea555e45c76e6ba853d6aa3bbb`). Reject modified executable/workflow
+variants without overwriting them by default. `caur upgrade --force` may bypass
+only these executable/workflow content fingerprints; it must warn that both
+managed files will be replaced, retain all path, Git-state, confirmation,
+validation and reviewed-PR safeguards, and leave the default branch untouched.
+This migration changes repository schema 1
+to 2 without changing package schemas or build-network policy.
+
+### 16.2 Migration archive-assets-1.1.0
 
 The upgrade confirmation is a human-readable, multiline summary: show current
 and proposed template versions, labeled current/proposed Pages URLs, local file
@@ -941,7 +996,8 @@ refresh only its contents when markers are unique and ordered. Ambiguous optiona
 markers warn and preserve the complete file unchanged, not fail the migration.
 Missing maintainer documentation may be created. Regenerate stale generated
 README content while preserving handwriting outside its required markers.
-Refuse modified executable automation, unsafe paths, dirty working trees,
+Refuse modified executable automation unless `upgrade --force` was explicitly
+selected. Always refuse unsafe paths, dirty working trees,
 an existing migration branch, or a HEAD differing from remote default-branch
 HEAD. Do not overwrite maintainer edits or invent executable migrations from
 older variants.
@@ -957,7 +1013,7 @@ Live PR/publication checks remain distinct from isolated migration tests.
 When `--pages-url` is supplied, include its verified `repository.yaml` endpoint
 change in the same branch and PR.
 
-### 16.2 Migration build-network-2.0.0
+### 16.3 Migration build-network-2.0.0
 
 Template 2.0.0 is a major security-policy change: omitted build settings now
 enable network access for existing as well as newly imported packages.
@@ -972,7 +1028,8 @@ Supported 1.1.0 executable baselines are Git blobs:
 - `e58e7f277fc802fdf3f049c008cffab9c6679e86` (reviewed earlier helper without
   progress and multi-architecture corrections).
 
-Reject other executable variants without overwriting them. From the explicitly
+Reject other executable variants without overwriting them unless the explicit
+`upgrade --force` content-fingerprint override is selected. From the explicitly
 supported 1.0.0 baseline, apply `archive-assets-1.1.0` then
 `build-network-2.0.0`, writing the final combined template in one PR.
 Branch identifiers list the ordered migrations. Existing package schemas 1/2
@@ -981,7 +1038,7 @@ Reuse clean-tree, safe-path, remote-HEAD, no-existing-branch and documentation
 preservation checks from the archive migration. Current-template upgrade is a
 no-op. Local transformation tests are not proof of live PR/publication behavior.
 
-### 16.3 Migration request-ci-2.1.0
+### 16.4 Migration request-ci-2.1.0
 
 Template 2.1.0 is a backward-compatible minor addition. YAML schemas and build
 network defaults remain unchanged. It replaces `.caur/automation.py` and
@@ -992,9 +1049,13 @@ Known 2.0.0 automation baseline: Git blob
 The validation workflow must exactly match the branch-rendered historical
 `templates/baselines/validate-2.0.0.yml` (blob
 `2ada62f5e354a24f2e164229e18bee87f62a3c22` before rendering).
-Reject modified executable/workflow variants, unsafe parents and unrelated edits.
+Reject modified executable/workflow variants by default. `upgrade --force`
+bypasses only these content fingerprints and replaces both managed files on the
+review branch after a replacement warning; unsafe parents and unrelated edits
+remain failures.
 Supported 1.0.0/1.1.0 paths retain their fingerprint gates and append this migration
 after the ordered archive/network migrations, writing the combined result in one PR.
+
 Existing package schemas and handwritten documentation remain preserved.
 The CLI can create maintenance PRs for supported legacy templates without rewriting
 their automation; their old broad CI remains until the upgrade PR is merged.
@@ -1090,6 +1151,10 @@ Version 1 is complete when all of the following are demonstrably true:
 12. A fresh Arch Linux environment can follow the generated instructions to verify the full fingerprint, add and locally trust the key, configure the repository with required package and database signatures, and install the package with `pacman`.
 13. After pacman configuration, `yay` and `paru` can resolve and install the published package through the configured binary repository.
 14. README, `index.html`, and repository files contain the same database name, Pages URL, public-key filename, full fingerprint, and commands. The site works without JavaScript and meets the accessibility requirements in Section 14.
+    All four CSS treatments are reviewed against identical semantic HTML. The
+    selected treatment is published as `style.css`; setup substitution, shell
+    syntax, fingerprint-before-trust ordering, terminal confirmation, plain-text
+    logging and conflicting-configuration refusal are tested.
 15. A simulated build, signing, or pre-deployment validation failure leaves the previous repository installable and publishes no partial output.
 16. Concurrent publication attempts cannot allow an older run to replace a newer successful deployment, and re-running a successful commit does not duplicate database entries.
 17. Publication retains the newest two versions per package, removes older versions automatically, and warns without blocking when the complete artifact exceeds the default 1 GiB warning budget.

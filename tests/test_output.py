@@ -120,7 +120,10 @@ class CommandOutput(unittest.TestCase):
         progress_fixture.PackageProgress.setUp(self)
         metadata = self.root / ".caur.yaml"
         metadata.write_text(metadata.read_text().replace("template_version: 1.1.0",
-                                                        "template_version: 2.1.0"))
+                                                         "template_version: 2.2.0"))
+        repository = self.root / "repository.yaml"
+        repository.write_text(repository.read_text().replace(
+            "schema_version: 1\n", "schema_version: 2\n", 1) + "website:\n  style: modern\n")
         for tool in ("git", "gh", "python3"):
             (self.root / "tools" / tool).write_text(
                 "#!/usr/bin/python3\n" + EXTRA_FAKE + progress_fixture.FAKE)
@@ -130,6 +133,13 @@ class CommandOutput(unittest.TestCase):
         (self.root / "site").mkdir()
         (self.root / "templates/README.md.tmpl").write_text("Fixture")
         (self.root / "templates/index.html.tmpl").write_text("Fixture")
+        (self.root / "templates/setup.sh.tmpl").write_text(
+            (progress_fixture.ROOT / "templates/setup.sh.tmpl").read_text())
+        (self.root / "templates/styles").mkdir()
+        for path in (progress_fixture.ROOT / "templates/styles").iterdir():
+            (self.root / "templates/styles" / path.name).write_text(path.read_text())
+        (self.root / "site/setup.sh").write_text("Fixture")
+        (self.root / "site/style.css").write_text("Fixture")
         (self.root / "README.md").write_text(
             "<!-- caur:generated:start -->\nFixture\n<!-- caur:generated:end -->\n")
         (self.root / ".github/workflows").mkdir(parents=True)
@@ -183,7 +193,7 @@ class CommandOutput(unittest.TestCase):
             self.assertNotIn("\x1b", result.stdout + result.stderr)
         result = self.run_command(["upgrade"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Template 2.1.0 is current", result.stdout)
+        self.assertIn("Template 2.2.0 is current", result.stdout)
         self.assertNotIn("Next:", result.stdout)
 
     def test_archive_summary_and_readable_metadata_lists(self):
@@ -287,13 +297,13 @@ class CommandOutput(unittest.TestCase):
     def test_migration_summary_distinguishes_pr_from_deployment(self):
         self.env["FIXTURE_UPGRADE"] = "1"
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.1.0", "1.0.0"))
+        metadata.write_text(metadata.read_text().replace("2.2.0", "1.0.0"))
         (self.root / ".caur").mkdir()
         (self.root / ".caur/automation.py").write_text("Fixture baseline")
         self.env["FIXTURE_DIAGNOSTICS"] = "1"
         result = self.run_command(["upgrade", "--yes", "--verbose"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Upgrade caur template to 2.1.0 — pull request created.", result.stdout)
+        self.assertIn("Upgrade caur template to 2.2.0 — pull request created.", result.stdout)
         self.assertIn("Enable network access by default", result.stdout)
         self.assertIn("archive-assets-1.1.0+build-network-2.0.0", result.stdout)
         self.assertIn("Pull request: https://github.com/owner/repo/pull/42", result.stdout)
@@ -318,7 +328,7 @@ class CommandOutput(unittest.TestCase):
         for fingerprint in ("dd96591e324ca8b47aded998d68e535d8f009331",
                             "e58e7f277fc802fdf3f049c008cffab9c6679e86"):
             with self.subTest(fingerprint=fingerprint):
-                metadata.write_text(metadata.read_text().replace("2.1.0", "1.1.0"))
+                metadata.write_text(metadata.read_text().replace("2.2.0", "1.1.0"))
                 baseline.write_text("Fixture baseline")
                 self.env["FIXTURE_BASELINE"] = fingerprint
                 result = self.run_command(["upgrade", "--yes"])
@@ -327,7 +337,7 @@ class CommandOutput(unittest.TestCase):
                 self.assertIn("Enable network access by default", result.stdout)
                 self.assertEqual(package.read_text(), original)
                 self.assertIn("template_version: 1.1.0", metadata.read_text())
-        metadata.write_text(metadata.read_text().replace("2.1.0", "1.1.0"))
+        metadata.write_text(metadata.read_text().replace("2.2.0", "1.1.0"))
         baseline.write_text("Maintainer work")
         self.env["FIXTURE_BASELINE"] = "0" * 40
         result = self.run_command(["upgrade", "--yes"])

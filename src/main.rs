@@ -19,7 +19,7 @@ use std::{
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const TEMPLATE: &str = "2.1.0";
+pub const TEMPLATE: &str = "2.2.0";
 pub const AUTOMATION: &str = include_str!("../templates/automation.py");
 
 #[derive(Parser)]
@@ -82,6 +82,9 @@ enum Commands {
         /// Include a verified HTTPS Pages URL change in the migration PR.
         #[arg(long, value_name = "URL")]
         pages_url: Option<String>,
+        /// Replace modified managed automation/workflow files after an explicit warning.
+        #[arg(long)]
+        force: bool,
     },
     /// Validate local schemas, supported PKGBUILDs, and generated documentation.
     Validate {
@@ -236,7 +239,11 @@ fn run() -> Result<()> {
             }
             bail!("dispatch accepted, but gh did not return its run URL. Update GitHub CLI to a version supporting workflow-dispatch run details, or inspect gh run list --repo {target} --workflow check-updates.yml; caur will not guess a concurrent run's URL");
         }
-        Commands::Upgrade { to, pages_url } => {
+        Commands::Upgrade {
+            to,
+            pages_url,
+            force,
+        } => {
             progress::action("Loading managed repository and checking template compatibility...");
             let repo = config::Managed::load_for_upgrade()?;
             let _maintenance = pull_request::Maintenance::start(&repo, pages_url.as_deref())?;
@@ -262,7 +269,7 @@ fn run() -> Result<()> {
                 );
                 return Ok(());
             }
-            templates::upgrade(&repo, pages_url.as_deref(), cli.yes)
+            templates::upgrade(&repo, pages_url.as_deref(), force, cli.yes)
         }
         Commands::Validate { build } => {
             progress::action("Loading managed repository and checking package definitions...");
@@ -674,6 +681,15 @@ mod cli_tests {
             pages_url.as_deref(),
             Some("https://www.merlos.org/caur-repo")
         );
+    }
+
+    #[test]
+    fn upgrade_accepts_force_content_override() {
+        let cli = Cli::try_parse_from(["caur", "upgrade", "--force"]).unwrap();
+        let Commands::Upgrade { force, .. } = cli.command else {
+            panic!("expected upgrade");
+        };
+        assert!(force);
     }
 
     #[test]
