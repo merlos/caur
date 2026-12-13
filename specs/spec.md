@@ -805,6 +805,15 @@ and suggest an explicit setting for offline failures without automatic retry.
 Artifacts returned from an isolated build must be validated as regular files;
 host-side publication must not follow build-created symbolic links.
 
+Arch build containers do not use Docker's injected `--init` helper. The rolling
+`archlinux:base` image can gain a repository package that owns the helper's
+`/usr/bin/docker-init` path, and a full system upgrade must not fail with that
+injected unowned file conflicting with the package transaction. Containers keep
+the existing bounded process model and force-removal cleanup. This generated
+automation bug fix retains template 2.2.0 and all schemas and permissions; it
+requires a reviewed manual backport to an existing managed repository's stored
+`.caur/automation.py`, with no automatic migration or rewrite.
+
 The generated default branch must be protected and require successful checks.
 The maintainer reviews changes before merging; independent PR approvals are
 not mandatory. Administrator enforcement and force-push/deletion restrictions

@@ -187,6 +187,9 @@ class Safety(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "setup failed"):
                 with a.arch(Path(temp)):
                     self.fail("setup must fail before yielding")
+            container_args = run.call_args_list[0].args[0]
+            self.assertNotIn("--init", container_args)
+            self.assertEqual(container_args[:5], ["docker", "run", "-d", "--rm", "--cap-drop=ALL"])
             script = run.call_args_list[1].args[0][-1]
             self.assertIn("--uid 1001 --gid 1234 builder", script)
             self.assertNotIn("chown", script)
