@@ -98,3 +98,10 @@ class PrValidation(unittest.TestCase):
         self.assertNotIn("secrets.", workflow)
         self.assertNotIn("pull_request_target", workflow)
         self.assertNotIn("validate --build", workflow)
+
+    def test_update_artifact_includes_generated_srcinfo(self):
+        workflow = (Path(__file__).parents[1] / "templates/check-updates.yml").read_text()
+        baseline = (Path(__file__).parents[1] / "templates/baselines/check-updates-2.3.0.yml").read_text()
+        self.assertIn("path: .caur-work/updates/", workflow)
+        self.assertIn("include-hidden-files: true", workflow)
+        self.assertNotIn("include-hidden-files", baseline)

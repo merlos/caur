@@ -662,6 +662,13 @@ An update pull request:
 - includes clean-build and metadata-validation results; and
 - does not update the published catalog until publication succeeds.
 
+The preparation artifact must include generated dotfiles, specifically each
+package's `.SRCINFO`, so the separate PAT-bearing job can validate and copy it
+without executing the prepared definition. Explicitly enabling hidden files on
+the pinned artifact upload corrects their default exclusion through migration
+`update-artifact-dotfiles-2.4.0` rather than requiring manual managed-workflow
+edits.
+
 The version 1 updater supports only a strict, deterministic `PKGBUILD` subset:
 
 - exactly one output package whose name matches its package directory and `package.yaml`;
@@ -983,7 +990,28 @@ A newer CLI may operate on an older template only when the command declares that
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
 
-### 16.1 Migration catalog-experience-2.3.0
+### 16.1 Migration update-artifact-dotfiles-2.4.0
+
+Template 2.4.0 adds `include-hidden-files: true` to the pinned update artifact
+upload so `.SRCINFO` reaches the separate PAT-bearing PR-opening job. Repository
+and package schemas, workflow permissions, commands, build policy, Pages URL,
+DNS and GitHub settings are unchanged. The managed automation script is updated
+only to recognize template 2.4.0 in addition to its existing behavior.
+
+Migration from 2.3.0 accepts only the exact branch-rendered historical
+`templates/baselines/check-updates-2.3.0.yml`, the branch-rendered 2.1.0
+validation baseline, and the known 2.3.0 automation variants with Git blobs
+`dc3173bea92155d9d000ef12907513980b8976f4`,
+`3437bd501e0a27f0b036d2ac60316c81b7568e8f`,
+`513081774a7b186c32d2d3615aff405634ec3f41`, or
+`b86f386573696be2d8a84a775f12fed87df27ff3`. Older supported paths apply their
+existing migrations and the update-workflow migration in order. Customized
+managed workflows are rejected unless `caur upgrade --force` is explicit; force
+retains safe paths, clean/default-branch checks, confirmation, non-force push and
+reviewed-PR safeguards. The migration preserves package metadata, selected style
+and handwritten content and performs no merge, deployment or settings change.
+
+### 16.2 Migration catalog-experience-2.3.0
 
 Template 2.3.0 redesigns only generated consumer-site presentation. It moves
 repository identity into the footer; renames Guided setup to Quick setup; adds
@@ -1009,7 +1037,7 @@ managed repositories require a reviewed manual backport of the matching
 `download`/`manifest`/`fetch_previous` change to `.caur/automation.py`; updating
 the local CLI alone does not rewrite stored automation.
 
-### 16.2 Migration guided-setup-styles-2.2.0
+### 16.3 Migration guided-setup-styles-2.2.0
 
 Template 2.2.0 and repository schema 2 add the guided setup script, selected CSS
 treatment, four reviewed CSS source templates and shared semantic HTML. Migration
@@ -1029,7 +1057,7 @@ validation and reviewed-PR safeguards, and leave the default branch untouched.
 This migration changes repository schema 1
 to 2 without changing package schemas or build-network policy.
 
-### 16.3 Migration archive-assets-1.1.0
+### 16.4 Migration archive-assets-1.1.0
 
 The upgrade confirmation is a human-readable, multiline summary: show current
 and proposed template versions, labeled current/proposed Pages URLs, local file
@@ -1079,7 +1107,7 @@ Live PR/publication checks remain distinct from isolated migration tests.
 When `--pages-url` is supplied, include its verified `repository.yaml` endpoint
 change in the same branch and PR.
 
-### 16.4 Migration build-network-2.0.0
+### 16.5 Migration build-network-2.0.0
 
 Template 2.0.0 is a major security-policy change: omitted build settings now
 enable network access for existing as well as newly imported packages.
@@ -1104,7 +1132,7 @@ Reuse clean-tree, safe-path, remote-HEAD, no-existing-branch and documentation
 preservation checks from the archive migration. Current-template upgrade is a
 no-op. Local transformation tests are not proof of live PR/publication behavior.
 
-### 16.5 Migration request-ci-2.1.0
+### 16.6 Migration request-ci-2.1.0
 
 Template 2.1.0 is a backward-compatible minor addition. YAML schemas and build
 network defaults remain unchanged. It replaces `.caur/automation.py` and
