@@ -21,6 +21,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   automation Git blob `513081774a7b186c32d2d3615aff405634ec3f41` and the
   branch-rendered 2.1.0 validation baseline. It preserves the selected style and
   adds progressively enhanced setup tabs/copy controls and semantic package cards.
+- Template 2.4.0 migration `update-artifact-dotfiles-2.4.0` accepts the exact
+  branch-rendered historical 2.3.0 update workflow and known 2.3.0 automation
+  baselines. It explicitly includes hidden files so generated `.SRCINFO` reaches
+  the separate PR-opening job and updates automation to recognize 2.4.0;
+  customized managed files fail closed without `--force`.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.

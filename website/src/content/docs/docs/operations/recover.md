@@ -86,6 +86,7 @@ Open `check-updates.yml` in GitHub Actions and find the package and failed stage
 | Unsupported PKGBUILD | Review a supported definition; don't guess computed versions |
 | Source checksum or build failure | Inspect sources and isolated build logs; don't bypass integrity |
 | PR-opening failure | Check scoped PAT access, expiry, and organization approval |
+| PR opening reports a missing `.caur-work/updates/PACKAGE/.SRCINFO` | Install a caur CLI that supports template 2.4.0, run `caur upgrade`, review and merge its migration PR, then rerun the update check |
 | Dispatch accepted but no run URL | Inspect `gh run list --workflow check-updates.yml` before retrying |
 
 Automatic deduplicated failure-tracking issues are not implemented; logs are

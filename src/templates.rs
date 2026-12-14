@@ -20,25 +20,33 @@ const NETWORK_BASELINES: &[&str] = &[
 ];
 const TEMPLATE_2_1_AUTOMATION: &str = "cd4952880754b29f492ebb6d3e19d9308f4c0b74";
 const TEMPLATE_2_2_AUTOMATION: &str = "513081774a7b186c32d2d3615aff405634ec3f41";
+const TEMPLATE_2_3_AUTOMATION: &[&str] = &[
+    "dc3173bea92155d9d000ef12907513980b8976f4",
+    "3437bd501e0a27f0b036d2ac60316c81b7568e8f",
+    "513081774a7b186c32d2d3615aff405634ec3f41",
+    "b86f386573696be2d8a84a775f12fed87df27ff3",
+];
 
 fn migration_name(version: &str) -> &'static str {
-    if version == "2.2.0" {
-        "catalog-experience-2.3.0"
+    if version == "2.3.0" {
+        "update-artifact-dotfiles-2.4.0"
+    } else if version == "2.2.0" {
+        "catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0"
     } else if version == "2.1.0" {
-        "guided-setup-styles-2.2.0+catalog-experience-2.3.0"
+        "guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0"
     } else if version == "1.0.0" {
-        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
+        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0"
     } else if version == "2.0.0" {
-        "request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
+        "request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0"
     } else {
-        "build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0"
+        "build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0"
     }
 }
 
 fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     if !matches!(
         repo.metadata.template_version.as_str(),
-        "1.0.0" | "1.1.0" | "2.0.0" | "2.1.0" | "2.2.0"
+        "1.0.0" | "1.1.0" | "2.0.0" | "2.1.0" | "2.2.0" | "2.3.0"
     ) {
         bail!(
             "no tested migration from {} to {}; no files changed",
@@ -60,7 +68,9 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
         }
         config::regular(&path)?;
         let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
-        let supported = if repo.metadata.template_version == "2.2.0" {
+        let supported = if repo.metadata.template_version == "2.3.0" {
+            TEMPLATE_2_3_AUTOMATION.contains(&actual.trim())
+        } else if repo.metadata.template_version == "2.2.0" {
             actual.trim() == TEMPLATE_2_2_AUTOMATION
         } else if repo.metadata.template_version == "2.1.0" {
             actual.trim() == TEMPLATE_2_1_AUTOMATION
@@ -85,7 +95,10 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     }
     let workflow = repo.root.join(".github/workflows/validate.yml");
     config::regular(&workflow)?;
-    let expected = if matches!(repo.metadata.template_version.as_str(), "2.1.0" | "2.2.0") {
+    let expected = if matches!(
+        repo.metadata.template_version.as_str(),
+        "2.1.0" | "2.2.0" | "2.3.0"
+    ) {
         include_str!("../templates/baselines/validate-2.1.0.yml")
             .replace("@BRANCH@", &repo.config.github.default_branch)
     } else {
@@ -94,6 +107,14 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     };
     if fs::read_to_string(&workflow)? != expected && !force {
         bail!("validate.yml differs from the supported baseline; preserve and reconcile your workflow edits before migration");
+    }
+    let update_workflow = repo.root.join(".github/workflows/check-updates.yml");
+    config::regular(&update_workflow)?;
+    let expected = include_str!("../templates/baselines/check-updates-2.3.0.yml")
+        .replace("@SCHEDULE@", &repo.config.updates.schedule)
+        .replace("@BRANCH@", &repo.config.github.default_branch);
+    if fs::read_to_string(&update_workflow)? != expected && !force {
+        bail!("check-updates.yml differs from the supported baseline; preserve and reconcile your workflow edits before migration");
     }
     Ok(())
 }
@@ -108,6 +129,12 @@ fn write_archive_migration(repo: &config::Managed) -> Result<()> {
     fs::write(
         repo.root.join(".github/workflows/validate.yml"),
         include_str!("../templates/validate.yml")
+            .replace("@BRANCH@", &repo.config.github.default_branch),
+    )?;
+    fs::write(
+        repo.root.join(".github/workflows/check-updates.yml"),
+        include_str!("../templates/check-updates.yml")
+            .replace("@SCHEDULE@", &repo.config.updates.schedule)
             .replace("@BRANCH@", &repo.config.github.default_branch),
     )?;
     write_web_templates(&repo.root)?;
@@ -141,6 +168,20 @@ fn write_archive_migration(repo: &config::Managed) -> Result<()> {
     config::write(&repo.root.join(".caur.yaml"), &metadata)?;
     regenerate(&repo.root, &settings)?;
     Ok(())
+}
+
+fn apply_update_artifact_migration(repo: &config::Managed) -> Result<()> {
+    fs::write(repo.root.join(".caur/automation.py"), crate::AUTOMATION)?;
+    fs::write(
+        repo.root.join(".github/workflows/check-updates.yml"),
+        include_str!("../templates/check-updates.yml")
+            .replace("@SCHEDULE@", &repo.config.updates.schedule)
+            .replace("@BRANCH@", &repo.config.github.default_branch),
+    )?;
+    let mut metadata = repo.metadata.clone();
+    metadata.template_version = TEMPLATE.into();
+    metadata.last_upgraded_by = VERSION.into();
+    config::write(&repo.root.join(".caur.yaml"), &metadata)
 }
 
 fn write_web_templates(root: &Path) -> Result<()> {
@@ -233,10 +274,22 @@ fn upgrade_prompt(
     } else {
         "  • Keep existing build network policies unchanged."
     };
-    let forced_replacement = if force {
-        "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py and .github/workflows/validate.yml even if customized.\n  • Review the pull-request diff and reapply any required custom behavior to the new versions.\n"
+    let focused = current == "2.3.0";
+    let forced_replacement = if force && focused {
+        "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py and check-updates.yml even if customized; preserve unrelated managed files.\n  • Review the pull-request diff and reapply any required custom update behavior.\n"
+    } else if force {
+        "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py, validate.yml and check-updates.yml even if customized.\n  • Review the pull-request diff and reapply any required custom behavior to the new versions.\n"
     } else {
         ""
+    };
+    let local_changes = if focused {
+        format!(
+            "  • Update .caur/automation.py for template 2.4.0 compatibility.\n  • Update .caur.yaml and check-updates.yml so preparation artifacts include generated .SRCINFO files.\n  • {url_change}\n  • Preserve validation, package metadata, templates, documentation and website content."
+        )
+    } else {
+        format!(
+            "  • Update .caur/automation.py and .caur.yaml.\n  • {url_change}\n  • Preserve your maintainer notes and add the new guidance.\n  • Add Quick/Manual setup tabs, reviewed copy controls and package cards.\n  • Preserve the selected website style and regenerate README and website content.\n  • Validate the updated repository.\n  • Update validate.yml: build affected packages only; no removal builds.\n  • Update check-updates.yml so preparation artifacts include generated .SRCINFO files.\n{network}"
+        )
     };
     format!(
         "Upgrade repository template: {current} → {proposed}
@@ -246,14 +299,7 @@ Pages URL
   Proposed: {proposed_url}
 
 Local changes
-  • Update .caur/automation.py and .caur.yaml.
-  • {url_change}
-  • Preserve your maintainer notes and add the new guidance.
-  • Add Quick/Manual setup tabs, reviewed copy controls and package cards.
-  • Preserve the selected website style and regenerate README and website content.
-  • Validate the updated repository.
-  • Update validate.yml: build affected packages only; no removal builds.
-{network}
+{local_changes}
 {forced_replacement}
 
 Git and GitHub
@@ -322,17 +368,32 @@ pub fn upgrade(
         }
         let migration = config::Managed { config: config::read(&root.join("repository.yaml"))?, ..migration };
         crate::progress::action("Applying the migration and validating configuration/documentation...");
-        apply_archive_migration(&migration, force)?;
+        if migration.metadata.template_version == "2.3.0" {
+            apply_update_artifact_migration(&migration)?;
+            if repo.config.github.pages_url != original.config.github.pages_url {
+                regenerate(root, &repo.config)?;
+            }
+        } else {
+            apply_archive_migration(&migration, force)?;
+        }
         let updated = config::Managed::load_at(root, false)?;
         check_generated(root, &updated.config)?;
-        let paths = [".caur/automation.py", ".github/workflows/validate.yml", "docs/maintainers.md",
-            ".caur.yaml", "repository.yaml", "README.md", "templates/index.html.tmpl", "templates/setup.sh.tmpl",
-            "templates/styles", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"]
-            .map(String::from);
+        let paths = if original.metadata.template_version == "2.3.0" {
+            let mut paths = vec![".caur/automation.py".into(), ".github/workflows/check-updates.yml".into(), ".caur.yaml".into()];
+            if repo.config.github.pages_url != original.config.github.pages_url {
+                paths.extend(["repository.yaml", "README.md", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"].map(String::from));
+            }
+            paths
+        } else {
+            [".caur/automation.py", ".github/workflows/validate.yml", "docs/maintainers.md",
+                ".github/workflows/check-updates.yml", ".caur.yaml", "repository.yaml", "README.md", "templates/index.html.tmpl", "templates/setup.sh.tmpl",
+                "templates/styles", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"]
+                .map(String::from).to_vec()
+        };
         let network = if original.metadata.template_version == "2.0.0" { "Build network policies are unchanged." }
             else { "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build." };
         request.finish(&format!("Upgrade caur template to {TEMPLATE}"), &paths,
-            &format!("Migrations: {migration_id}. {network} Template 2.3.0 adds accessible Quick/Manual setup tabs, copy controls, package cards and human-friendly publication dates. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow content; review the diff and reapply required custom behavior." } else { "" }))
+            &format!("Migrations: {migration_id}. {network} Template 2.3.0 adds accessible Quick/Manual setup tabs, copy controls, package cards and human-friendly publication dates. Template 2.4.0 includes generated .SRCINFO files in update artifacts. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow content; review the diff and reapply required custom behavior." } else { "" }))
     })
 }
 
@@ -588,7 +649,7 @@ mod tests {
             true,
         );
         assert!(prompt.contains("WARNING: --force bypasses the supported-content checks"));
-        assert!(prompt.contains("Replace .caur/automation.py and .github/workflows/validate.yml"));
+        assert!(prompt.contains("Replace .caur/automation.py, validate.yml and check-updates.yml"));
         assert!(prompt.contains("Open a pull request for your review"));
     }
     #[test]
