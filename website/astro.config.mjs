@@ -44,6 +44,7 @@ export default defineConfig({
         ] },
         { label: 'Develop caur itself', items: [
           { label: 'Build & test the CLI', slug: 'docs/development/build' },
+          { label: 'Template change history', slug: 'docs/development/template-history' },
           { label: 'Package & release caur', slug: 'docs/development/package' },
           { label: 'Work on this website', slug: 'docs/development/website' },
         ] },

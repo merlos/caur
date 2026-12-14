@@ -53,7 +53,10 @@ PKGBUILDs off the host and keep test fixtures separate from host secrets.
 Update the specification for approved behavior/security/schema changes and
 keep implementation, tests, and task guides consistent. Generated-template
 changes need a template-version and migration decision. Don't fabricate
-historical migrations or overwrite handwritten repository documentation.
+historical migrations or overwrite handwritten repository documentation. Record
+generated-output changes, migrations, and required manual backports in the
+[template change history](../template-history/). Keep same-version compatibility
+fixes separate from versioned migrations.
 
 Report passed, failed, skipped, and pending checks. Local tests do not prove
 live GitHub/Pages acceptance.

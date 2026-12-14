@@ -990,7 +990,23 @@ A newer CLI may operate on an older template only when the command declares that
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
 
-### 16.1 Migration update-artifact-dotfiles-2.4.0
+### 16.1 Migration restore-package-schema-compatibility-2.4.1
+
+Template 2.4.1 corrects the stored 2.4.0 automation compatibility lists so
+package schema 3 and release-archive definitions remain accepted after the
+2.4.0 update-artifact migration. Repository and package schemas, workflows,
+package metadata, build policy, Pages output and settings are unchanged.
+
+Migration from 2.4.0 accepts only the exact known-broken automation Git blob
+`9128df90d490d22692e3280e732defde49ae6d43`, the exact branch-rendered 2.4.0
+update workflow and the branch-rendered 2.1.0 validation baseline. It replaces
+only `.caur/automation.py` and template/provenance metadata in `.caur.yaml` on a
+review branch. Older supported paths append this repair after their existing
+migrations. Customized automation fails closed unless `--force` is explicit;
+workflows and unrelated files remain preserved. No package rewrite, merge,
+deployment, DNS or GitHub settings change is implied.
+
+### 16.2 Migration update-artifact-dotfiles-2.4.0
 
 Template 2.4.0 adds `include-hidden-files: true` to the pinned update artifact
 upload so `.SRCINFO` reaches the separate PAT-bearing PR-opening job. Repository
@@ -1011,7 +1027,7 @@ retains safe paths, clean/default-branch checks, confirmation, non-force push an
 reviewed-PR safeguards. The migration preserves package metadata, selected style
 and handwritten content and performs no merge, deployment or settings change.
 
-### 16.2 Migration catalog-experience-2.3.0
+### 16.3 Migration catalog-experience-2.3.0
 
 Template 2.3.0 redesigns only generated consumer-site presentation. It moves
 repository identity into the footer; renames Guided setup to Quick setup; adds
@@ -1037,7 +1053,7 @@ managed repositories require a reviewed manual backport of the matching
 `download`/`manifest`/`fetch_previous` change to `.caur/automation.py`; updating
 the local CLI alone does not rewrite stored automation.
 
-### 16.3 Migration guided-setup-styles-2.2.0
+### 16.4 Migration guided-setup-styles-2.2.0
 
 Template 2.2.0 and repository schema 2 add the guided setup script, selected CSS
 treatment, four reviewed CSS source templates and shared semantic HTML. Migration
@@ -1057,7 +1073,7 @@ validation and reviewed-PR safeguards, and leave the default branch untouched.
 This migration changes repository schema 1
 to 2 without changing package schemas or build-network policy.
 
-### 16.4 Migration archive-assets-1.1.0
+### 16.5 Migration archive-assets-1.1.0
 
 The upgrade confirmation is a human-readable, multiline summary: show current
 and proposed template versions, labeled current/proposed Pages URLs, local file
@@ -1107,7 +1123,7 @@ Live PR/publication checks remain distinct from isolated migration tests.
 When `--pages-url` is supplied, include its verified `repository.yaml` endpoint
 change in the same branch and PR.
 
-### 16.5 Migration build-network-2.0.0
+### 16.6 Migration build-network-2.0.0
 
 Template 2.0.0 is a major security-policy change: omitted build settings now
 enable network access for existing as well as newly imported packages.
@@ -1132,7 +1148,7 @@ Reuse clean-tree, safe-path, remote-HEAD, no-existing-branch and documentation
 preservation checks from the archive migration. Current-template upgrade is a
 no-op. Local transformation tests are not proof of live PR/publication behavior.
 
-### 16.6 Migration request-ci-2.1.0
+### 16.7 Migration request-ci-2.1.0
 
 Template 2.1.0 is a backward-compatible minor addition. YAML schemas and build
 network defaults remain unchanged. It replaces `.caur/automation.py` and

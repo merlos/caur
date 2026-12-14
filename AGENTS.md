@@ -26,6 +26,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   baselines. It explicitly includes hidden files so generated `.SRCINFO` reaches
   the separate PR-opening job and updates automation to recognize 2.4.0;
   customized managed files fail closed without `--force`.
+- Template 2.4.1 migration `restore-package-schema-compatibility-2.4.1`
+  accepts only the exact known-broken 2.4.0 automation and branch-rendered
+  workflows. It restores schema-3 and release-archive compatibility by replacing
+  only automation and metadata; customized automation fails closed without
+  `--force`, while workflows and package metadata remain unchanged.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.
@@ -70,6 +75,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   documentation. `/` is marketing; `/docs/` is maintainer documentation, with
   contributor/release tasks under `development/`. This is not the managed
   repository's generated package catalog.
+- `website/src/content/docs/docs/development/template-history.md`: contributor
+  history of managed repository template versions, migrations and same-version
+  compatibility fixes. Update it whenever generated output changes, a template
+  version or migration is added, or existing repositories need a manual backport;
+  do not describe CLI-only changes as template changes or invent migrations.
 - `README.md`: contributor entry point for developing caur itself. Keep the
   product overview and user quick start (`caur init`, then `caur package add`)
   brief and link to the public website documentation for all other maintainer
