@@ -17,7 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
-| 2.4.1 | 2026-12-15 | `restore-package-schema-compatibility-2.4.1` | Restores schema-3 and release-archive compatibility after the 2.4.0 automation update. | Unreleased |
+| 2.4.1 | 2026-12-15 | `restore-package-schema-compatibility-2.4.1` | Restores schema-3 and release-archive compatibility after the 2.4.0 automation update. | `v0.2.2` (unreleased) |
 | 2.4.0 | 2026-12-15 | `update-artifact-dotfiles-2.4.0` | Includes hidden generated files, especially `.SRCINFO`, in update artifacts. | `v0.2.1` |
 | 2.3.0 | 2026-12-13 | `catalog-experience-2.3.0` | Redesigns the generated catalog around Quick setup and semantic package cards. | `v0.2.0` |
 | 2.2.0 | 2026-12-13 | `guided-setup-styles-2.2.0` | Adds repository schema 2, guided setup, and four selectable catalog styles. | Superseded by 2.3.0 before a tag |
@@ -36,8 +36,8 @@ metadata, build policy, Pages output, and settings remain unchanged.
 
 Existing 2.4.0 repositories use `caur upgrade`. Customized automation fails
 closed unless the maintainer explicitly selects `--force` and reviews the pull
-request. This template is present in the current source branch but has not yet
-appeared in a tagged CLI release.
+request. This template is planned for CLI release `v0.2.2`, which has not yet
+been tagged.
 
 ### 2.4.0 — Preserve `.SRCINFO` in update requests
 
