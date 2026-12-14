@@ -75,6 +75,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   documentation. `/` is marketing; `/docs/` is maintainer documentation, with
   contributor/release tasks under `development/`. This is not the managed
   repository's generated package catalog.
+- `website/src/content/docs/docs/development/template-history.md`: contributor
+  history of managed repository template versions, migrations and same-version
+  compatibility fixes. Update it whenever generated output changes, a template
+  version or migration is added, or existing repositories need a manual backport;
+  do not describe CLI-only changes as template changes or invent migrations.
 - `README.md`: contributor entry point for developing caur itself. Keep the
   product overview and user quick start (`caur init`, then `caur package add`)
   brief and link to the public website documentation for all other maintainer

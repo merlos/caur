@@ -1,0 +1,156 @@
+---
+title: Template change history
+description: History of caur's managed repository templates, migrations, and compatibility fixes.
+---
+
+This is the contributor log for templates embedded in the caur CLI. It covers
+the generated files installed in a **managed repository**, not changes confined
+to the CLI, this documentation website, or caur's own release packaging.
+
+The CLI version and template version are independent. A CLI release may contain
+several template versions, and a fix may retain the current template version
+when it does not change schemas or the managed compatibility contract. The
+authoritative requirements and exact accepted migration baselines remain in
+[`specs/spec.md`](https://github.com/merlos/caur/blob/main/specs/spec.md).
+
+## Version history
+
+| Template | Added | Migration | Change | First tagged CLI |
+| --- | --- | --- | --- | --- |
+| 2.4.1 | 2026-12-15 | `restore-package-schema-compatibility-2.4.1` | Restores schema-3 and release-archive compatibility after the 2.4.0 automation update. | Unreleased |
+| 2.4.0 | 2026-12-15 | `update-artifact-dotfiles-2.4.0` | Includes hidden generated files, especially `.SRCINFO`, in update artifacts. | `v0.2.1` |
+| 2.3.0 | 2026-12-13 | `catalog-experience-2.3.0` | Redesigns the generated catalog around Quick setup and semantic package cards. | `v0.2.0` |
+| 2.2.0 | 2026-12-13 | `guided-setup-styles-2.2.0` | Adds repository schema 2, guided setup, and four selectable catalog styles. | Superseded by 2.3.0 before a tag |
+| 2.1.0 | 2026-12-05 | `request-ci-2.1.0` | Adds affected-package pull-request validation and request-based maintenance. | `v0.1.0` |
+| 2.0.0 | 2026-12-05 | `build-network-2.0.0` | Makes build networking available by default and adds schema-3 stage controls. | `v0.1.0` |
+| 1.1.0 | 2026-12-04 | `archive-assets-1.1.0` | Adds source-release archive onboarding and maintenance. | `v0.1.0` |
+| 1.0.0 | 2026-11-30 | Initial scaffold | Establishes the original managed repository layout and checkout-package support. | Before the first tagged CLI release |
+
+### 2.4.1 — Restore package schema compatibility
+
+Introduced by [`592bc36`](https://github.com/merlos/caur/commit/592bc36).
+The 2.4.0 automation accidentally narrowed accepted package definitions. This
+repair restores package schema 3 and release-archive definitions. It replaces
+only `.caur/automation.py` and template/provenance metadata; workflows, package
+metadata, build policy, Pages output, and settings remain unchanged.
+
+Existing 2.4.0 repositories use `caur upgrade`. Customized automation fails
+closed unless the maintainer explicitly selects `--force` and reviews the pull
+request. This template is present in the current source branch but has not yet
+appeared in a tagged CLI release.
+
+### 2.4.0 — Preserve `.SRCINFO` in update requests
+
+Introduced by [`bfcc1c5`](https://github.com/merlos/caur/commit/bfcc1c5).
+The update workflow now passes hidden files through its artifact, allowing the
+separate pull-request job to receive generated `.SRCINFO`. Stored automation is
+also updated to recognize template 2.4.0. Schemas, commands, build policy,
+workflow permissions, Pages URL, DNS, and GitHub settings do not change.
+
+Existing 2.3.0 repositories use `caur upgrade`. The migration preserves package
+metadata, the selected catalog style, and handwritten content.
+
+### 2.3.0 — Catalog experience
+
+Introduced by [`0a38270`](https://github.com/merlos/caur/commit/0a38270).
+The generated consumer site gains Quick and Manual setup tabs, clipboard
+controls, review steps, semantic package cards, human-friendly publication
+dates, and clearer verification information. Setup instructions remain usable
+without JavaScript. Schemas, package behavior, build-network policy, Pages URL,
+DNS, and GitHub Pages settings do not change.
+
+Existing 2.2.0 repositories use `caur upgrade`. The migration regenerates only
+managed site and documentation files while preserving package metadata, the
+selected style, and handwritten README content.
+
+### 2.2.0 — Guided setup and catalog styles
+
+Introduced by [`96d491e`](https://github.com/merlos/caur/commit/96d491e).
+Repository schema 2 adds `website.style`, a logged consumer setup script, shared
+semantic catalog markup, and modern, TUI, minimalist, and pure-HTML styles. The
+migration selects `modern` for an older repository. Package schemas and the
+build-network policy are unchanged.
+
+Existing 2.1.0 repositories use `caur upgrade`. The migration preserves package
+metadata and handwritten README content and does not merge, deploy, change DNS,
+or modify GitHub Pages settings.
+
+### 2.1.0 — Request CI
+
+Introduced by [`f48be63`](https://github.com/merlos/caur/commit/f48be63).
+Maintenance commands create reviewable requests, and validation builds only
+affected enabled packages. Disabling or purging a package requires no package
+build. The migration replaces stored automation and the validation workflow;
+schemas and build-network defaults remain unchanged.
+
+Existing 2.0.0 repositories use `caur upgrade`. Older supported templates apply
+their preceding migrations first in the same reviewed upgrade request.
+
+### 2.0.0 — Build network policy
+
+Introduced by [`a68e9cd`](https://github.com/merlos/caur/commit/a68e9cd).
+This major policy change enables network access by default during prepare,
+build, and package stages, including for existing packages. Package schema 3
+adds strict per-stage `build.network` controls; schemas 1 and 2 remain valid and
+unchanged.
+
+Existing 1.1.0 repositories use `caur upgrade` and must review the changed
+default. The migration does not rewrite package metadata, recipes, source URLs,
+workflow permissions, secrets, or host settings.
+
+### 1.1.0 — Release archive assets
+
+Introduced by [`6f8e28b`](https://github.com/merlos/caur/commit/6f8e28b).
+This version adds onboarding and update support for Arch source-release archives
+plus marked maintainer instructions. Existing schema-1 checkout definitions are
+preserved; archive imports use package schema 2. Custom HTTPS Pages endpoints
+were incorporated before this template was published.
+
+Existing 1.0.0 repositories use `caur upgrade` before importing archives.
+Documentation differences do not gate the migration: text outside managed
+markers is preserved.
+
+### 1.0.0 — Initial template
+
+Introduced by [`cf784f9`](https://github.com/merlos/caur/commit/cf784f9).
+The initial scaffold establishes repository configuration and metadata,
+checkout-based package definitions, signing and publication workflows, generated
+maintainer documentation, and the consumer package catalog.
+
+## Compatibility fixes without a template bump
+
+These changes deliberately retained their existing template version and did
+not create another migration:
+
+- **Template 2.3.0 Pages predecessor fetch:**
+  [`cc39177`](https://github.com/merlos/caur/commit/cc39177) adds bounded CDN
+  revalidation to avoid mixing files from consecutive atomic deployments.
+  Existing repositories need a reviewed manual `.caur/automation.py` backport;
+  installing a newer CLI does not rewrite their stored automation.
+- **Template 2.3.0 catalog follow-up:**
+  [`fa4d9e6`](https://github.com/merlos/caur/commit/fa4d9e6) renames the consumer
+  helper to `setup.sh`, adds a setup link control, and corrects modern-style link
+  contrast while retaining template 2.3.0.
+- **Rolling Arch builder compatibility:**
+  [`c04b460`](https://github.com/merlos/caur/commit/c04b460) removes Docker's
+  injected init binary from rolling Arch build containers to avoid a `pacman`
+  file conflict. This is a compatibility fix rather than a schema or template
+  migration.
+- **Host builder identity:**
+  [`66149c4`](https://github.com/merlos/caur/commit/66149c4) corrects container
+  UID/GID handling and cleanup without changing schemas or the template version.
+
+## Maintain this log
+
+When generated repository output changes:
+
+1. Decide explicitly whether the change needs a new template version and tested
+   migration, or is a compatibility-preserving fix.
+2. Update the authoritative specification, implementation, migration tests, and
+   affected user documentation together.
+3. Add the version or same-version fix here, including its effect on existing
+   managed repositories and whether `caur upgrade` or a reviewed manual backport
+   is required.
+4. Add the introducing commit and first tagged CLI release once known. Never
+   invent a historical migration or describe a CLI-only change as a template
+   change.
