@@ -240,6 +240,8 @@ class Schemas(unittest.TestCase):
                             (2, None, "1.1.0", False), (2, policy, "1.0.0", False),
                             (1, None, "2.0.0", True), (2, policy, "2.0.0", True),
                             (3, None, "2.0.0", True), (3, policy, "2.0.0", True),
+                            (3, None, "2.4.0", True), (3, policy, "2.4.0", True),
+                            (3, None, "2.4.1", True), (3, policy, "2.4.1", True),
                             (3, None, "1.1.0", False), (3, policy, "1.0.0", False)]:
                         package["schema_version"] = schema
                         metadata["template_version"] = template

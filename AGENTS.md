@@ -26,6 +26,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   baselines. It explicitly includes hidden files so generated `.SRCINFO` reaches
   the separate PR-opening job and updates automation to recognize 2.4.0;
   customized managed files fail closed without `--force`.
+- Template 2.4.1 migration `restore-package-schema-compatibility-2.4.1`
+  accepts only the exact known-broken 2.4.0 automation and branch-rendered
+  workflows. It restores schema-3 and release-archive compatibility by replacing
+  only automation and metadata; customized automation fails closed without
+  `--force`, while workflows and package metadata remain unchanged.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.
