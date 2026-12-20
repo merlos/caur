@@ -1006,7 +1006,32 @@ A newer CLI may operate on an older template only when the command declares that
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
 
-### 16.1 Migration partial-update-prs-2.5.0
+### 16.1 Migration workflow-logs-and-readable-prs-2.6.0
+
+Template 2.6.0 enables detailed progress and verbose output for every managed
+automation invocation in validation, update and publication workflows. Automation
+emits flushed step-by-step milestones for configuration, package selection,
+isolated builds, update preparation, signing, assembly and verification. Maximum
+safe detail streams sanitized non-credential Git stderr and isolated Docker
+stdout/stderr. Git machine output, GitHub/API responses, automation JSON, GPG,
+askpass, PAT and signing diagnostics remain captured or suppressed. Arguments and
+secrets are never logged; existing redaction, terminal-control escaping and
+oversized-line rejection remain mandatory.
+
+Generated package-update PRs use Markdown headings, a version table, change and
+validation bullets, and explicit review/publication notes. CLI maintenance PRs
+use corresponding Summary, Validation, and Review and publication sections.
+
+Migration `workflow-logs-and-readable-prs-2.6.0` accepts only the exact 2.5.0
+automation Git blob `3887471ba5248588214cb9dfdb7fbea1c6ad7f31`
+and exact branch-rendered 2.5.0 validation, update and publication workflows. It
+replaces those four managed files plus template metadata. Customized managed
+files fail closed without reviewed `--force` replacement. Package metadata,
+schemas, workflow permissions, build-network policy, signing policy, website
+output, Pages URL, DNS and GitHub settings remain unchanged. Older supported
+paths apply their existing migrations first.
+
+### 16.2 Migration partial-update-prs-2.5.0
 
 Template 2.5.0 records package-scoped update failures, opens or refreshes every
 independently valid update PR, and only then fails the workflow for notification.
@@ -1017,7 +1042,7 @@ Package definitions, schemas, build-network policy, validation/publication,
 signing, website output, Pages and DNS settings remain unchanged. Older
 supported paths apply their existing migrations first.
 
-### 16.2 Migration restore-package-schema-compatibility-2.4.1
+### 16.3 Migration restore-package-schema-compatibility-2.4.1
 
 Template 2.4.1 corrects the stored 2.4.0 automation compatibility lists so
 package schema 3 and release-archive definitions remain accepted after the
@@ -1033,7 +1058,7 @@ migrations. Customized automation fails closed unless `--force` is explicit;
 workflows and unrelated files remain preserved. No package rewrite, merge,
 deployment, DNS or GitHub settings change is implied.
 
-### 16.2 Migration update-artifact-dotfiles-2.4.0
+### 16.4 Migration update-artifact-dotfiles-2.4.0
 
 Template 2.4.0 adds `include-hidden-files: true` to the pinned update artifact
 upload so `.SRCINFO` reaches the separate PAT-bearing PR-opening job. Repository
@@ -1054,7 +1079,7 @@ retains safe paths, clean/default-branch checks, confirmation, non-force push an
 reviewed-PR safeguards. The migration preserves package metadata, selected style
 and handwritten content and performs no merge, deployment or settings change.
 
-### 16.3 Migration catalog-experience-2.3.0
+### 16.5 Migration catalog-experience-2.3.0
 
 Template 2.3.0 redesigns only generated consumer-site presentation. It moves
 repository identity into the footer; renames Guided setup to Quick setup; adds
@@ -1080,7 +1105,7 @@ managed repositories require a reviewed manual backport of the matching
 `download`/`manifest`/`fetch_previous` change to `.caur/automation.py`; updating
 the local CLI alone does not rewrite stored automation.
 
-### 16.4 Migration guided-setup-styles-2.2.0
+### 16.6 Migration guided-setup-styles-2.2.0
 
 Template 2.2.0 and repository schema 2 add the guided setup script, selected CSS
 treatment, four reviewed CSS source templates and shared semantic HTML. Migration
@@ -1100,7 +1125,7 @@ validation and reviewed-PR safeguards, and leave the default branch untouched.
 This migration changes repository schema 1
 to 2 without changing package schemas or build-network policy.
 
-### 16.5 Migration archive-assets-1.1.0
+### 16.7 Migration archive-assets-1.1.0
 
 The upgrade confirmation is a human-readable, multiline summary: show current
 and proposed template versions, labeled current/proposed Pages URLs, local file
@@ -1150,7 +1175,7 @@ Live PR/publication checks remain distinct from isolated migration tests.
 When `--pages-url` is supplied, include its verified `repository.yaml` endpoint
 change in the same branch and PR.
 
-### 16.6 Migration build-network-2.0.0
+### 16.8 Migration build-network-2.0.0
 
 Template 2.0.0 is a major security-policy change: omitted build settings now
 enable network access for existing as well as newly imported packages.
@@ -1175,7 +1200,7 @@ Reuse clean-tree, safe-path, remote-HEAD, no-existing-branch and documentation
 preservation checks from the archive migration. Current-template upgrade is a
 no-op. Local transformation tests are not proof of live PR/publication behavior.
 
-### 16.7 Migration request-ci-2.1.0
+### 16.9 Migration request-ci-2.1.0
 
 Template 2.1.0 is a backward-compatible minor addition. YAML schemas and build
 network defaults remain unchanged. It replaces `.caur/automation.py` and

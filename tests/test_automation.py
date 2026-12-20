@@ -48,6 +48,15 @@ class Releases(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 a.pattern(pattern)
 
+    def test_update_pr_body_is_structured_markdown(self):
+        body = a.update_pr_body({"old": "1.0", "release": "https://github.com/a/b/releases/tag/v2"}, "2.0")
+        self.assertIn("## Version update", body)
+        self.assertIn("| Previous | `1.0` |", body)
+        self.assertIn("## Changes", body)
+        self.assertIn("## Validation", body)
+        self.assertIn("## Review and publication", body)
+        self.assertIn("- Update preparation had no signing credentials.", body)
+
 
 class Architectures(unittest.TestCase):
     def metadata(self, arches):
@@ -90,6 +99,7 @@ class Safety(unittest.TestCase):
                 ("0", "1", False, "docker", False),
                 ("1", "1", True, "docker", False),
                 ("1", "1", False, "gh", False),
+                ("1", "1", False, "git", True),
                 ("1", "1", False, "docker", True)):
             with self.subTest(progress=progress, verbose=verbose, secret=secret, program=program), \
                     patch.dict(a.os.environ, {"CAUR_PROGRESS": progress, "CAUR_VERBOSE": verbose}), \

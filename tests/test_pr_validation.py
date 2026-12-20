@@ -98,6 +98,8 @@ class PrValidation(unittest.TestCase):
         self.assertNotIn("secrets.", workflow)
         self.assertNotIn("pull_request_target", workflow)
         self.assertNotIn("validate --build", workflow)
+        self.assertIn("CAUR_PROGRESS: '1'", workflow)
+        self.assertIn("CAUR_VERBOSE: '1'", workflow)
 
     def test_update_artifact_includes_generated_srcinfo(self):
         workflow = (Path(__file__).parents[1] / "templates/check-updates.yml").read_text()
@@ -108,7 +110,17 @@ class PrValidation(unittest.TestCase):
 
     def test_update_workflow_delays_package_failure_until_after_pr_attempts(self):
         workflow = (Path(__file__).parents[1] / "templates/check-updates.yml").read_text()
+        self.assertIn("CAUR_PROGRESS: '1'", workflow)
+        self.assertIn("CAUR_VERBOSE: '1'", workflow)
         self.assertIn("run: python3 .caur/automation.py open-prs", workflow)
         self.assertIn("if: always()\n        run: python3 .caur/automation.py update-status", workflow)
         status = workflow.split("Report package failures after processing valid updates", 1)[1]
         self.assertNotIn("GH_TOKEN", status)
+
+    def test_all_workflows_enable_maximum_safe_automation_logs(self):
+        root = Path(__file__).parents[1] / "templates"
+        for name in ("validate.yml", "check-updates.yml", "publish.yml"):
+            with self.subTest(workflow=name):
+                workflow = (root / name).read_text()
+                self.assertIn("CAUR_PROGRESS: '1'", workflow)
+                self.assertIn("CAUR_VERBOSE: '1'", workflow)

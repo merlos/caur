@@ -255,7 +255,9 @@ impl Request {
             &self.root,
         )?;
         crate::progress::action("Creating the pull request...");
-        let body = format!("{explanation}\n\nQuick local configuration/documentation validation passed. Required PR CI checks run before merge. Review the diff and checks in this PR. No automatic merge or deployment. Publication happens separately after merge; a failed deployment leaves the live repository at its previous state.");
+        let body = format!(
+            "## Summary\n\n{explanation}\n\n## Validation\n\n- Quick local configuration and generated-documentation validation passed.\n- Required PR CI checks run before merge.\n\n## Review and publication\n\n- Review the diff and required checks before merging.\n- No automatic merge or deployment.\n- Publication happens separately after merge.\n- A failed deployment leaves the live repository at its previous state.\n"
+        );
         let url = crate::command_at("gh", &["pr", "create", "--repo", &self.slug, "--base", &self.base,
                                         "--head", &self.branch, "--title", title, "--body", &body], &self.root)
             .with_context(|| format!("branch {} was pushed; check gh pr list --repo {} --head {} before retrying PR creation", self.branch, self.slug, self.branch))?;
