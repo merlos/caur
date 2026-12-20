@@ -78,6 +78,9 @@ Completed `init --resume` does not reconfigure protection or reviewer rules.
 ## Diagnose an update failure
 
 Open `check-updates.yml` in GitHub Actions and find the package and failed stage.
+The workflow may have opened or refreshed PRs for other packages before ending
+red. Review the run summary and those valid PRs; fixing one package does not
+invalidate independently prepared updates.
 
 | Failure | Next action |
 | --- | --- |

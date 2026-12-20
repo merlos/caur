@@ -653,6 +653,22 @@ For each enabled package, it:
 8. reports conflicting or non-monotonic release data instead of guessing; and
 9. prepares one pull request for each eligible package update.
 
+Package-scoped discovery, archive, checksum, metadata, build, push, or PR errors
+must not prevent other independently valid package updates from reaching review
+pull requests. Preparation records bounded sanitized failures in the update
+artifact, and the PAT-bearing job validates the complete artifact before any
+write, then attempts every valid plan independently. After all attempts, the
+workflow reports each failed package and exits unsuccessfully so configured
+GitHub failure notifications still fire. Repository identity/configuration,
+artifact integrity, credential preflight, and malformed plan failures remain
+global fail-closed errors. A run may therefore be red while still having opened
+or refreshed valid update PRs; a successful no-op has neither plans nor failures.
+
+Update branches are deterministic for package and target version. An existing
+open PR from that exact branch is refreshed rather than duplicated; a different
+target version uses a different branch. Pending proposals do not change release
+eligibility on the accepted default branch.
+
 An update pull request:
 
 - identifies the old and new versions and links to the upstream GitHub Release;
@@ -990,7 +1006,18 @@ A newer CLI may operate on an older template only when the command declares that
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
 
-### 16.1 Migration restore-package-schema-compatibility-2.4.1
+### 16.1 Migration partial-update-prs-2.5.0
+
+Template 2.5.0 records package-scoped update failures, opens or refreshes every
+independently valid update PR, and only then fails the workflow for notification.
+Migration `partial-update-prs-2.5.0` accepts only the exact known 2.4.1
+automation and branch-rendered update workflow and replaces those two managed
+files plus template metadata. Customized content fails closed without `--force`.
+Package definitions, schemas, build-network policy, validation/publication,
+signing, website output, Pages and DNS settings remain unchanged. Older
+supported paths apply their existing migrations first.
+
+### 16.2 Migration restore-package-schema-compatibility-2.4.1
 
 Template 2.4.1 corrects the stored 2.4.0 automation compatibility lists so
 package schema 3 and release-archive definitions remain accepted after the

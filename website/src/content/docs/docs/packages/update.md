@@ -54,6 +54,13 @@ Merge only after the required checks and review.
 conflicting version data, or failed builds are failures, not “no update.”
 Release publication timestamps must increase with version order.
 
+Package failures are independent. Automation records a failed package, continues
+preparing and opening review PRs for other valid updates, and marks the workflow
+failed only after those PR attempts finish. A red run can therefore contain
+successful update PRs: review those PRs and the failure summary. Repeating a
+check for the same package and target version refreshes its deterministic branch
+and existing open PR instead of creating a duplicate.
+
 For archive packages, the saved pattern union must match exactly one upstream
 asset and its archive must still contain the saved internal `PKGBUILD` path.
 Missing assets, multiple matches or changed layout fail for review. Updates do

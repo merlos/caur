@@ -17,6 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
+| 2.5.0 | 2026-12-20 | `partial-update-prs-2.5.0` | Opens valid package update PRs before reporting independent package failures. | Unreleased |
 | 2.4.1 | 2026-12-15 | `restore-package-schema-compatibility-2.4.1` | Restores schema-3 and release-archive compatibility after the 2.4.0 automation update. | `v0.2.2` (unreleased) |
 | 2.4.0 | 2026-12-15 | `update-artifact-dotfiles-2.4.0` | Includes hidden generated files, especially `.SRCINFO`, in update artifacts. | `v0.2.1` |
 | 2.3.0 | 2026-12-13 | `catalog-experience-2.3.0` | Redesigns the generated catalog around Quick setup and semantic package cards. | `v0.2.0` |
@@ -25,6 +26,15 @@ authoritative requirements and exact accepted migration baselines remain in
 | 2.0.0 | 2026-12-05 | `build-network-2.0.0` | Makes build networking available by default and adds schema-3 stage controls. | `v0.1.0` |
 | 1.1.0 | 2026-12-04 | `archive-assets-1.1.0` | Adds source-release archive onboarding and maintenance. | `v0.1.0` |
 | 1.0.0 | 2026-11-30 | Initial scaffold | Establishes the original managed repository layout and checkout-package support. | Before the first tagged CLI release |
+
+### 2.5.0 — Partial update PRs
+
+Package-level preparation and PR failures no longer block independently valid
+updates. The workflow carries structured, sanitized failures alongside prepared
+definitions, opens or refreshes every valid PR, and then ends failed so GitHub
+notifications still fire. Global configuration, credential and artifact
+integrity failures remain fail closed. Existing 2.4.1 repositories use
+`caur upgrade`; package metadata and build/publication policy are unchanged.
 
 ### 2.4.1 — Restore package schema compatibility
 

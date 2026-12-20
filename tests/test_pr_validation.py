@@ -105,3 +105,10 @@ class PrValidation(unittest.TestCase):
         self.assertIn("path: .caur-work/updates/", workflow)
         self.assertIn("include-hidden-files: true", workflow)
         self.assertNotIn("include-hidden-files", baseline)
+
+    def test_update_workflow_delays_package_failure_until_after_pr_attempts(self):
+        workflow = (Path(__file__).parents[1] / "templates/check-updates.yml").read_text()
+        self.assertIn("run: python3 .caur/automation.py open-prs", workflow)
+        self.assertIn("if: always()\n        run: python3 .caur/automation.py update-status", workflow)
+        status = workflow.split("Report package failures after processing valid updates", 1)[1]
+        self.assertNotIn("GH_TOKEN", status)

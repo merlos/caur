@@ -227,6 +227,93 @@ class Safety(unittest.TestCase):
                 a.copy_regular_tree(root, Path(temp) / "dest")
 
 
+class UpdateFailures(unittest.TestCase):
+    def test_preparation_keeps_valid_plan_when_another_package_fails(self):
+        def entry(root, name):
+            directory = root / name
+            directory.mkdir()
+            (directory / "PKGBUILD").write_text(
+                f"pkgname={name}\npkgver=1\npkgrel=1\nsource=(\"https://example.org/$pkgver.tar.gz\")\n")
+            (directory / ".SRCINFO").write_text(
+                f"pkgbase = {name}\npkgname = {name}\npkgver = 1\npkgrel = 1\n"
+                "arch = x86_64\nsource = https://example.org/1.tar.gz\nsha256sums = " + "a" * 64 + "\n")
+            return {"name": name, "enabled": True, "source": {"repository": f"owner/{name}"},
+                    "updates": {"version_pattern": "^v?(?P<version>.+)$"},
+                    "_info": {"version": "1"}, "_path": directory}
+
+        with tempfile.TemporaryDirectory() as temp:
+            root, work = Path(temp), Path(temp) / "work"
+            packages = [entry(root, "broken"), entry(root, "valid")]
+
+            def api(path):
+                if path == "repos/owner/broken":
+                    raise RuntimeError("upstream unavailable")
+                if path.startswith("repos/owner/") and "/releases" not in path:
+                    return {"private": False}
+                return [release("v2")]
+
+            def build(package, _output, update=False):
+                self.assertTrue(update)
+                name = package["name"]
+                (package["_path"] / ".SRCINFO").write_text(
+                    f"pkgbase = {name}\npkgname = {name}\npkgver = 2\npkgrel = 1\n"
+                    "arch = x86_64\nsource = https://example.org/2.tar.gz\nsha256sums = " + "b" * 64 + "\n")
+
+            candidate = release("v2")
+            candidate["html_url"] = "https://github.com/owner/valid/releases/tag/v2"
+            with patch.object(a, "WORK", work), patch.object(a, "load", return_value=({}, packages)), \
+                    patch.object(a, "github_identity"), patch.object(a, "manifest", return_value=None), \
+                    patch.object(a, "gh_api", side_effect=api), patch.object(a, "build", side_effect=build), \
+                    patch.object(a, "eligible_release", return_value=("2", candidate)), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                a.updates()
+            self.assertEqual([plan["name"] for plan in a.read_json(work / "updates/plans.json")], ["valid"])
+            failures = a.validated_failures(work / "updates/failures.json")
+            self.assertEqual([(item["package"], item["phase"]) for item in failures],
+                             [("broken", "prepare")])
+
+    def test_failure_artifact_is_strict_and_annotations_are_escaped(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "failures.json"
+            failures = [{"phase": "prepare", "package": "example", "source": "a/b",
+                         "message": "download failed 100%\\nretry"}]
+            a.write_failures(path, failures)
+            self.assertEqual(a.validated_failures(path), failures)
+            self.assertEqual(a.workflow_escape("download failed 100%\nretry"),
+                             "download failed 100%25%0Aretry")
+            failures.append(dict(failures[0]))
+            a.write_failures(path, failures)
+            with self.assertRaisesRegex(RuntimeError, "duplicate"):
+                a.validated_failures(path)
+
+    def test_final_status_fails_only_after_reporting_recorded_failures(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            (work / "updates").mkdir()
+            a.write_json(work / "updates/plans.json", [])
+            a.write_failures(work / "updates/failures.json", [
+                {"phase": "prepare", "package": "example", "source": "a/b", "message": "404"}
+            ])
+            summary = work / "summary.md"
+            output = io.StringIO()
+            with patch.object(a, "WORK", work), patch.object(a, "load", return_value=({}, [])), \
+                    patch.dict(a.os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                    contextlib.redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "still processed"):
+                a.update_status()
+            self.assertIn("::error title=caur prepare failed::example: 404", output.getvalue())
+            self.assertIn("| `example` | prepare | 404 |", summary.read_text())
+
+    def test_final_status_accepts_clean_noop(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            (work / "updates").mkdir()
+            a.write_json(work / "updates/plans.json", [])
+            a.write_failures(work / "updates/failures.json", [])
+            with patch.object(a, "WORK", work), patch.object(a, "load", return_value=({}, [])), \
+                    patch.dict(a.os.environ, {}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+                a.update_status()
+
+
 class Publication(unittest.TestCase):
     def test_retains_two_and_purge_is_explicit(self):
         records = [{"name": "example", "version": v} for v in ("1.9-1", "1.10-1", "1.8-1")]

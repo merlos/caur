@@ -277,6 +277,10 @@ class Maintenance(unittest.TestCase):
         self.assertNotIn('"validate"', (self.root / "logs/python").read_text())
 
     def test_current_template_pages_change_gets_pr_and_preserves_main(self):
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.5.0"))
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
         self.env["FIXTURE_PAGES"] = "https://packages.example.org/repo"
         result = self.run_caur("upgrade", "--pages-url", self.env["FIXTURE_PAGES"], "--yes")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -407,7 +411,7 @@ class Maintenance(unittest.TestCase):
         self.assertNotEqual(self.git("show", f"{proposal}:.caur/automation.py"), original_automation)
         self.assertIn('"2.4.0"', self.git("show", f"{proposal}:.caur/automation.py"))
         self.assertEqual(self.git("show", f"{proposal}:.github/workflows/validate.yml"), original_validation)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.4.1")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.5.0")
 
     def test_schema_compatibility_migration_from_broken_2_4_automation(self):
         (self.root / ".caur").mkdir()
@@ -418,7 +422,7 @@ class Maintenance(unittest.TestCase):
         workflows = self.root / ".github/workflows"
         workflows.mkdir(parents=True)
         validation = (fixture.ROOT / "templates/baselines/validate-2.1.0.yml").read_text().replace("@BRANCH@", "main")
-        update = (fixture.ROOT / "templates/check-updates.yml").read_text().replace(
+        update = (fixture.ROOT / "templates/baselines/check-updates-2.4.1.yml").read_text().replace(
             "@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main")
         (workflows / "validate.yml").write_text(validation)
         (workflows / "check-updates.yml").write_text(update)
@@ -435,8 +439,10 @@ class Maintenance(unittest.TestCase):
         proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
         self.assertNotEqual(self.git("show", f"{proposal}:.caur/automation.py"), broken)
         self.assertEqual(self.git("show", f"{proposal}:.github/workflows/validate.yml"), validation)
-        self.assertEqual(self.git("show", f"{proposal}:.github/workflows/check-updates.yml"), update)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.4.1")
+        expected_update = (fixture.ROOT / "templates/check-updates.yml").read_text().replace(
+            "@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main")
+        self.assertEqual(self.git("show", f"{proposal}:.github/workflows/check-updates.yml"), expected_update)
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.5.0")
         self.assertIn("schema_version: 3", self.git("show", f"{proposal}:packages/fixture/package.yaml"))
 
     def test_modified_update_workflow_blocks_migration_without_overwrite(self):

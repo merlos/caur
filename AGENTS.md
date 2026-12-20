@@ -31,6 +31,12 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   workflows. It restores schema-3 and release-archive compatibility by replacing
   only automation and metadata; customized automation fails closed without
   `--force`, while workflows and package metadata remain unchanged.
+- Template 2.5.0 migration `partial-update-prs-2.5.0` accepts only exact 2.4.1
+  automation and branch-rendered update workflow baselines. Package-scoped
+  preparation and PR failures are recorded so valid updates still open PRs,
+  after which the workflow fails for notification. Global integrity and
+  credential failures remain fail closed; customized managed files require
+  reviewed `--force` replacement.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.
@@ -168,7 +174,7 @@ Do not create duplicate `agents.md` or `specs.md` files.
   fingerprints. It must warn that customized managed files will be replaced in
   the review PR; never bypass safe paths, clean/default-branch checks,
   confirmation, validation, non-force push, or PR review.
-- Current template **2.3.0** preserves 2.0.0 networking defaults for all build stages.
+- Current template **2.5.0** preserves 2.0.0 networking defaults for all build stages.
   Package schema 3 adds optional `build.network` as a boolean or strict
   prepare/build/package mapping; omitted stages default true, check follows build.
   Schemas 1/2 remain accepted unchanged without explicit build settings.
