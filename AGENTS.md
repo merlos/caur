@@ -70,6 +70,9 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
   Docker integration tests.
 - `packaging/`: vendored release/archive and Arch package generation.
+- `scripts/bump.sh`: stable CLI major/minor/patch bump helper; `Cargo.toml` is
+  authoritative and the helper synchronizes only caur's `Cargo.lock` entry. It
+  does not commit, tag, push, or publish; review template history separately.
 - `packaging/validate_release.py`: secret-free Arch container generation,
   byte-reproducibility checks, caur archive/recipe validation, and offline package
   build used by tagged releases. Install Rust, Git and PyYAML in the fixture

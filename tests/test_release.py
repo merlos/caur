@@ -97,6 +97,48 @@ class ReleaseTests(unittest.TestCase):
                             release.main()
                 run.assert_not_called()
 
+    def test_version_bump_script_updates_manifest_and_only_caur_lock_entry(self):
+        cases = {"-x": "2.0.0", "-xy": "1.3.0", "-xyz": "1.2.4"}
+        script = ROOT / "scripts/bump.sh"
+        for option, expected in cases.items():
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / "scripts").mkdir()
+                (root / "scripts/bump.sh").write_bytes(script.read_bytes())
+                (root / "Cargo.toml").write_text(
+                    '[package]\nname = "caur"\nversion = "1.2.3"\n\n'
+                    '[dependencies]\nfixture = "1.2.3"\n')
+                (root / "Cargo.lock").write_text(
+                    'version = 3\n\n[[package]]\nname = "caur"\nversion = "1.2.3"\n'
+                    'dependencies = [\n "fixture",\n]\n\n[[package]]\n'
+                    'name = "fixture"\nversion = "1.2.3"\n')
+
+                result = subprocess.run(["sh", str(root / "scripts/bump.sh"), option],
+                                        cwd="/", capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"1.2.3 -> {expected}", result.stdout)
+                self.assertIn("ask the agent to update", result.stdout)
+                self.assertIn(f'version = "{expected}"', (root / "Cargo.toml").read_text())
+                self.assertIn('fixture = "1.2.3"', (root / "Cargo.toml").read_text())
+                lock = (root / "Cargo.lock").read_text()
+                self.assertIn(f'name = "caur"\nversion = "{expected}"', lock)
+                self.assertIn('name = "fixture"\nversion = "1.2.3"', lock)
+
+    def test_version_bump_script_rejects_invalid_input_without_changes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "scripts").mkdir()
+            (root / "scripts/bump.sh").write_bytes((ROOT / "scripts/bump.sh").read_bytes())
+            manifest = '[package]\nname = "caur"\nversion = "1.2.3"\n'
+            lock = 'version = 3\n\n[[package]]\nname = "caur"\nversion = "9.9.9"\n'
+            (root / "Cargo.toml").write_text(manifest)
+            (root / "Cargo.lock").write_text(lock)
+            result = subprocess.run(["sh", str(root / "scripts/bump.sh"), "-xyz"],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((root / "Cargo.toml").read_text(), manifest)
+            self.assertEqual((root / "Cargo.lock").read_text(), lock)
+
     def test_archive_rejects_symlinks(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
