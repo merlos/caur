@@ -400,6 +400,7 @@ class Publication(unittest.TestCase):
                 path = root / "templates/styles" / f"{style}.css"
                 self.assertTrue(path.is_file())
                 self.assertNotIn("<", path.read_text())
+                self.assertIn(".binary-inventory", path.read_text())
                 if style == "modern":
                     self.assertIn(".warning a { color:#4532a8; }", path.read_text())
                     self.assertIn(".warning a { color:#d8d2ff; }", path.read_text())
@@ -429,17 +430,56 @@ class Publication(unittest.TestCase):
             import os
             os.chdir(root)
             with tempfile.TemporaryDirectory() as temp:
-                a.render_site(config, packages, Path(temp), records)
-                rendered = (Path(temp) / "index.html").read_text()
+                directory = Path(temp)
+                (directory / records[0]["artifact_filename"]).write_bytes(b"x" * 1536)
+                a.render_site(config, packages, directory, records)
+                rendered = (directory / "index.html").read_text()
         finally:
             os.chdir(previous)
         self.assertIn('<article class="package-card">', rendered)
-        self.assertNotIn("<table", rendered)
+        self.assertNotIn("<table", rendered.split('<details class="binary-inventory">', 1)[0])
         self.assertIn("sudo pacman -S example", rendered)
         self.assertIn("Package files and verification", rendered)
         self.assertIn('datetime="2026-12-01T12:30:00+00:00"', rendered)
         self.assertIn('title="2026-12-01T12:30:00+00:00"', rendered)
         self.assertIn("01 Dec 2026", rendered)
+        self.assertIn("Browse published binaries — 1 binary, 1.5 KiB (1,536 bytes)", rendered)
+        self.assertIn('data-bytes="1536"', rendered)
+        self.assertIn("Total package storage", rendered)
+
+    def test_binary_inventory_counts_retained_and_disabled_binaries_only(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40},
+                  "website": {"style": "modern"}}
+        packages = [{"name": "example", "enabled": True}, {"name": "disabled", "enabled": False}]
+        records = [
+            {"name": "example", "description": "Example", "version": "2-1", "architecture": "x86_64",
+             "source_repository": "owner/example", "artifact_filename": "example-2-1-x86_64.pkg.tar.zst",
+             "signature_filename": "example-2-1-x86_64.pkg.tar.zst.sig", "checksum": "a" * 64,
+             "publication_time": "2026-12-02T00:00:00+00:00"},
+            {"name": "disabled", "description": "Disabled", "version": "1-1", "architecture": "x86_64",
+             "source_repository": "owner/disabled", "artifact_filename": "disabled-1-1-x86_64.pkg.tar.zst",
+             "signature_filename": "disabled-1-1-x86_64.pkg.tar.zst.sig", "checksum": "b" * 64,
+             "publication_time": "2026-11-01T00:00:00+00:00"},
+        ]
+        root = Path(__file__).parents[1]
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(root)
+            with tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                (directory / records[0]["artifact_filename"]).write_bytes(b"x" * 1024)
+                (directory / records[1]["artifact_filename"]).write_bytes(b"x" * 2048)
+                (directory / records[0]["signature_filename"]).write_bytes(b"signature")
+                a.render_site(config, packages, directory, records)
+                rendered = (directory / "index.html").read_text()
+        finally:
+            os.chdir(previous)
+        self.assertIn("Browse published binaries — 2 binaries, 3.0 KiB (3,072 bytes)", rendered)
+        self.assertIn(records[1]["artifact_filename"], rendered)
+        self.assertNotIn('href="' + records[0]["signature_filename"] + '">', rendered.split("binary-inventory", 1)[1])
 
 
 if __name__ == "__main__":

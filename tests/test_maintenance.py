@@ -94,11 +94,23 @@ class Maintenance(unittest.TestCase):
         (self.root / "packages").mkdir()
         (self.root / "site").mkdir()
         (self.root / "templates").mkdir()
-        for name in ("README.md.tmpl", "index.html.tmpl", "setup.sh.tmpl"):
+        for name in ("README.md.tmpl", "setup.sh.tmpl"):
             (self.root / "templates" / name).write_text((fixture.ROOT / "templates" / name).read_text())
+        historical_web = {
+            "index.html.tmpl": "a5997959c24bb25f1dfe70e77f2631552833d1b3",
+            "modern.css": "4b51d56c3fc3f49adcdf52c2b201b53d8a73cf6b",
+            "tui.css": "f8339010e4fba041b1e6b175da60544e0691f82b",
+            "minimalist.css": "cf48c24475bd4c9acea30a3794abfca99b24035a",
+            "html.css": "0eee899055eb18a74bc2e1298198e3979cd26659",
+        }
+        (self.root / "templates/index.html.tmpl").write_text(subprocess.check_output(
+            ["/usr/bin/git", "cat-file", "-p", historical_web["index.html.tmpl"]],
+            cwd=fixture.ROOT, text=True))
         (self.root / "templates/styles").mkdir()
-        for path in (fixture.ROOT / "templates/styles").iterdir():
-            (self.root / "templates/styles" / path.name).write_text(path.read_text())
+        for name in ("modern.css", "tui.css", "minimalist.css", "html.css"):
+            (self.root / "templates/styles" / name).write_text(subprocess.check_output(
+                ["/usr/bin/git", "cat-file", "-p", historical_web[name]],
+                cwd=fixture.ROOT, text=True))
         (self.root / "repository-signing-key.asc").write_text("Fixture public key")
         self.package()
         self.regenerate()
@@ -475,6 +487,10 @@ class Maintenance(unittest.TestCase):
             self.assertIn("CAUR_VERBOSE: '1'", workflow)
         automation = self.git("show", f"{proposal}:.caur/automation.py")
         self.assertIn("caur template 2.6.0", automation)
+        index_template = self.git("show", f"{proposal}:templates/index.html.tmpl")
+        self.assertIn("{{binary_inventory}}", index_template)
+        preview = self.git("show", f"{proposal}:site/index.html")
+        self.assertIn("Browse published binaries — 0 binaries, 0 B", preview)
         calls = [json.loads(line) for line in (self.root / "logs/gh").read_text().splitlines()]
         create = [args for args in calls if args[:2] == ["pr", "create"]][-1]
         body = create[create.index("--body") + 1]
@@ -502,6 +518,29 @@ class Maintenance(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publish.yml differs", result.stderr)
         self.assertEqual(publish.read_text(), "My reviewed publication workflow edits\n")
+        self.assert_main()
+
+    def test_modified_web_template_blocks_observability_migration(self):
+        (self.root / ".caur").mkdir()
+        (self.root / ".caur/automation.py").write_text(
+            (fixture.ROOT / "templates/baselines/automation-2.5.0.py").read_text())
+        workflows = self.root / ".github/workflows"
+        workflows.mkdir(parents=True)
+        for name in ("validate", "check-updates", "publish"):
+            (workflows / f"{name}.yml").write_text(
+                (fixture.ROOT / f"templates/baselines/{name}-2.5.0.yml").read_text()
+                .replace("@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main"))
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.5.0"))
+        template = self.root / "templates/index.html.tmpl"
+        template.write_text(template.read_text() + "\n<!-- customized -->\n")
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+
+        result = self.run_caur("upgrade", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("templates/index.html.tmpl differs from the supported 2.5.0 baseline", result.stderr)
+        self.assertIn("<!-- customized -->", template.read_text())
         self.assert_main()
 
     def test_modified_update_workflow_blocks_migration_without_overwrite(self):

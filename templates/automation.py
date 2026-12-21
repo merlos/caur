@@ -1204,7 +1204,8 @@ def check_definition_site(config):
                 .replace("{{pages_url}}", escape(config["github"]["pages_url"]))
                 .replace("{{fingerprint}}", escape(config["signing"]["fingerprint"]))
                 .replace("{{setup}}", "<pre>" + escape(installation(config)) + "</pre>")
-                .replace("{{catalog}}", "<p>No packages published yet. Package definitions are not the published catalog.</p>"))
+                .replace("{{catalog}}", "<p>No packages published yet. Package definitions are not the published catalog.</p>")
+                .replace("{{binary_inventory}}", '<details class="binary-inventory"><summary>Browse published binaries — 0 binaries, 0 B</summary><p>No package binaries are currently stored.</p></details>'))
     if regular("site/index.html").read_text() != expected:
         fail("generated definition website is stale")
     if json.loads(regular("site/packages.json").read_text()) != []:
@@ -1789,6 +1790,16 @@ def retain(config, packages, records):
     return result
 
 
+def human_size(size):
+    if size < 1024:
+        return f"{size} B"
+    value = float(size)
+    for unit in ("KiB", "MiB", "GiB", "TiB"):
+        value /= 1024
+        if value < 1024 or unit == "TiB":
+            return f"{value:.1f} {unit}"
+
+
 def render_site(config, packages, directory, records):
     enabled = {entry["name"] for entry in packages if entry["enabled"]}
     active = [record for record in records if record["name"] in enabled]
@@ -1823,11 +1834,42 @@ def render_site(config, packages, directory, records):
             '</dl></details></article>')
     catalog = ('<div class="package-grid" aria-label="Verified published packages">' +
                "".join(cards) + "</div>") if cards else "<p>No enabled packages published yet.</p>"
+    binary_rows = []
+    binary_total = 0
+    for record in sorted(records, key=lambda p: (p["name"], p["version"])):
+        filename = safe_filename(record["artifact_filename"])
+        size = regular(directory / filename).stat().st_size
+        binary_total += size
+        published = datetime.datetime.fromisoformat(record["publication_time"])
+        if published.tzinfo is None:
+            fail("package publication time must include a timezone")
+        exact_time = html.escape(record["publication_time"], quote=True)
+        friendly_time = html.escape(published.astimezone(datetime.timezone.utc).strftime("%d %b %Y"))
+        escaped_filename = html.escape(filename, quote=True)
+        binary_rows.append(
+            f'<tr><th scope="row"><a href="{escaped_filename}">{escaped_filename}</a></th>'
+            f'<td><time datetime="{exact_time}" title="{exact_time}">{friendly_time}</time></td>'
+            f'<td data-bytes="{size}">{human_size(size)} <span class="exact-bytes">({size:,} bytes)</span></td></tr>')
+    binary_count = len(binary_rows)
+    noun = "binary" if binary_count == 1 else "binaries"
+    if binary_rows:
+        binary_inventory = (
+            '<details class="binary-inventory"><summary>Browse published binaries — '
+            f'{binary_count} {noun}, {human_size(binary_total)} ({binary_total:,} bytes)</summary>'
+            '<div class="table"><table><caption>Package binaries currently stored and distributed by this repository</caption>'
+            '<thead><tr><th scope="col">File</th><th scope="col">Published</th><th scope="col">Size</th></tr></thead>'
+            f'<tbody>{"".join(binary_rows)}</tbody>'
+            f'<tfoot><tr><th scope="row" colspan="2">Total package storage</th><td>{human_size(binary_total)} '
+            f'<span class="exact-bytes">({binary_total:,} bytes)</span></td></tr></tfoot></table></div></details>')
+    else:
+        binary_inventory = ('<details class="binary-inventory"><summary>Browse published binaries — 0 binaries, 0 B</summary>'
+                            '<p>No package binaries are currently stored.</p></details>')
     template = regular("templates/index.html.tmpl").read_text()
     substitutions = {"database": html.escape(config["repository"]["database_name"]),
                      "pages_url": html.escape(config["github"]["pages_url"], quote=True),
                      "fingerprint": config["signing"]["fingerprint"],
-                     "setup": markdown_html(installation(config)), "catalog": catalog}
+                     "setup": markdown_html(installation(config)), "catalog": catalog,
+                     "binary_inventory": binary_inventory}
     for key, value in substitutions.items():
         template = template.replace("{{" + key + "}}", value)
     (directory / "index.html").write_text(template)

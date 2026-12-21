@@ -29,6 +29,28 @@ const TEMPLATE_2_3_AUTOMATION: &[&str] = &[
 const TEMPLATE_2_4_AUTOMATION: &str = "9128df90d490d22692e3280e732defde49ae6d43";
 const TEMPLATE_2_4_1_AUTOMATION: &str = "f22807992fd0cd313d81d48fe34f55ca0221658c";
 const TEMPLATE_2_5_AUTOMATION: &str = "3887471ba5248588214cb9dfdb7fbea1c6ad7f31";
+const TEMPLATE_2_5_WEB_FILES: &[(&str, &str)] = &[
+    (
+        "templates/index.html.tmpl",
+        "a5997959c24bb25f1dfe70e77f2631552833d1b3",
+    ),
+    (
+        "templates/styles/modern.css",
+        "4b51d56c3fc3f49adcdf52c2b201b53d8a73cf6b",
+    ),
+    (
+        "templates/styles/tui.css",
+        "f8339010e4fba041b1e6b175da60544e0691f82b",
+    ),
+    (
+        "templates/styles/minimalist.css",
+        "cf48c24475bd4c9acea30a3794abfca99b24035a",
+    ),
+    (
+        "templates/styles/html.css",
+        "0eee899055eb18a74bc2e1298198e3979cd26659",
+    ),
+];
 
 fn migration_name(version: &str) -> &'static str {
     if version == "2.5.0" {
@@ -106,6 +128,18 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
             .is_dir()
         {
             bail!("{parent} must be a real directory");
+        }
+    }
+    if matches!(
+        repo.metadata.template_version.as_str(),
+        "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0"
+    ) {
+        for (relative, expected) in TEMPLATE_2_5_WEB_FILES {
+            config::regular(&repo.root.join(relative))?;
+            let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
+            if actual.trim() != *expected && !force {
+                bail!("{relative} differs from the supported {} baseline; preserve your edits and reconcile them before migration {}", repo.metadata.template_version, migration_name(&repo.metadata.template_version));
+            }
         }
     }
     let workflow = repo.root.join(".github/workflows/validate.yml");
@@ -264,10 +298,12 @@ fn apply_observability_migration(repo: &config::Managed) -> Result<()> {
                 .replace("@BRANCH@", &repo.config.github.default_branch),
         )?;
     }
+    write_web_templates(&repo.root)?;
     let mut metadata = repo.metadata.clone();
     metadata.template_version = TEMPLATE.into();
     metadata.last_upgraded_by = VERSION.into();
-    config::write(&repo.root.join(".caur.yaml"), &metadata)
+    config::write(&repo.root.join(".caur.yaml"), &metadata)?;
+    regenerate(&repo.root, &repo.config)
 }
 
 fn write_web_templates(root: &Path) -> Result<()> {
@@ -362,7 +398,7 @@ fn upgrade_prompt(
     };
     let focused = matches!(current, "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0");
     let forced_replacement = if force && focused {
-        "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py, validate.yml, check-updates.yml and publish.yml even if customized; preserve unrelated managed files.\n  • Review the pull-request diff and reapply any required custom behavior.\n"
+        "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py, validate.yml, check-updates.yml, publish.yml, the index template and all style templates even if customized; preserve unrelated managed files.\n  • Review the pull-request diff and reapply any required custom behavior.\n"
     } else if force {
         "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py, validate.yml and check-updates.yml even if customized.\n  • Review the pull-request diff and reapply any required custom behavior to the new versions.\n"
     } else {
@@ -370,19 +406,19 @@ fn upgrade_prompt(
     };
     let local_changes = if current == "2.5.0" {
         format!(
-            "  • Update .caur/automation.py, validate.yml, check-updates.yml, publish.yml and .caur.yaml.\n  • Add detailed maximum-safe workflow logs and structured update-PR Markdown.\n  • Keep credentials, signing diagnostics and machine-readable output suppressed.\n  • {url_change}\n  • Preserve package metadata, build policies, templates, documentation and website content."
+            "  • Update .caur/automation.py, all workflows, web templates and .caur.yaml.\n  • Add detailed maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory.\n  • Keep credentials, signing diagnostics and machine-readable output suppressed.\n  • {url_change}\n  • Preserve package metadata, build policies and the selected website style."
         )
     } else if current == "2.4.1" {
         format!(
-            "  • Update managed automation, all workflows and .caur.yaml.\n  • Let valid package updates open PRs even when another package fails.\n  • Add detailed maximum-safe workflow logs and structured update-PR Markdown.\n  • {url_change}\n  • Preserve package metadata, build policies, templates, documentation and website content."
+            "  • Update managed automation, all workflows, web templates and .caur.yaml.\n  • Let valid package updates open PRs even when another package fails.\n  • Add detailed maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory.\n  • {url_change}\n  • Preserve package metadata, build policies and the selected website style."
         )
     } else if current == "2.4.0" {
         format!(
-            "  • Update .caur/automation.py, check-updates.yml and .caur.yaml.\n  • Restore package-schema compatibility, then let valid package updates open PRs before reporting failures.\n  • {url_change}\n  • Preserve validation/publication workflows, package metadata, templates, documentation and website content."
+            "  • Update managed automation, workflows, web templates and .caur.yaml.\n  • Restore package-schema compatibility, then let valid package updates open PRs before reporting failures.\n  • Add the published-binary storage inventory.\n  • {url_change}\n  • Preserve package metadata, build policies and the selected website style."
         )
     } else if focused {
         format!(
-            "  • Update .caur/automation.py for current template compatibility.\n  • Update .caur.yaml and check-updates.yml so artifacts include .SRCINFO and valid updates proceed despite package failures.\n  • Report the workflow failed after all valid PR attempts when any package failed.\n  • {url_change}\n  • Preserve validation/publication workflows, package metadata, templates, documentation and website content."
+            "  • Update managed automation, workflows, web templates and .caur.yaml.\n  • Update check-updates.yml so artifacts include .SRCINFO and valid updates proceed despite package failures.\n  • Report the workflow failed after all valid PR attempts when any package failed.\n  • Add the published-binary storage inventory.\n  • {url_change}\n  • Preserve package metadata, build policies and the selected website style."
         )
     } else {
         format!(
@@ -501,7 +537,7 @@ pub fn upgrade(
         let updated = config::Managed::load_at(root, false)?;
         check_generated(root, &updated.config)?;
         let paths = if matches!(original.metadata.template_version.as_str(), "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0") {
-            let mut paths = vec![".caur/automation.py".into(), ".github/workflows/validate.yml".into(), ".github/workflows/check-updates.yml".into(), ".github/workflows/publish.yml".into(), ".caur.yaml".into()];
+            let mut paths = vec![".caur/automation.py".into(), ".github/workflows/validate.yml".into(), ".github/workflows/check-updates.yml".into(), ".github/workflows/publish.yml".into(), ".caur.yaml".into(), "templates/index.html.tmpl".into(), "templates/styles".into(), "site/index.html".into(), "site/style.css".into()];
             if repo.config.github.pages_url != original.config.github.pages_url {
                 paths.extend(["repository.yaml", "README.md", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"].map(String::from));
             }
@@ -515,7 +551,7 @@ pub fn upgrade(
         let network = if original.metadata.template_version == "2.0.0" { "Build network policies are unchanged." }
             else { "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build." };
         request.finish(&format!("Upgrade caur template to {TEMPLATE}"), &paths,
-            &format!("Migrations: {migration_id}. {network} Template 2.3.0 improves the catalog, 2.4.x preserves update artifacts and compatibility, and 2.5.0 isolates package update failures. Template 2.6.0 adds maximum-safe workflow logs and structured update-PR Markdown while suppressing credentials and machine-readable output. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow content; review the diff and reapply required custom behavior." } else { "" }))
+            &format!("Migrations: {migration_id}. {network} Template 2.3.0 improves the catalog, 2.4.x preserves update artifacts and compatibility, and 2.5.0 isolates package update failures. Template 2.6.0 adds maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory while suppressing credentials and machine-readable output. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow/template content; review the diff and reapply required custom behavior." } else { "" }))
     })
 }
 
@@ -707,7 +743,8 @@ pub fn regenerate(root: &Path, config: &Repository) -> Result<()> {
         .replace(
             "{{catalog}}",
             "<p>No packages published yet. Package definitions are not the published catalog.</p>",
-        );
+        )
+        .replace("{{binary_inventory}}", "<details class=\"binary-inventory\"><summary>Browse published binaries — 0 binaries, 0 B</summary><p>No package binaries are currently stored.</p></details>");
     fs::write(root.join("site/index.html"), site)?;
     if config.schema_version == 2 {
         let setup = fs::read_to_string(root.join("templates/setup.sh.tmpl"))?
