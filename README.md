@@ -89,6 +89,33 @@ scripts/bump.sh -xyz   # 1.2.3 -> 1.2.4
 `Cargo.toml` is the authoritative CLI version. The script synchronizes caur's
 entry in `Cargo.lock`; it does not commit, tag, push, or publish a release.
 
+#### Cargo binary shadows the Arch package
+
+If pacman reports that `caur` is current (f.i. 0.4.1) but `caur --version` reports an older
+release (f.i. 0.3.0), a Cargo-installed binary in `~/.cargo/bin` may precede `/usr/bin` in
+your `PATH`. Check which binaries your shell finds:
+
+```sh
+type -a caur
+caur --version
+/usr/bin/caur --version
+```
+
+`caur upgrade` updates a managed repository's templates, not the CLI itself.
+An older CLI can therefore report that its embedded template is current even
+when the newer Arch package supports a newer template.
+
+To use the Arch package, remove the Cargo-installed copy and refresh your
+
+```sh
+cargo uninstall caur
+hash -r
+caur --version
+```
+
+Alternatively, keep both installations and run `/usr/bin/caur upgrade`
+explicitly from the managed repository.
+
 ### Test
 
 Run the standard contributor checks:
