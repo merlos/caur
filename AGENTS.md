@@ -39,9 +39,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   reviewed `--force` replacement.
 - Template 2.6.0 migration `workflow-logs-and-readable-prs-2.6.0` accepts only
   exact 2.5.0 automation and branch-rendered validation, update and publication
-  workflows. It enables maximum-safe step-by-step Actions logs and structured
-  generated PR Markdown while keeping credentials and machine output suppressed;
-  customized managed files require reviewed `--force` replacement.
+  workflows plus exact index/style templates. It enables maximum-safe step-by-step
+  Actions logs, structured generated PR Markdown, and a native retained-binary
+  storage inventory whose exact sizes include restored pre-upgrade artifacts,
+  while keeping credentials and machine output suppressed; customized managed
+  files require reviewed `--force` replacement.
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.

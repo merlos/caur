@@ -930,6 +930,19 @@ Artifact filename, signature filename and SHA-256 remain available in a native
 Package files and verification disclosure so secondary verification information
 does not obscure the installation action.
 
+The catalog also provides a native HTML disclosure for package-binary storage.
+It lists every retained published `*.pkg.tar.zst` file, including older retained
+versions and disabled-but-not-purged packages, with a download link, verified
+publication date, human-readable size and exact byte count. The disclosure shows
+the total count and byte size of those binaries. Signatures, repository databases,
+HTML, CSS, JSON and other support files are excluded. Sizes are measured from the
+assembled and verified files, so binaries restored from publications made before
+the upgrade receive exact sizes without a manifest-schema change. Purged or
+retention-expired files are not historical storage and do not appear.
+GitHub Pages does not provide a native directory index or dependable per-file
+modification dates; the disclosure is static HTML generated from the verified
+publication artifact and uses caur's recorded publication timestamps.
+
 The page prominently warns consumers to review the `setup.sh` script before
 execution. It provides both a direct `curl ... | bash` command and a safer
 download, review, then execute sequence. Complete manual installation remains
@@ -1018,17 +1031,23 @@ askpass, PAT and signing diagnostics remain captured or suppressed. Arguments an
 secrets are never logged; existing redaction, terminal-control escaping and
 oversized-line rejection remain mandatory.
 
+The generated catalog adds a native published-binary disclosure with each retained
+package archive's publication date and exact size plus aggregate package storage.
+It measures restored pre-upgrade binaries directly and excludes signatures,
+databases and website support files.
+
 Generated package-update PRs use Markdown headings, a version table, change and
 validation bullets, and explicit review/publication notes. CLI maintenance PRs
 use corresponding Summary, Validation, and Review and publication sections.
 
 Migration `workflow-logs-and-readable-prs-2.6.0` accepts only the exact 2.5.0
-automation Git blob `3887471ba5248588214cb9dfdb7fbea1c6ad7f31`
-and exact branch-rendered 2.5.0 validation, update and publication workflows. It
-replaces those four managed files plus template metadata. Customized managed
+automation Git blob `3887471ba5248588214cb9dfdb7fbea1c6ad7f31`,
+the exact 2.5.0 index template and four style templates, and exact branch-rendered
+2.5.0 validation, update and publication workflows. It replaces those managed
+files, regenerates the definition-site preview, and updates template metadata. Customized managed
 files fail closed without reviewed `--force` replacement. Package metadata,
-schemas, workflow permissions, build-network policy, signing policy, website
-output, Pages URL, DNS and GitHub settings remain unchanged. Older supported
+schemas, workflow permissions, build-network policy, signing policy, selected
+website style, Pages URL, DNS and GitHub settings remain unchanged. Older supported
 paths apply their existing migrations first.
 
 ### 16.2 Migration partial-update-prs-2.5.0

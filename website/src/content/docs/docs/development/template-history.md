@@ -17,7 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
-| 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe step-by-step workflow logs and structured generated PR descriptions. | `v0.3.0` (unreleased) |
+| 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.3.0` (unreleased) |
 | 2.5.0 | 2026-12-20 | `partial-update-prs-2.5.0` | Opens valid package update PRs before reporting independent package failures. | `v0.3.0` (unreleased) |
 | 2.4.1 | 2026-12-15 | `restore-package-schema-compatibility-2.4.1` | Restores schema-3 and release-archive compatibility after the 2.4.0 automation update. | Superseded by 2.5.0 before a tag |
 | 2.4.0 | 2026-12-15 | `update-artifact-dotfiles-2.4.0` | Includes hidden generated files, especially `.SRCINFO`, in update artifacts. | `v0.2.1` |
@@ -35,12 +35,16 @@ workflows now emits detailed phase and package milestones. Sanitized Git and
 isolated Docker diagnostics are available while credentials, signing operations,
 GitHub/API responses and machine-readable output remain suppressed. Generated
 maintenance and package-update PR descriptions use Markdown sections, tables and
-bullets instead of dense paragraphs.
+bullets instead of dense paragraphs. The generated catalog has a native disclosure
+listing every retained package binary with its publication date and exact size,
+plus aggregate binary storage. Restored pre-upgrade binaries are measured from
+their verified files; signatures, databases and website assets are excluded.
 
 Existing 2.5.0 repositories use `caur upgrade`. The migration replaces managed
-automation and all three workflows after exact fingerprint checks. Package
-metadata, workflow permissions, build policy, Pages output and settings are
-unchanged; customized files require explicit reviewed `--force` replacement.
+automation, all three workflows, and managed web templates after exact fingerprint
+checks, then regenerates the site preview. Package metadata, workflow permissions,
+build policy, selected style and Pages settings are unchanged; customized files
+require explicit reviewed `--force` replacement.
 
 ### 2.5.0 — Partial update PRs
 
