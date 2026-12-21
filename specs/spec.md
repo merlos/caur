@@ -1266,6 +1266,12 @@ No live GitHub operations are authorized merely to validate this migration.
 
 `caur` is implemented in Rust and has an MSRV of 1.80. Its Arch package installs the compiled executable and declares runtime dependencies, including `gh`, `git`, `gpg`, and required Arch tooling. Startup dependency checks report missing executables before attempting mutations.
 
+`Cargo.toml` is the authoritative CLI release version. `scripts/bump.sh` accepts
+exactly one of `-x`, `-xy`, or `-xyz` to increment the stable numeric major,
+minor, or patch component respectively, resetting lower components. It
+synchronizes only caur's package entry in `Cargo.lock`, reminds the maintainer to
+review the template history, and never commits, tags, pushes, or publishes.
+
 ### 18.1 Tagged source releases
 
 `packaging/release.py` generates deterministic `caur-VERSION.tar.gz` vendored

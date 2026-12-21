@@ -77,6 +77,18 @@ Rust embeds `templates/` and Python helpers at compile time. Rebuild after
 changing either one; an installed binary does not read those files from the
 checkout.
 
+For a stable release, bump the version from the repository root with exactly
+one increment option:
+
+```sh
+scripts/bump.sh -x     # 1.2.3 -> 2.0.0
+scripts/bump.sh -xy    # 1.2.3 -> 1.3.0
+scripts/bump.sh -xyz   # 1.2.3 -> 1.2.4
+```
+
+`Cargo.toml` is the authoritative CLI version. The script synchronizes caur's
+entry in `Cargo.lock`; it does not commit, tag, push, or publish a release.
+
 ### Test
 
 Run the standard contributor checks:

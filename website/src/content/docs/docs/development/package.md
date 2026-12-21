@@ -38,10 +38,10 @@ imported third-party PKGBUILDs must still be built in isolation.
 
 | File | Purpose |
 | --- | --- |
-| `caur-0.3.0.tar.gz` | Source archive containing the CLI, embedded templates, and locked Rust dependencies |
+| `caur-X.Y.Z.tar.gz` | Source archive containing the CLI, embedded templates, and locked Rust dependencies |
 | `PKGBUILD` | Arch build/install instructions; records the source archive's actual SHA-256 checksum |
 | `.SRCINFO` | Package metadata derived from that PKGBUILD |
-| `caur-0.3.0-arch.src.tar.gz` | Discoverable Arch source bundle with root-level `PKGBUILD`, `.SRCINFO`, and the vendored source archive |
+| `caur-X.Y.Z-arch.src.tar.gz` | Discoverable Arch source bundle with root-level `PKGBUILD`, `.SRCINFO`, and the vendored source archive |
 | `SHA256SUMS` | SHA-256 checksums of both archives |
 
 Vendored Rust dependencies let the **Cargo compilation step** run offline.
@@ -64,16 +64,16 @@ python3 packaging/release.py \
 This changes the generated PKGBUILD's source from a local archive to:
 
 ```text
-https://github.com/YOUR_ACCOUNT/caur/releases/download/v0.3.0/caur-0.3.0.tar.gz
+https://github.com/YOUR_ACCOUNT/caur/releases/download/vX.Y.Z/caur-X.Y.Z.tar.gz
 ```
 
-The version comes from `Cargo.toml`; the example reflects the current 0.3.0
+The version comes from `Cargo.toml`; replace `X.Y.Z` in the example with that
 version. The script generates local files only. It does not create a GitHub
 release, upload assets, commit, or push.
 
 After reviewing the output:
 
-1. Create the matching public `v0.3.0` release in your actual source repository.
+1. Create the matching public `vX.Y.Z` release in your actual source repository.
 2. Upload **both exact generated archives** and `SHA256SUMS` so the source bytes match the checksum.
 3. Keep the bundle's root-level `PKGBUILD` path stable across releases. No generated definition needs to be committed to the source checkout.
 4. Verify the public archive download and checksum.
@@ -101,8 +101,8 @@ must exactly match `Cargo.toml`, and the tagged commit must already belong to
 `main`. Merge the version change and review the commit before tagging:
 
 ```sh
-git tag v0.3.0 COMMIT_ON_MAIN
-git push origin v0.3.0
+git tag vX.Y.Z COMMIT_ON_MAIN
+git push origin vX.Y.Z
 ```
 
 Replace the example with the actual new version and reviewed commit. Existing
