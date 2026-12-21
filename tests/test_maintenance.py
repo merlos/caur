@@ -278,7 +278,7 @@ class Maintenance(unittest.TestCase):
 
     def test_current_template_pages_change_gets_pr_and_preserves_main(self):
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.4.1", "2.5.0"))
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.6.0"))
         self.commit()
         self.head = self.git("rev-parse", "HEAD").strip()
         self.env["FIXTURE_PAGES"] = "https://packages.example.org/repo"
@@ -410,8 +410,10 @@ class Maintenance(unittest.TestCase):
         self.assertIn("include-hidden-files: true", workflow)
         self.assertNotEqual(self.git("show", f"{proposal}:.caur/automation.py"), original_automation)
         self.assertIn('"2.4.0"', self.git("show", f"{proposal}:.caur/automation.py"))
-        self.assertEqual(self.git("show", f"{proposal}:.github/workflows/validate.yml"), original_validation)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.5.0")
+        upgraded_validation = self.git("show", f"{proposal}:.github/workflows/validate.yml")
+        self.assertNotEqual(upgraded_validation, original_validation)
+        self.assertIn("CAUR_PROGRESS: '1'", upgraded_validation)
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.6.0")
 
     def test_schema_compatibility_migration_from_broken_2_4_automation(self):
         (self.root / ".caur").mkdir()
@@ -438,12 +440,69 @@ class Maintenance(unittest.TestCase):
         self.assert_main()
         proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
         self.assertNotEqual(self.git("show", f"{proposal}:.caur/automation.py"), broken)
-        self.assertEqual(self.git("show", f"{proposal}:.github/workflows/validate.yml"), validation)
+        upgraded_validation = self.git("show", f"{proposal}:.github/workflows/validate.yml")
+        self.assertNotEqual(upgraded_validation, validation)
+        self.assertIn("CAUR_PROGRESS: '1'", upgraded_validation)
         expected_update = (fixture.ROOT / "templates/check-updates.yml").read_text().replace(
             "@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main")
         self.assertEqual(self.git("show", f"{proposal}:.github/workflows/check-updates.yml"), expected_update)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.5.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.6.0")
         self.assertIn("schema_version: 3", self.git("show", f"{proposal}:packages/fixture/package.yaml"))
+
+    def test_observability_migration_from_exact_2_5_baselines(self):
+        (self.root / ".caur").mkdir()
+        (self.root / ".caur/automation.py").write_text(
+            (fixture.ROOT / "templates/baselines/automation-2.5.0.py").read_text())
+        workflows = self.root / ".github/workflows"
+        workflows.mkdir(parents=True)
+        for name in ("validate", "check-updates", "publish"):
+            (workflows / f"{name}.yml").write_text(
+                (fixture.ROOT / f"templates/baselines/{name}-2.5.0.yml").read_text()
+                .replace("@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main"))
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.5.0"))
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+
+        result = self.run_caur("upgrade", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.6.0")
+        for name in ("validate", "check-updates", "publish"):
+            workflow = self.git("show", f"{proposal}:.github/workflows/{name}.yml")
+            self.assertIn("CAUR_PROGRESS: '1'", workflow)
+            self.assertIn("CAUR_VERBOSE: '1'", workflow)
+        automation = self.git("show", f"{proposal}:.caur/automation.py")
+        self.assertIn("caur template 2.6.0", automation)
+        calls = [json.loads(line) for line in (self.root / "logs/gh").read_text().splitlines()]
+        create = [args for args in calls if args[:2] == ["pr", "create"]][-1]
+        body = create[create.index("--body") + 1]
+        self.assertIn("## Summary", body)
+        self.assertIn("maximum-safe workflow logs", body)
+
+    def test_modified_publish_workflow_blocks_observability_migration(self):
+        (self.root / ".caur").mkdir()
+        (self.root / ".caur/automation.py").write_text(
+            (fixture.ROOT / "templates/baselines/automation-2.5.0.py").read_text())
+        workflows = self.root / ".github/workflows"
+        workflows.mkdir(parents=True)
+        for name in ("validate", "check-updates"):
+            (workflows / f"{name}.yml").write_text(
+                (fixture.ROOT / f"templates/baselines/{name}-2.5.0.yml").read_text()
+                .replace("@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main"))
+        publish = workflows / "publish.yml"
+        publish.write_text("My reviewed publication workflow edits\n")
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.5.0"))
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+
+        result = self.run_caur("upgrade", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml differs", result.stderr)
+        self.assertEqual(publish.read_text(), "My reviewed publication workflow edits\n")
+        self.assert_main()
 
     def test_modified_update_workflow_blocks_migration_without_overwrite(self):
         (self.root / ".caur").mkdir()
@@ -510,6 +569,11 @@ class Maintenance(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 calls = [json.loads(line) for line in (self.root / "logs/gh").read_text().splitlines()]
                 create = [args for args in calls if args[:2] == ["pr", "create"]][-1]
+                body = create[create.index("--body") + 1]
+                self.assertIn("## Summary", body)
+                self.assertIn("## Validation", body)
+                self.assertIn("## Review and publication", body)
+                self.assertIn("- No automatic merge or deployment.", body)
                 branch = create[create.index("--head") + 1]
                 checkout = self.root / "scratch" / f"verify-{purge}"
                 self.git("worktree", "add", str(checkout), branch)
