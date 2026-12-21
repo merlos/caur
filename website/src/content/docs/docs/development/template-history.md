@@ -17,8 +17,8 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
-| 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.3.0` (unreleased) |
-| 2.5.0 | 2026-12-20 | `partial-update-prs-2.5.0` | Opens valid package update PRs before reporting independent package failures. | `v0.3.0` (unreleased) |
+| 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.4.0` |
+| 2.5.0 | 2026-12-20 | `partial-update-prs-2.5.0` | Opens valid package update PRs before reporting independent package failures. | `v0.3.0` |
 | 2.4.1 | 2026-12-15 | `restore-package-schema-compatibility-2.4.1` | Restores schema-3 and release-archive compatibility after the 2.4.0 automation update. | Superseded by 2.5.0 before a tag |
 | 2.4.0 | 2026-12-15 | `update-artifact-dotfiles-2.4.0` | Includes hidden generated files, especially `.SRCINFO`, in update artifacts. | `v0.2.1` |
 | 2.3.0 | 2026-12-13 | `catalog-experience-2.3.0` | Redesigns the generated catalog around Quick setup and semantic package cards. | `v0.2.0` |
