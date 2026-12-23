@@ -29,6 +29,25 @@ const TEMPLATE_2_3_AUTOMATION: &[&str] = &[
 const TEMPLATE_2_4_AUTOMATION: &str = "9128df90d490d22692e3280e732defde49ae6d43";
 const TEMPLATE_2_4_1_AUTOMATION: &str = "f22807992fd0cd313d81d48fe34f55ca0221658c";
 const TEMPLATE_2_5_AUTOMATION: &str = "3887471ba5248588214cb9dfdb7fbea1c6ad7f31";
+const TEMPLATE_2_6_AUTOMATION: &str = "75446fe71936373fe65890a6f840f085b74c60d1";
+const TEMPLATE_2_6_STYLES: &[(&str, &str)] = &[
+    (
+        "templates/styles/html.css",
+        "47fbf42dfac57e994581712060c25dddf6c2da75",
+    ),
+    (
+        "templates/styles/minimalist.css",
+        "bf1be7aa072c0b275e014121a48d0420453c9613",
+    ),
+    (
+        "templates/styles/modern.css",
+        "fe7845049bcce3185e47bea28a01c1338f09c9fe",
+    ),
+    (
+        "templates/styles/tui.css",
+        "801e03c1454f3bdb0496db718d97fb04a898397d",
+    ),
+];
 const TEMPLATE_2_5_WEB_FILES: &[(&str, &str)] = &[
     (
         "templates/index.html.tmpl",
@@ -53,31 +72,42 @@ const TEMPLATE_2_5_WEB_FILES: &[(&str, &str)] = &[
 ];
 
 fn migration_name(version: &str) -> &'static str {
-    if version == "2.5.0" {
-        "workflow-logs-and-readable-prs-2.6.0"
+    if version == "2.6.0" {
+        "group-package-versions-2.7.0"
+    } else if version == "2.5.0" {
+        "workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else if version == "2.4.1" {
-        "partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else if version == "2.4.0" {
-        "restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else if version == "2.3.0" {
-        "update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else if version == "2.2.0" {
-        "catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else if version == "2.1.0" {
-        "guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else if version == "1.0.0" {
-        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "archive-assets-1.1.0+build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else if version == "2.0.0" {
-        "request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     } else {
-        "build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0"
+        "build-network-2.0.0+request-ci-2.1.0+guided-setup-styles-2.2.0+catalog-experience-2.3.0+update-artifact-dotfiles-2.4.0+restore-package-schema-compatibility-2.4.1+partial-update-prs-2.5.0+workflow-logs-and-readable-prs-2.6.0+group-package-versions-2.7.0"
     }
 }
 
 fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     if !matches!(
         repo.metadata.template_version.as_str(),
-        "1.0.0" | "1.1.0" | "2.0.0" | "2.1.0" | "2.2.0" | "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0"
+        "1.0.0"
+            | "1.1.0"
+            | "2.0.0"
+            | "2.1.0"
+            | "2.2.0"
+            | "2.3.0"
+            | "2.4.0"
+            | "2.4.1"
+            | "2.5.0"
+            | "2.6.0"
     ) {
         bail!(
             "no tested migration from {} to {}; no files changed",
@@ -88,6 +118,27 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     // Documentation content is not an executable compatibility boundary.
     // Regeneration repairs stale generated README content, preserving handwriting.
     check_markers(&repo.root)?;
+    if repo.metadata.template_version == "2.6.0" {
+        for parent in [".caur", "templates/styles"] {
+            if !fs::symlink_metadata(repo.root.join(parent))?
+                .file_type()
+                .is_dir()
+            {
+                bail!("{parent} must be a real directory");
+            }
+        }
+        for (relative, expected) in
+            std::iter::once((".caur/automation.py", TEMPLATE_2_6_AUTOMATION))
+                .chain(TEMPLATE_2_6_STYLES.iter().copied())
+        {
+            config::regular(&repo.root.join(relative))?;
+            let actual = crate::command_at("git", &["hash-object", "--", relative], &repo.root)?;
+            if actual.trim() != expected && !force {
+                bail!("{relative} differs from the supported 2.6.0 baseline; preserve and reconcile your edits before migration {}", migration_name("2.6.0"));
+            }
+        }
+        return Ok(());
+    }
     for (relative, expected) in ARCHIVE_MIGRATION {
         let path = repo.root.join(relative);
         let parent = path.parent().unwrap();
@@ -306,6 +357,26 @@ fn apply_observability_migration(repo: &config::Managed) -> Result<()> {
     regenerate(&repo.root, &repo.config)
 }
 
+fn apply_group_versions_migration(repo: &config::Managed) -> Result<()> {
+    fs::write(repo.root.join(".caur/automation.py"), crate::AUTOMATION)?;
+    for (name, content) in [
+        ("modern.css", include_str!("../templates/styles/modern.css")),
+        ("tui.css", include_str!("../templates/styles/tui.css")),
+        (
+            "minimalist.css",
+            include_str!("../templates/styles/minimalist.css"),
+        ),
+        ("html.css", include_str!("../templates/styles/html.css")),
+    ] {
+        fs::write(repo.root.join("templates/styles").join(name), content)?;
+    }
+    let mut metadata = repo.metadata.clone();
+    metadata.template_version = TEMPLATE.into();
+    metadata.last_upgraded_by = VERSION.into();
+    config::write(&repo.root.join(".caur.yaml"), &metadata)?;
+    regenerate(&repo.root, &repo.config)
+}
+
 fn write_web_templates(root: &Path) -> Result<()> {
     fs::create_dir_all(root.join("templates/styles"))?;
     fs::write(
@@ -396,15 +467,19 @@ fn upgrade_prompt(
     } else {
         "  • Keep existing build network policies unchanged."
     };
-    let focused = matches!(current, "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0");
-    let forced_replacement = if force && focused {
+    let focused = matches!(current, "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0" | "2.6.0");
+    let forced_replacement = if force && current == "2.6.0" {
+        "\nWARNING: --force bypasses supported-content checks.\n  • Replace customized .caur/automation.py and style templates; review the pull-request diff.\n"
+    } else if force && focused {
         "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py, validate.yml, check-updates.yml, publish.yml, the index template and all style templates even if customized; preserve unrelated managed files.\n  • Review the pull-request diff and reapply any required custom behavior.\n"
     } else if force {
         "\nWARNING: --force bypasses the supported-content checks.\n  • Replace .caur/automation.py, validate.yml and check-updates.yml even if customized.\n  • Review the pull-request diff and reapply any required custom behavior to the new versions.\n"
     } else {
         ""
     };
-    let local_changes = if current == "2.5.0" {
+    let local_changes = if current == "2.6.0" {
+        format!("  • Update managed automation, style templates and .caur.yaml; regenerate the site preview.\n  • {url_change}\n  • Preserve workflows, package metadata, build policies and the selected website style.")
+    } else if current == "2.5.0" {
         format!(
             "  • Update .caur/automation.py, all workflows, web templates and .caur.yaml.\n  • Add detailed maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory.\n  • Keep credentials, signing diagnostics and machine-readable output suppressed.\n  • {url_change}\n  • Preserve package metadata, build policies and the selected website style."
         )
@@ -434,6 +509,7 @@ Pages URL
 
 Local changes
 {local_changes}
+  • Group retained versions under each latest package and document secure remote-archive installation.
 {forced_replacement}
 
 Git and GitHub
@@ -470,7 +546,14 @@ pub fn upgrade(
     crate::progress::action("Checking migration compatibility and local Git state...");
     migration_preflight(repo, force)?;
     let migration_id = migration_name(&repo.metadata.template_version);
-    let branch = format!("caur/upgrade/{migration_id}");
+    // A Git ref component must fit filesystem name limits even for the longest
+    // historical migration path; retain the complete path in the PR summary.
+    let branch_id = if migration_id.len() > 180 {
+        format!("from-{}-to-{TEMPLATE}", repo.metadata.template_version)
+    } else {
+        migration_id.to_owned()
+    };
+    let branch = format!("caur/upgrade/{branch_id}");
     let branch = branch.as_str();
     crate::progress::action(
         "Verifying GitHub authentication, repository identity and migration base...",
@@ -487,7 +570,7 @@ pub fn upgrade(
         ),
         yes,
     )?;
-    let request = crate::pull_request::Request::new(original, &format!("upgrade/{migration_id}"))?;
+    let request = crate::pull_request::Request::new(original, &format!("upgrade/{branch_id}"))?;
     request.apply(|root| {
         let migration = config::Managed {
             root: root.clone(),
@@ -502,7 +585,9 @@ pub fn upgrade(
         }
         let migration = config::Managed { config: config::read(&root.join("repository.yaml"))?, ..migration };
         crate::progress::action("Applying the migration and validating configuration/documentation...");
-        if migration.metadata.template_version == "2.5.0" {
+        if migration.metadata.template_version == "2.6.0" {
+            apply_group_versions_migration(&migration)?;
+        } else if migration.metadata.template_version == "2.5.0" {
             apply_observability_migration(&migration)?;
         } else if migration.metadata.template_version == "2.4.1" {
             apply_partial_update_migration(&migration)?;
@@ -536,7 +621,13 @@ pub fn upgrade(
         }
         let updated = config::Managed::load_at(root, false)?;
         check_generated(root, &updated.config)?;
-        let paths = if matches!(original.metadata.template_version.as_str(), "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0") {
+        let paths = if original.metadata.template_version == "2.6.0" {
+            let mut paths = [".caur/automation.py", ".caur.yaml", "templates/styles", "site/index.html", "site/style.css"].map(String::from).to_vec();
+            if repo.config.github.pages_url != original.config.github.pages_url {
+                paths.extend(["repository.yaml", "README.md", "site/setup.sh", "site/packages.json"].map(String::from));
+            }
+            paths
+        } else if matches!(original.metadata.template_version.as_str(), "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0") {
             let mut paths = vec![".caur/automation.py".into(), ".github/workflows/validate.yml".into(), ".github/workflows/check-updates.yml".into(), ".github/workflows/publish.yml".into(), ".caur.yaml".into(), "templates/index.html.tmpl".into(), "templates/styles".into(), "site/index.html".into(), "site/style.css".into()];
             if repo.config.github.pages_url != original.config.github.pages_url {
                 paths.extend(["repository.yaml", "README.md", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"].map(String::from));
@@ -548,10 +639,11 @@ pub fn upgrade(
                 "templates/styles", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"]
                 .map(String::from).to_vec()
         };
-        let network = if original.metadata.template_version == "2.0.0" { "Build network policies are unchanged." }
-            else { "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build." };
+        let network = if semver::Version::parse(&original.metadata.template_version).is_ok_and(|v| v < semver::Version::new(2, 0, 0)) {
+            "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build."
+        } else { "Build network policies are unchanged." };
         request.finish(&format!("Upgrade caur template to {TEMPLATE}"), &paths,
-            &format!("Migrations: {migration_id}. {network} Template 2.3.0 improves the catalog, 2.4.x preserves update artifacts and compatibility, and 2.5.0 isolates package update failures. Template 2.6.0 adds maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory while suppressing credentials and machine-readable output. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow/template content; review the diff and reapply required custom behavior." } else { "" }))
+            &format!("Migrations: {migration_id}. {network} Template 2.3.0 improves the catalog, 2.4.x preserves update artifacts and compatibility, and 2.5.0 isolates package update failures. Template 2.6.0 adds maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory while suppressing credentials and machine-readable output. Template 2.7.0 groups package versions and adds version-specific installation guidance. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow/template content; review the diff and reapply required custom behavior." } else { "" }))
     })
 }
 

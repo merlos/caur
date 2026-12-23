@@ -225,8 +225,11 @@ rollback, or consumer installation.
 
 Local tests cover schemas, templates, mocked automation, GnuPG signing, hidden
 secret prompts, initialization with fake GitHub operations, request worktrees,
-and migration transformations. Opt-in Docker tests cover isolated Arch metadata,
-builds, network-stage policy, archive handling, and repository databases.
+and migration transformations. Catalog layout tests also use Chromium when it is
+available. Opt-in Docker tests cover isolated Arch metadata, builds, network-stage
+policy, archive handling, repository databases, and signature enforcement for
+remote archive installs. The archive-install test uses `archlinux:base` and
+`ruby:2.7` containers on an isolated loopback network.
 
 The following acceptance work remains incomplete or environment-dependent:
 

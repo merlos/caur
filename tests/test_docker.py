@@ -69,6 +69,69 @@ class ArchIntegration(unittest.TestCase):
                              ["PKGBUILD", "agenthub/PKGBUILD", "random/subfolder/PKGBUILD",
                               "src/PKGBUILD"])
 
+    def test_remote_archive_install_requires_a_trusted_signature(self):
+        # Two containers share only an isolated loopback network and anonymous
+        # volume. No host keyring, pacman configuration or filesystem is used.
+        container = a.run(["docker", "run", "-d", "--network=none", "--mount", "type=volume,dst=/work",
+                           a.IMAGE, "sleep", "infinity"]).strip()
+        server = None
+        try:
+            setup = r'''set -eu
+export GNUPGHOME=/tmp/fixture-key
+install -d -m 700 "$GNUPGHOME" /work/root/usr/share/caur-signature-test
+printf 'fixture\n' > /work/root/usr/share/caur-signature-test/data
+cat > /work/root/.PKGINFO <<'EOF'
+pkgname = caur-signature-test
+pkgbase = caur-signature-test
+pkgver = 1.0-1
+pkgdesc = isolated signature test
+url = https://example.org
+builddate = 1
+packager = Fixture
+size = 8
+arch = any
+EOF
+bsdtar --zstd -cf /work/caur-signature-test-1.0-1-any.pkg.tar.zst -C /work/root .PKGINFO usr
+rm -rf /work/root
+gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Caur fixture <fixture@example.org>' default default never
+fingerprint=$(gpg --batch --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+gpg --batch --export "$fingerprint" > /work/fixture.asc
+gpg --batch --pinentry-mode loopback --passphrase '' --detach-sign /work/caur-signature-test-1.0-1-any.pkg.tar.zst
+cp /work/caur-signature-test-1.0-1-any.pkg.tar.zst /work/missing.pkg.tar.zst
+cp /work/caur-signature-test-1.0-1-any.pkg.tar.zst /work/invalid.pkg.tar.zst
+printf x >> /work/invalid.pkg.tar.zst
+cp /work/caur-signature-test-1.0-1-any.pkg.tar.zst.sig /work/invalid.pkg.tar.zst.sig
+pacman-key --init
+pacman-key --add /work/fixture.asc
+pacman-key --lsign-key "$fingerprint"
+export GNUPGHOME=/tmp/untrusted-key
+install -d -m 700 "$GNUPGHOME"
+gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Untrusted fixture <untrusted@example.org>' default default never
+gpg --batch --export > /work/untrusted.asc
+pacman-key --add /work/untrusted.asc
+cp /work/caur-signature-test-1.0-1-any.pkg.tar.zst /work/untrusted.pkg.tar.zst
+gpg --batch --pinentry-mode loopback --passphrase '' --detach-sign /work/untrusted.pkg.tar.zst
+sed -i '/^\[options\]/a RemoteFileSigLevel = Required TrustedOnly' /etc/pacman.conf
+'''
+            a.run(["docker", "exec", container, "bash", "-euc", setup], secret=True)
+            server = a.run(["docker", "run", "-d", "--network=container:" + container,
+                            "--volumes-from", container, "ruby:2.7", "ruby", "-run", "-e", "httpd", "/work",
+                            "-p", "18080", "-b", "127.0.0.1"]).strip()
+            base = "http://127.0.0.1:18080/"
+            a.run(["docker", "exec", container, "bash", "-euc",
+                   "for i in {1..100}; do curl -fsS http://127.0.0.1:18080/fixture.asc >/dev/null 2>&1 && exit 0; sleep .1; done; exit 1"])
+            a.run(["docker", "exec", container, "pacman", "-U", "--noconfirm",
+                   base + "caur-signature-test-1.0-1-any.pkg.tar.zst"])
+            for filename in ("missing.pkg.tar.zst", "invalid.pkg.tar.zst", "untrusted.pkg.tar.zst"):
+                with self.subTest(filename=filename), self.assertRaises(RuntimeError) as error:
+                    a.run(["docker", "exec", container, "pacman", "-U", "--noconfirm", base + filename])
+                diagnostic = str(error.exception).lower()
+                self.assertTrue("signature" in diagnostic or (filename + ".sig") in diagnostic, diagnostic)
+        finally:
+            if server:
+                a.run(["docker", "rm", "-f", server])
+            a.run(["docker", "rm", "-fv", container])
+
     def test_isolated_metadata_clean_build_and_database(self):
         self.build_fixture(["any"])
 
