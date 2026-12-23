@@ -922,13 +922,25 @@ contains a Steps to review control that reveals commented download, review and
 run commands and links to Manual setup. Direct setup and per-package pacman
 commands have clipboard controls when the browser supports them.
 
-Published packages are semantic cards. Each card emphasizes the package name,
-description, version, architecture, source, a copyable `sudo pacman -S <name>`
-command and a human-friendly publication date. The exact publication timestamp
-remains available through the `time` element's machine-readable value and title.
-Artifact filename, signature filename and SHA-256 remain available in a native
-Package files and verification disclosure so secondary verification information
-does not obscure the installation action.
+Published packages are semantic, full-width rows, one per enabled package. Select
+the latest published version using Arch `vercmp`, matching the version in the
+pacman database; reject ambiguous distinct retained versions that compare equal.
+Show its name, description, version, architecture, source,
+publication date and copyable `sudo pacman -S <database>/<name>` command. Put
+other retained versions in descending Arch order inside a native Older versions
+disclosure. Each older version includes its own architecture, publication date,
+version-specific HTTPS artifact `sudo pacman -U <url>` command and verification
+files. Clearly warn that the repository's `SigLevel` does not govern remote
+package files: before using the command, independently verify and trust the
+repository key and ensure `RemoteFileSigLevel = Required TrustedOnly` is effective
+in the `[options]` section of pacman.conf. Explain that this global policy affects
+all remote package files and stop on signature failure. Older archives are retained
+only temporarily, and a later system upgrade may replace the installed version.
+The exact publication timestamp remains available through the `time` element's
+machine-readable value and title. For each version, artifact filename, signature
+filename and SHA-256 remain available in a native Package files and verification
+disclosure. `packages.json` retains its existing flat records for every enabled
+retained version; the storage inventory continues to include disabled binaries.
 
 The catalog also provides a native HTML disclosure for package-binary storage.
 It lists every retained published `*.pkg.tar.zst` file, including older retained
@@ -1018,6 +1030,22 @@ Both the `caur` CLI and repository templates follow semantic versioning, but the
 A newer CLI may operate on an older template only when the command declares that version supported. Read-only diagnosis may still run when mutation is blocked. If a maintenance command requires an upgrade, it exits without changing files and directs the maintainer to `caur upgrade`.
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
+
+### Migration group-package-versions-2.7.0
+
+Template 2.7.0 groups each enabled package's retained versions under its latest
+version and presents version-specific, signature-policy-aware installation
+commands. Migration `group-package-versions-2.7.0` accepts the exact 2.6.0
+automation Git blob `75446fe71936373fe65890a6f840f085b74c60d1` and style blobs
+`47fbf42dfac57e994581712060c25dddf6c2da75` (html),
+`bf1be7aa072c0b275e014121a48d0420453c9613` (minimalist),
+`fe7845049bcce3185e47bea28a01c1338f09c9fe` (modern) and
+`801e03c1454f3bdb0496db718d97fb04a898397d` (tui). It replaces only managed
+automation, styles and template metadata, and regenerates the site preview.
+Customized targeted files fail closed unless reviewed `--force` is explicit;
+workflow and index-template customizations are preserved. The selected style,
+package metadata, schemas, signing policy, network policy, Pages URL and DNS are
+unchanged. Older supported upgrade paths include this migration.
 
 ### 16.1 Migration workflow-logs-and-readable-prs-2.6.0
 

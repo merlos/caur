@@ -37,6 +37,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   after which the workflow fails for notification. Global integrity and
   credential failures remain fail closed; customized managed files require
   reviewed `--force` replacement.
+- Template 2.7.0 migration `group-package-versions-2.7.0` fingerprints exact
+  2.6.0 automation and four styles, groups versions by Arch ordering, and
+  provides exact-archive installation only with explicit remote-file signature
+  policy guidance. It preserves customized workflows and index templates; changed
+  automation or styles require reviewed `--force` replacement.
 - Template 2.6.0 migration `workflow-logs-and-readable-prs-2.6.0` accepts only
   exact 2.5.0 automation and branch-rendered validation, update and publication
   workflows plus exact index/style templates. It enables maximum-safe step-by-step
@@ -313,6 +318,10 @@ Python with PyYAML (for example `/usr/bin/python3`) rather than installing host
 dependencies merely to run checks.
 `tests/test_docker.py::ArchIntegration.test_runner_uid_1001_can_cleanup_sticky_temp_directory`
 is a fast, network-disabled identity/cleanup regression with no package downloads.
+`test_remote_archive_install_requires_a_trusted_signature` uses an isolated
+loopback-only Arch and Ruby HTTP-server container (images `archlinux:base` and
+`ruby:2.7`) to check successful signed installation and rejection of missing,
+invalid and untrusted signatures without touching the host keyring.
 The compatibility-preserving `host-builder-identity-hotfix` is a reviewed manual
 backport for existing 1.1.0 automation; it does not change template/schema versions.
 Updating the local CLI alone does not update a managed repository's stored

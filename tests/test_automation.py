@@ -2,6 +2,7 @@ import importlib.util
 import contextlib
 import io
 import json
+import shutil
 from pathlib import Path
 import tempfile
 import subprocess
@@ -438,7 +439,8 @@ class Publication(unittest.TestCase):
             os.chdir(previous)
         self.assertIn('<article class="package-card">', rendered)
         self.assertNotIn("<table", rendered.split('<details class="binary-inventory">', 1)[0])
-        self.assertIn("sudo pacman -S example", rendered)
+        self.assertIn("sudo pacman -S repo/example", rendered)
+        self.assertNotIn("Older versions</summary>", rendered)
         self.assertIn("Package files and verification", rendered)
         self.assertIn('datetime="2026-12-01T12:30:00+00:00"', rendered)
         self.assertIn('title="2026-12-01T12:30:00+00:00"', rendered)
@@ -446,6 +448,116 @@ class Publication(unittest.TestCase):
         self.assertIn("Browse published binaries — 1 binary, 1.5 KiB (1,536 bytes)", rendered)
         self.assertIn('data-bytes="1536"', rendered)
         self.assertIn("Total package storage", rendered)
+
+    def test_catalog_groups_versions_in_arch_order_for_all_styles(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40},
+                  "website": {"style": "modern"}}
+        packages = [{"name": "example", "enabled": True}, {"name": "disabled", "enabled": False}]
+        def record(name, version):
+            filename = f"{name}-{version}-x86_64.pkg.tar.zst"
+            return {"name": name, "description": f"{name} description", "version": version,
+                    "architecture": "x86_64", "source_repository": "owner/" + name,
+                    "artifact_filename": filename, "signature_filename": filename + ".sig",
+                    "checksum": "a" * 64, "publication_time": "2026-12-01T12:30:00+00:00"}
+        records = [record("example", "1.9-1"), record("disabled", "2-1"),
+                   record("example", "1.10-1"), record("example", "1.8-1")]
+        root = Path(__file__).parents[1]
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(root)
+            for style in ("modern", "tui", "minimalist", "html"):
+                with self.subTest(style=style), tempfile.TemporaryDirectory() as temp:
+                    config["website"]["style"] = style
+                    directory = Path(temp)
+                    for entry in records:
+                        (directory / entry["artifact_filename"]).write_bytes(b"x")
+                    a.render_site(config, packages, directory, records)
+                    rendered = (directory / "index.html").read_text()
+                    catalog = rendered.split('<div class="package-grid"', 1)[1].split('<details class="binary-inventory"', 1)[0]
+                    self.assertEqual(catalog.count('<article class="package-card">'), 1)
+                    self.assertIn('Latest: 1.10-1', catalog)
+                    self.assertLess(catalog.index('Version 1.9-1'), catalog.index('Version 1.8-1'))
+                    self.assertEqual(catalog.count('sudo pacman -S repo/example'), 1)
+                    self.assertIn('sudo pacman -U https://owner.github.io/repo/example-1.9-1-x86_64.pkg.tar.zst', catalog)
+                    self.assertIn('RemoteFileSigLevel = Required TrustedOnly', catalog)
+                    self.assertIn('example-1.9-1-x86_64.pkg.tar.zst.sig', catalog)
+                    self.assertNotIn('disabled-2-1', catalog)
+                    self.assertIn('disabled-2-1', rendered.split('<details class="binary-inventory"', 1)[1])
+                    self.assertEqual(json.loads((directory / 'packages.json').read_text()),
+                                     [entry for entry in records if entry['name'] == 'example'])
+                    css = (directory / 'style.css').read_text()
+                    self.assertNotIn('repeat(auto-fit,minmax(min(100%,28rem),1fr))', css)
+                    self.assertIn('.older-versions', css)
+        finally:
+            os.chdir(previous)
+
+    @unittest.skipUnless(shutil.which("chromium"), "Chromium is required for catalog layout checks")
+    def test_catalog_layout_in_browser_for_all_styles(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
+        packages = [{"name": name, "enabled": True} for name in ("alpha", "beta")]
+        records = []
+        for name, version in (("alpha", "1.10-1"), ("alpha", "1.9-1"), ("beta", "2-1")):
+            filename = f"{name}-{version}-x86_64.pkg.tar.zst"
+            records.append({"name": name, "description": "Fixture package", "version": version,
+                            "architecture": "x86_64", "source_repository": "owner/" + name,
+                            "artifact_filename": filename, "signature_filename": filename + ".sig",
+                            "checksum": "a" * 64, "publication_time": "2026-12-01T12:30:00+00:00"})
+        root = Path(__file__).parents[1]
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(root)
+            with tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                for record in records:
+                    (directory / record["artifact_filename"]).write_bytes(b"x")
+                for style in ("modern", "tui", "minimalist", "html"):
+                    config["website"]["style"] = style
+                    a.render_site(config, packages, directory, records)
+                    index = directory / "index.html"
+                    text = index.read_text().replace('</body>', '''<script>
+                      document.querySelectorAll('.older-versions,.package-details').forEach(item => item.open = true);
+                      const cards = [...document.querySelectorAll('.package-card')].map(item => item.getBoundingClientRect());
+                      document.body.dataset.singleColumn = String(cards.length === 2 && Math.abs(cards[0].left - cards[1].left) < 1 && cards[1].top >= cards[0].bottom);
+                      document.body.dataset.viewportWidth = String(document.documentElement.clientWidth);
+                      document.body.dataset.fitsViewport = String(document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+                      document.body.dataset.overflow = [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 15).join(',');
+                    </script></body>''')
+                    index.write_text(text)
+                    for width in (1280, 360):
+                        with self.subTest(style=style, width=width):
+                            # Chrome enforces a 500px minimum window; use a same-origin
+                            # iframe to exercise a real 360px CSS viewport instead.
+                            wrapper = directory / 'viewport.html'
+                            wrapper.write_text(f'''<!doctype html><body><iframe src="index.html"
+                              style="width:{width}px;height:800px;border:0"
+                              onload="Object.assign(document.body.dataset, this.contentDocument.body.dataset)"></iframe></body>''')
+                            result = subprocess.run([shutil.which("chromium"), "--headless", "--no-sandbox",
+                                                     "--allow-file-access-from-files", "--disable-gpu", "--disable-dev-shm-usage",
+                                                     f"--user-data-dir={directory}/profile-{style}-{width}",
+                                                     "--window-size=1280,900", "--dump-dom", wrapper.as_uri()],
+                                                    capture_output=True, text=True, timeout=30, check=True)
+                            body = result.stdout.split('<body ', 1)[1].split('>', 1)[0]
+                            self.assertIn('data-single-column="true"', body)
+                            self.assertIn('data-fits-viewport="true"', body)
+                            if width == 360:
+                                self.assertRegex(body, r'data-viewport-width="3[0-6][0-9]"')
+        finally:
+            os.chdir(previous)
+
+    def test_catalog_rejects_versions_that_compare_equal(self):
+        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo"},
+                  "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
+        packages = [{"name": "example", "enabled": True}]
+        records = [{"name": "example", "version": version} for version in ("1.0-1", "1.00-1")]
+        with tempfile.TemporaryDirectory() as temp, self.assertRaisesRegex(RuntimeError, "compare equal"):
+            a.render_site(config, packages, Path(temp), records)
 
     def test_binary_inventory_counts_retained_and_disabled_binaries_only(self):
         config = {"github": {"pages_url": "https://owner.github.io/repo"},

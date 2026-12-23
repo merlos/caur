@@ -290,7 +290,7 @@ class Maintenance(unittest.TestCase):
 
     def test_current_template_pages_change_gets_pr_and_preserves_main(self):
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.4.1", "2.6.0"))
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.7.0"))
         self.commit()
         self.head = self.git("rev-parse", "HEAD").strip()
         self.env["FIXTURE_PAGES"] = "https://packages.example.org/repo"
@@ -425,7 +425,7 @@ class Maintenance(unittest.TestCase):
         upgraded_validation = self.git("show", f"{proposal}:.github/workflows/validate.yml")
         self.assertNotEqual(upgraded_validation, original_validation)
         self.assertIn("CAUR_PROGRESS: '1'", upgraded_validation)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.6.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.7.0")
 
     def test_schema_compatibility_migration_from_broken_2_4_automation(self):
         (self.root / ".caur").mkdir()
@@ -458,7 +458,7 @@ class Maintenance(unittest.TestCase):
         expected_update = (fixture.ROOT / "templates/check-updates.yml").read_text().replace(
             "@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main")
         self.assertEqual(self.git("show", f"{proposal}:.github/workflows/check-updates.yml"), expected_update)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.6.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.7.0")
         self.assertIn("schema_version: 3", self.git("show", f"{proposal}:packages/fixture/package.yaml"))
 
     def test_observability_migration_from_exact_2_5_baselines(self):
@@ -480,13 +480,13 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_main()
         proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.6.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.7.0")
         for name in ("validate", "check-updates", "publish"):
             workflow = self.git("show", f"{proposal}:.github/workflows/{name}.yml")
             self.assertIn("CAUR_PROGRESS: '1'", workflow)
             self.assertIn("CAUR_VERBOSE: '1'", workflow)
         automation = self.git("show", f"{proposal}:.caur/automation.py")
-        self.assertIn("caur template 2.6.0", automation)
+        self.assertIn("caur template 2.7.0", automation)
         index_template = self.git("show", f"{proposal}:templates/index.html.tmpl")
         self.assertIn("{{binary_inventory}}", index_template)
         preview = self.git("show", f"{proposal}:site/index.html")
@@ -496,6 +496,73 @@ class Maintenance(unittest.TestCase):
         body = create[create.index("--body") + 1]
         self.assertIn("## Summary", body)
         self.assertIn("maximum-safe workflow logs", body)
+
+    def setup_2_6_baseline(self):
+        (self.root / '.caur').mkdir()
+        blobs = {'.caur/automation.py': '75446fe71936373fe65890a6f840f085b74c60d1',
+                 'templates/styles/html.css': '47fbf42dfac57e994581712060c25dddf6c2da75',
+                 'templates/styles/minimalist.css': 'bf1be7aa072c0b275e014121a48d0420453c9613',
+                 'templates/styles/modern.css': 'fe7845049bcce3185e47bea28a01c1338f09c9fe',
+                 'templates/styles/tui.css': '801e03c1454f3bdb0496db718d97fb04a898397d'}
+        for path, blob in blobs.items():
+            (self.root / path).write_text(subprocess.check_output(
+                ['/usr/bin/git', 'cat-file', '-p', blob], cwd=fixture.ROOT, text=True))
+        metadata = self.root / '.caur.yaml'
+        metadata.write_text(metadata.read_text().replace('2.4.1', '2.6.0'))
+        repository = self.root / 'repository.yaml'
+        repository.write_text(repository.read_text().replace('style: modern', 'style: tui'))
+        (self.root / '.github/workflows').mkdir(parents=True)
+        (self.root / '.github/workflows/publish.yml').write_text('custom workflow\n')
+        template = self.root / 'templates/index.html.tmpl'
+        template.write_text(template.read_text() + '\n<!-- custom index -->\n')
+        self.regenerate()
+
+    def test_group_versions_migration_preserves_unrelated_customizations(self):
+        self.setup_2_6_baseline()
+        original_package = (self.root / 'packages/fixture/package.yaml').read_text()
+        self.commit()
+        self.head = self.git('rev-parse', 'HEAD').strip()
+        result = self.run_caur('upgrade', '--yes')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        proposal = self.git('for-each-ref', '--format=%(refname)', 'refs/heads/caur').splitlines()[-1]
+        self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:.caur.yaml'))['template_version'], '2.7.0')
+        self.assertEqual(self.git('show', f'{proposal}:.github/workflows/publish.yml'), 'custom workflow\n')
+        self.assertIn('<!-- custom index -->', self.git('show', f'{proposal}:templates/index.html.tmpl'))
+        self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:repository.yaml'))['website']['style'], 'tui')
+        self.assertEqual(self.git('show', f'{proposal}:site/style.css'),
+                         self.git('show', f'{proposal}:templates/styles/tui.css'))
+        self.assertEqual(self.git('show', f'{proposal}:packages/fixture/package.yaml'), original_package)
+        self.assertIn('Older versions', self.git('show', f'{proposal}:.caur/automation.py'))
+        self.assertIn('group-package-versions-2.7.0', proposal)
+
+    def test_group_versions_migration_rejects_modified_automation(self):
+        self.setup_2_6_baseline()
+        automation = self.root / '.caur/automation.py'
+        automation.write_text(automation.read_text() + '\n# custom\n')
+        self.commit()
+        self.head = self.git('rev-parse', 'HEAD').strip()
+        result = self.run_caur('upgrade', '--yes')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('.caur/automation.py differs', result.stderr)
+        self.assertIn('# custom', automation.read_text())
+        self.assert_main()
+
+    def test_group_versions_migration_rejects_modified_style(self):
+        self.setup_2_6_baseline()
+        style = self.root / 'templates/styles/tui.css'
+        style.write_text(style.read_text() + '\n/* custom */\n')
+        self.commit()
+        self.head = self.git('rev-parse', 'HEAD').strip()
+        result = self.run_caur('upgrade', '--yes')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('templates/styles/tui.css differs', result.stderr)
+        self.assertIn('/* custom */', style.read_text())
+        self.assert_main()
+        result = self.run_caur('upgrade', '--force', '--yes')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('WARNING: --force', result.stdout)
+        self.assert_main()
 
     def test_modified_publish_workflow_blocks_observability_migration(self):
         (self.root / ".caur").mkdir()

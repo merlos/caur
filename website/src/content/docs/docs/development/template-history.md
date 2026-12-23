@@ -17,6 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
+| 2.7.0 | 2026-12-22 | `group-package-versions-2.7.0` | Groups retained versions per package and adds version-specific installation guidance. | Unreleased |
 | 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.4.0` |
 | 2.5.0 | 2026-12-20 | `partial-update-prs-2.5.0` | Opens valid package update PRs before reporting independent package failures. | `v0.3.0` |
 | 2.4.1 | 2026-12-15 | `restore-package-schema-compatibility-2.4.1` | Restores schema-3 and release-archive compatibility after the 2.4.0 automation update. | Superseded by 2.5.0 before a tag |
@@ -27,6 +28,20 @@ authoritative requirements and exact accepted migration baselines remain in
 | 2.0.0 | 2026-12-05 | `build-network-2.0.0` | Makes build networking available by default and adds schema-3 stage controls. | `v0.1.0` |
 | 1.1.0 | 2026-12-04 | `archive-assets-1.1.0` | Adds source-release archive onboarding and maintenance. | `v0.1.0` |
 | 1.0.0 | 2026-11-30 | Initial scaffold | Establishes the original managed repository layout and checkout-package support. | Before the first tagged CLI release |
+
+### 2.7.0 — Group package versions
+
+The catalog shows one full-width package entry with its latest version and a
+native disclosure for older retained versions. Latest installation selects the
+repository explicitly; older-version commands target the exact archive and explain
+pacman's separate remote-file signature policy. Older archives may expire, and
+system upgrades can replace a downgraded version. The flat machine-readable
+catalog and complete binary storage inventory are unchanged.
+
+Existing 2.6.0 repositories use `caur upgrade`. The migration checks the exact
+managed automation and four stylesheet baselines, replacing those files only
+with reviewed `--force` when customized. Workflows, the index template, package
+metadata and the selected style are preserved.
 
 ### 2.6.0 — Workflow logs and readable PRs
 

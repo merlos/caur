@@ -62,6 +62,15 @@ sudo pacman -S PACKAGE_NAME
 `yay` and `paru` use the same configured binary repository through pacman.
 This is **not** publication to the AUR.
 
+The published catalog groups retained versions under each package. Its latest
+command selects this repository explicitly. Older versions use `pacman -U` with
+an exact archive URL; they may expire under retention and a later system upgrade
+may replace them. The repository's `SigLevel` does not apply to a remote archive:
+consumers must first verify and trust the signing key and ensure
+`RemoteFileSigLevel = Required TrustedOnly` is effective in the `[options]`
+section of `/etc/pacman.conf`. This affects all remote package files. Stop if
+signature verification fails; never bypass it.
+
 ## 4. Troubleshoot without weakening trust
 
 - **Unknown key:** repeat the fingerprint comparison and key-import steps.
