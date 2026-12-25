@@ -120,7 +120,7 @@ class CommandOutput(unittest.TestCase):
         progress_fixture.PackageProgress.setUp(self)
         metadata = self.root / ".caur.yaml"
         metadata.write_text(metadata.read_text().replace("template_version: 1.1.0",
-                                                           "template_version: 2.7.0"))
+                                                           "template_version: 2.8.0"))
         repository = self.root / "repository.yaml"
         repository.write_text(repository.read_text().replace(
             "schema_version: 1\n", "schema_version: 2\n", 1) + "website:\n  style: modern\n")
@@ -196,7 +196,7 @@ class CommandOutput(unittest.TestCase):
             self.assertNotIn("\x1b", result.stdout + result.stderr)
         result = self.run_command(["upgrade"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Template 2.7.0 is current", result.stdout)
+        self.assertIn("Template 2.8.0 is current", result.stdout)
         self.assertNotIn("Next:", result.stdout)
 
     def test_archive_summary_and_readable_metadata_lists(self):
@@ -300,7 +300,7 @@ class CommandOutput(unittest.TestCase):
     def test_migration_summary_distinguishes_pr_from_deployment(self):
         self.env["FIXTURE_UPGRADE"] = "1"
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.7.0", "1.0.0"))
+        metadata.write_text(metadata.read_text().replace("2.8.0", "1.0.0"))
         (self.root / ".github/workflows/check-updates.yml").write_text(
             (progress_fixture.ROOT / "templates/baselines/check-updates-2.3.0.yml")
             .read_text().replace("@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main"))
@@ -309,9 +309,9 @@ class CommandOutput(unittest.TestCase):
         self.env["FIXTURE_DIAGNOSTICS"] = "1"
         result = self.run_command(["upgrade", "--yes", "--verbose"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Upgrade caur template to 2.7.0 — pull request created.", result.stdout)
+        self.assertIn("Upgrade caur template to 2.8.0 — pull request created.", result.stdout)
         self.assertIn("Enable network access by default", result.stdout)
-        self.assertIn("caur/upgrade/from-1.0.0-to-2.7.0", result.stdout)
+        self.assertIn("caur/upgrade/from-1.0.0-to-2.8.0", result.stdout)
         self.assertIn("Pull request: https://github.com/owner/repo/pull/42", result.stdout)
         self.assertIn("No automatic merge or deployment.", result.stdout)
         self.assertIn("Next:\n1. Review the pull request", result.stdout)
@@ -336,17 +336,17 @@ class CommandOutput(unittest.TestCase):
         for fingerprint in ("dd96591e324ca8b47aded998d68e535d8f009331",
                             "e58e7f277fc802fdf3f049c008cffab9c6679e86"):
             with self.subTest(fingerprint=fingerprint):
-                metadata.write_text(metadata.read_text().replace("2.7.0", "1.1.0"))
+                metadata.write_text(metadata.read_text().replace("2.8.0", "1.1.0"))
                 (self.root / ".github/workflows/check-updates.yml").write_text(historical_update)
                 baseline.write_text("Fixture baseline")
                 self.env["FIXTURE_BASELINE"] = fingerprint
                 result = self.run_command(["upgrade", "--yes"])
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("caur/upgrade/from-1.1.0-to-2.7.0", result.stdout)
+                self.assertIn("caur/upgrade/from-1.1.0-to-2.8.0", result.stdout)
                 self.assertIn("Enable network access by default", result.stdout)
                 self.assertEqual(package.read_text(), original)
                 self.assertIn("template_version: 1.1.0", metadata.read_text())
-        metadata.write_text(metadata.read_text().replace("2.7.0", "1.1.0"))
+        metadata.write_text(metadata.read_text().replace("2.8.0", "1.1.0"))
         (self.root / ".github/workflows/check-updates.yml").write_text(historical_update)
         baseline.write_text("Maintainer work")
         self.env["FIXTURE_BASELINE"] = "0" * 40

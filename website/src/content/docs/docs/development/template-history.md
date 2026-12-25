@@ -17,6 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
+| 2.8.0 | 2026-12-25 | `catalog-attribution-2.8.0` | Adds a linked caur description to the catalog footer. | Unreleased |
 | 2.7.0 | 2026-12-22 | `group-package-versions-2.7.0` | Groups retained versions per package and adds version-specific installation guidance. | `v0.5.0` |
 | 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.4.0` |
 | 2.5.0 | 2026-12-20 | `partial-update-prs-2.5.0` | Opens valid package update PRs before reporting independent package failures. | `v0.3.0` |
@@ -28,6 +29,20 @@ authoritative requirements and exact accepted migration baselines remain in
 | 2.0.0 | 2026-12-05 | `build-network-2.0.0` | Makes build networking available by default and adds schema-3 stage controls. | `v0.1.0` |
 | 1.1.0 | 2026-12-04 | `archive-assets-1.1.0` | Adds source-release archive onboarding and maintenance. | `v0.1.0` |
 | 1.0.0 | 2026-11-30 | Initial scaffold | Establishes the original managed repository layout and checkout-package support. | Before the first tagged CLI release |
+
+### 2.8.0 — Catalog attribution
+
+The catalog footer explains what caur does and links to
+[caur.merlos.org](https://caur.merlos.org/).
+`caur upgrade` opens a review PR that updates the known footer, automation's
+supported template versions, template metadata, and the site preview.
+Unrelated index edits, workflows, styles, package metadata, security policies
+and hosting settings are preserved. Customized automation or an unsupported
+footer blocks migration unless reviewed `--force` is supplied; an unsupported
+footer then causes replacement of the entire index template. Review the diff
+and reapply any required customizations before merging.
+Older supported upgrades include this step; updating the local CLI alone does
+not change an existing repository's stored template or automation.
 
 ### 2.7.0 — Group package versions
 
