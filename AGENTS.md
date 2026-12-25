@@ -58,9 +58,11 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   marked archive-maintenance section; malformed optional markers warn and preserve.
 - Template 2.8.0 migration `catalog-attribution-2.8.0` accepts exact 2.7.0
   automation `f5baeb10431eeb2dc21ceb8ab4e5a262a57f6402`, updates its version
-  support and the catalog footer, preserving unrelated index edits and styles.
-  Unsupported footers or customized automation fail closed without reviewed
-  `--force`; an unsupported footer requires disclosed whole-index replacement.
+  support, owner-based catalog header/profile link and catalog footer, preserving
+  unrelated index edits and styles. The header change stays in unreleased 2.8.0
+  and its existing migration; preview and publication both escape `github.owner`.
+  Unsupported headers/footers or customized automation fail closed without reviewed
+  `--force`; an unsupported header/footer requires disclosed whole-index replacement.
   Older supported migrations include this step.
 - `src/doctor.rs`: read-only `caur doctor` host prerequisite checks; suppress
   subprocess diagnostics and never install tools or mutate host/GitHub state.

@@ -1201,6 +1201,7 @@ def check_definition_site(config):
     escape = lambda value: html.escape(value, quote=True).replace("&#x27;", "&#39;")
     template = regular("templates/index.html.tmpl").read_text()
     expected = (template.replace("{{database}}", escape(config["repository"]["database_name"]))
+                .replace("{{owner}}", escape(config["github"]["owner"]))
                 .replace("{{pages_url}}", escape(config["github"]["pages_url"]))
                 .replace("{{fingerprint}}", escape(config["signing"]["fingerprint"]))
                 .replace("{{setup}}", "<pre>" + escape(installation(config)) + "</pre>")
@@ -1896,6 +1897,7 @@ def render_site(config, packages, directory, records):
                             '<p>No package binaries are currently stored.</p></details>')
     template = regular("templates/index.html.tmpl").read_text()
     substitutions = {"database": html.escape(config["repository"]["database_name"]),
+                     "owner": html.escape(config["github"]["owner"], quote=True),
                      "pages_url": html.escape(config["github"]["pages_url"], quote=True),
                      "fingerprint": config["signing"]["fingerprint"],
                      "setup": markdown_html(installation(config)), "catalog": catalog,
