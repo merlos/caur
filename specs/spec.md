@@ -1031,6 +1031,23 @@ A newer CLI may operate on an older template only when the command declares that
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
 
+### Migration catalog-attribution-2.8.0
+
+Template 2.8.0 adds a linked caur description to the catalog footer.
+Migration `catalog-attribution-2.8.0` accepts the exact 2.7.0 automation Git
+blob `f5baeb10431eeb2dc21ceb8ab4e5a262a57f6402`, updates automation's supported
+template versions, replaces the exact legacy footer paragraph with the linked
+description, updates template metadata, and regenerates the site preview.
+An already-updated footer is accepted for idempotence. Unrelated index edits,
+workflows, styles, package metadata, schemas, signing and network policies,
+and hosting settings are preserved. An unsupported footer or customized
+automation fails closed without reviewed `--force`; force may replace the
+entire index template when its footer is unsupported and must disclose this.
+Regular-file and real-directory checks remain mandatory with force.
+Older supported upgrade paths include this migration. Tests cover the reviewed
+PR, unchanged default checkout, preservation, rejection, force, idempotence,
+and rendered output across all four styles.
+
 ### Migration group-package-versions-2.7.0
 
 Template 2.7.0 groups each enabled package's retained versions under its latest
