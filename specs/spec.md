@@ -915,7 +915,14 @@ The canonical compressed database and files archives, plus any aliases needed by
 - uses semantic headings and package articles, keyboard-accessible controls and links, sufficient contrast, and text that does not rely on color alone.
 
 Repository identity appears in the footer and includes the Pages URL, database
-name, public-key link and full fingerprint. Installation is presented as Quick
+name, public-key link and full fingerprint. The catalog header reads
+`<github.owner> Arch Package Repository`, followed by “Custom-built, signed Arch
+Linux packages maintained by <github.owner>.” The maintainer name links to
+`https://github.com/<github.owner>` and supports both user and organization owners.
+It replaces the previous eyebrow, database heading and signing-model lede,
+without adding a smaller explanatory line. Owner substitutions are HTML-escaped
+in both the definition preview and published catalog; signing requirements remain
+in the installation instructions. Installation is presented as Quick
 setup and Manual setup, with Quick setup selected by default when progressive
 enhancement is available and both sections visible otherwise. The script warning
 contains a Steps to review control that reveals commented download, review and
@@ -1033,16 +1040,19 @@ Migrations are ordered, idempotent, and tested from every supported starting ver
 
 ### Migration catalog-attribution-2.8.0
 
-Template 2.8.0 adds a linked caur description to the catalog footer.
+Unreleased template 2.8.0 adds an owner-based catalog header and maintainer
+profile link, and a linked caur description to the catalog footer. This header
+change is included in the existing migration, without a new version or identifier.
 Migration `catalog-attribution-2.8.0` accepts the exact 2.7.0 automation Git
 blob `f5baeb10431eeb2dc21ceb8ab4e5a262a57f6402`, updates automation's supported
 template versions, replaces the exact legacy footer paragraph with the linked
-description, updates template metadata, and regenerates the site preview.
-An already-updated footer is accepted for idempotence. Unrelated index edits,
+description, replaces the exact legacy header with the owner-based header,
+updates template metadata, and regenerates the site preview.
+Already-updated headers and footers are accepted independently for idempotence. Unrelated index edits,
 workflows, styles, package metadata, schemas, signing and network policies,
-and hosting settings are preserved. An unsupported footer or customized
+and hosting settings are preserved. An unsupported header or footer or customized
 automation fails closed without reviewed `--force`; force may replace the
-entire index template when its footer is unsupported and must disclose this.
+entire index template when its header or footer is unsupported and must disclose this.
 Regular-file and real-directory checks remain mandatory with force.
 Older supported upgrade paths include this migration. Tests cover the reviewed
 PR, unchanged default checkout, preservation, rejection, force, idempotence,

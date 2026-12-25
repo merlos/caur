@@ -417,7 +417,7 @@ class Publication(unittest.TestCase):
                     os.chdir(previous)
 
     def test_rendered_catalog_uses_cards_and_preserves_verification_details(self):
-        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
                   "repository": {"database_name": "repo"},
                   "signing": {"fingerprint": "A" * 40},
                   "website": {"style": "modern"}}
@@ -452,7 +452,7 @@ class Publication(unittest.TestCase):
         self.assertIn("Total package storage", rendered)
 
     def test_catalog_groups_versions_in_arch_order_for_all_styles(self):
-        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
                   "repository": {"database_name": "repo"},
                   "signing": {"fingerprint": "A" * 40},
                   "website": {"style": "modern"}}
@@ -498,7 +498,7 @@ class Publication(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("chromium"), "Chromium is required for catalog layout checks")
     def test_catalog_layout_in_browser_for_all_styles(self):
-        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
                   "repository": {"database_name": "repo"},
                   "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
         packages = [{"name": name, "enabled": True} for name in ("alpha", "beta")]
@@ -528,6 +528,8 @@ class Publication(unittest.TestCase):
                       document.body.dataset.singleColumn = String(cards.length === 2 && Math.abs(cards[0].left - cards[1].left) < 1 && cards[1].top >= cards[0].bottom);
                       document.body.dataset.viewportWidth = String(document.documentElement.clientWidth);
                       document.body.dataset.fitsViewport = String(document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+                      document.body.dataset.ownerHeading = String(document.querySelector('.hero h1').textContent === 'owner Arch Package Repository');
+                      document.body.dataset.ownerLink = String(document.querySelector('.hero a').href === 'https://github.com/owner');
                       document.body.dataset.overflow = [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 15).join(',');
                     </script></body>''')
                     index.write_text(text)
@@ -547,6 +549,8 @@ class Publication(unittest.TestCase):
                             body = result.stdout.split('<body ', 1)[1].split('>', 1)[0]
                             self.assertIn('data-single-column="true"', body)
                             self.assertIn('data-fits-viewport="true"', body)
+                            self.assertIn('data-owner-heading="true"', body)
+                            self.assertIn('data-owner-link="true"', body)
                             if width == 360:
                                 self.assertRegex(body, r'data-viewport-width="3[0-6][0-9]"')
         finally:
@@ -562,7 +566,7 @@ class Publication(unittest.TestCase):
             a.render_site(config, packages, Path(temp), records)
 
     def test_binary_inventory_counts_retained_and_disabled_binaries_only(self):
-        config = {"github": {"pages_url": "https://owner.github.io/repo"},
+        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
                   "repository": {"database_name": "repo"},
                   "signing": {"fingerprint": "A" * 40},
                   "website": {"style": "modern"}}
@@ -594,6 +598,38 @@ class Publication(unittest.TestCase):
         self.assertIn("Browse published binaries — 2 binaries, 3.0 KiB (3,072 bytes)", rendered)
         self.assertIn(records[1]["artifact_filename"], rendered)
         self.assertNotIn('href="' + records[0]["signature_filename"] + '">', rendered.split("binary-inventory", 1)[1])
+
+    def test_owner_header_for_all_styles(self):
+        config = {"github": {"owner": "merlos", "pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "caur-repo"},
+                  "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
+        root = Path(__file__).parents[1]
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(root)
+            for style in ("modern", "tui", "minimalist", "html"):
+                for owner in ("merlos", "Acme-Packages", 'unsafe<&"'):
+                    with self.subTest(style=style, owner=owner), tempfile.TemporaryDirectory() as temp:
+                        config["website"]["style"] = style
+                        config["github"]["owner"] = owner
+                        directory = Path(temp)
+                        a.render_site(config, [], directory, [])
+                        rendered = (directory / "index.html").read_text()
+                        hero = rendered.split('<header class="hero">', 1)[1].split('</header>', 1)[0]
+                        escaped = a.html.escape(owner, quote=True)
+                        self.assertIn(f'<h1>{escaped} Arch Package Repository</h1>', hero)
+                        self.assertIn(
+                            f'Custom-built, signed Arch Linux packages maintained by '
+                            f'<a href="https://github.com/{escaped}">{escaped}</a>.', hero)
+                        self.assertNotIn("eyebrow", hero)
+                        self.assertNotIn("caur-repo", hero)
+                        self.assertNotIn("x86_64", hero)
+                        self.assertNotIn("{{owner}}", rendered)
+                        self.assertIn('<dt>Database</dt><dd><code>caur-repo</code>', rendered)
+                        self.assertEqual((directory / "style.css").read_text(), a.selected_style(config))
+        finally:
+            os.chdir(previous)
 
 
 if __name__ == "__main__":
