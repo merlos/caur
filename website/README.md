@@ -22,13 +22,13 @@ npm run preview
 Content: `src/content/docs/docs/`. Navigation: `astro.config.mjs`.
 Marketing page: `src/pages/index.astro`. Styles: `src/styles/`.
 
-Production hosting is `https://merlos.org/caur/`, from `merlos/caur`.
+Production hosting is `https://caur.merlos.org/`, from `merlos/caur`.
 Build and test the production configuration locally:
 
 ```sh
-CAUR_WEBSITE_URL=https://merlos.org \
-CAUR_WEBSITE_BASE=/caur/ npm run build
-CAUR_WEBSITE_BASE=/caur/ npm test
+CAUR_WEBSITE_URL=https://caur.merlos.org \
+CAUR_WEBSITE_BASE=/ npm run build
+CAUR_WEBSITE_BASE=/ npm test
 ```
 
 ## Automatic publication
@@ -46,12 +46,13 @@ One-time GitHub setup:
    **GitHub Actions**.
 2. Under **Settings → Environments → github-pages**, restrict deployment
    branches to `main` and configure any required approvals.
-3. Ensure the existing account-level Pages site owns and serves `merlos.org`.
-   The project inherits that domain at `/caur/`; do not add a `CNAME` here or
-   configure this project to take over the domain root.
+3. In **Settings → Pages**, configure the custom domain as `caur.merlos.org`,
+   verify its DNS points to GitHub Pages, and enable **Enforce HTTPS** once
+   available. GitHub Actions deployments use this setting, not a `CNAME` file.
+   Leave the account-level `merlos.org` site unchanged.
 4. Merge the workflow and website changes to `main`, or run the workflow
-   manually. Confirm the deployment and visit `https://merlos.org/caur/`
-   and `https://merlos.org/caur/docs/`.
+   manually. Confirm the deployment and visit `https://caur.merlos.org/`
+   and `https://caur.merlos.org/docs/`.
 
 No PAT or package-signing credentials are needed. Deployment alone receives
 Pages write and OIDC permissions through `GITHUB_TOKEN`. Local builds/tests

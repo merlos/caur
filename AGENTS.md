@@ -90,7 +90,7 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   and stable-root `-arch.src.tar.gz` bundles without overwriting release assets.
 - `tests/test_release.py`: isolated generator and release-workflow contracts.
 - `.github/workflows/website.yml`: builds and publishes the product website from
-  `merlos/caur`'s `main` branch to GitHub Pages at `https://merlos.org/caur/`.
+  `merlos/caur`'s `main` branch to GitHub Pages at `https://caur.merlos.org/`.
   `tests/test_website_workflow.py` guards its scope, permissions, and action pins.
 - `website/`: independent Astro marketing site and Starlight task-oriented user
   documentation. `/` is marketing; `/docs/` is maintainer documentation, with
@@ -344,10 +344,11 @@ for website work. Internal links must honor the configured base path. Supply
 `CAUR_WEBSITE_URL` only for an actual authorized hosting identity; do not invent
 an upstream domain or deploy merely to validate. Test CI builds both base paths
 without deployment. The separate website publication workflow uses
-`CAUR_WEBSITE_URL=https://merlos.org` and `CAUR_WEBSITE_BASE=/caur/`, deploys only
+`CAUR_WEBSITE_URL=https://caur.merlos.org` and `CAUR_WEBSITE_BASE=/`, deploys only
 from `merlos/caur`'s `main`, and skips superseded commits. Keep deployment token
-permissions out of build and pull-request jobs. Do not add a project-site CNAME:
-the domain belongs to the account-level site. Website guides should distinguish
+permissions out of build and pull-request jobs. Configure the custom domain
+`caur.merlos.org` through Pages settings, not a CNAME file for Actions deployments;
+leave the account-level `merlos.org` site unchanged. Website guides should distinguish
 maintaining packages from developing/packaging caur itself, preserve security policy, and disclose current
 implementation/acceptance gaps.
 

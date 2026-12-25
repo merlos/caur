@@ -8,8 +8,8 @@ and publishes a pacman-compatible catalog.
 This is not an AUR publisher. People who use a repository created with `caur`
 install packages through `pacman`, `yay`, or `paru`; they do not need the CLI.
 
-- [Website](https://merlos.org/caur/)
-- [User documentation](https://merlos.org/caur/docs/)
+- [Website](https://caur.merlos.org/)
+- [User documentation](https://caur.merlos.org/docs/)
 - [Authoritative specification](specs/spec.md)
 
 ## Quick start
@@ -29,7 +29,7 @@ package definition and CI results before merging.
 
 For installation, prerequisites, security setup, package maintenance,
 publication, consumer configuration, and recovery, use the
-[caur documentation](https://merlos.org/caur/docs/).
+[caur documentation](https://caur.merlos.org/docs/).
 
 ## Develop caur
 
@@ -195,7 +195,7 @@ Use `npm run preview` to inspect the built site. Content lives in
 the marketing page in `website/src/pages/index.astro`.
 
 The website workflow publishes `merlos/caur`'s `main` branch to
-<https://merlos.org/caur/>. Local checks do not deploy or verify live GitHub
+<https://caur.merlos.org/>. Local checks do not deploy or verify live GitHub
 Pages settings. Follow [Work on this website](website/src/content/docs/docs/development/website.md)
 for content conventions, production configuration, and deployment setup.
 
@@ -255,7 +255,7 @@ The following acceptance work remains incomplete or environment-dependent:
 - Automated failure-tracking issues and credential-expiry notifications are not
   implemented.
 
-See [Security and current limitations](https://merlos.org/caur/docs/reference/status/)
+See [Security and current limitations](https://caur.merlos.org/docs/reference/status/)
 for the maintained user-facing status.
 
 ## License

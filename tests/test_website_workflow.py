@@ -41,7 +41,7 @@ class WebsiteWorkflowTests(unittest.TestCase):
         self.assertNotIn("environment", build)
         self.assertEqual(
             build["env"],
-            {"CAUR_WEBSITE_URL": "https://merlos.org", "CAUR_WEBSITE_BASE": "/caur/"},
+            {"CAUR_WEBSITE_URL": "https://caur.merlos.org", "CAUR_WEBSITE_BASE": "/"},
         )
         self.assertEqual(build["defaults"]["run"]["working-directory"], "website")
         steps = build["steps"]
@@ -65,7 +65,7 @@ class WebsiteWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             deploy["environment"],
-            {"name": "github-pages", "url": "https://merlos.org/caur/"},
+            {"name": "github-pages", "url": "https://caur.merlos.org/"},
         )
         check, publish = deploy["steps"]
         self.assertEqual(check["id"], "current")
@@ -74,7 +74,7 @@ class WebsiteWorkflowTests(unittest.TestCase):
         self.assertEqual(publish["if"], "steps.current.outputs.publish == 'true'")
         self.assertTrue(publish["uses"].startswith("actions/deploy-pages@"))
 
-    def test_actions_are_immutable_and_no_domain_takeover(self):
+    def test_actions_are_immutable_and_domain_is_configured_in_pages_settings(self):
         for job in self.workflow["jobs"].values():
             for step in job["steps"]:
                 if "uses" in step:

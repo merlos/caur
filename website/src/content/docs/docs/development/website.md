@@ -47,12 +47,12 @@ and local asset references. `preview` serves the built site.
 ## Configure a deployment
 
 The product website is published from `merlos/caur` at
-`https://merlos.org/caur/`. Build and test its production configuration:
+`https://caur.merlos.org/`. Build and test its production configuration:
 
 ```sh
-CAUR_WEBSITE_URL=https://merlos.org \
-CAUR_WEBSITE_BASE=/caur/ npm run build
-CAUR_WEBSITE_BASE=/caur/ npm test
+CAUR_WEBSITE_URL=https://caur.merlos.org \
+CAUR_WEBSITE_BASE=/ npm run build
+CAUR_WEBSITE_BASE=/ npm test
 ```
 
 ## Publish through GitHub Actions
@@ -69,9 +69,10 @@ Before the first deployment:
    **GitHub Actions**.
 2. In **Settings → Environments → github-pages**, restrict deployments to
    `main` and set any required approvals.
-3. Verify the existing account-level Pages site serves `merlos.org`.
-   This project inherits the domain at `/caur/`. Do not add a project `CNAME`
-   or assign the domain root to this repository.
+3. In **Settings → Pages**, set the custom domain to `caur.merlos.org`,
+   verify its DNS points to GitHub Pages, and enable **Enforce HTTPS** once
+   available. GitHub Actions deployments use this setting, not a `CNAME` file.
+   Leave the account-level `merlos.org` site unchanged.
 
 Only the deployment job gets Pages write and OIDC permissions; no PAT or
 package-signing credentials are required. Publication is serialized and skips
@@ -79,8 +80,8 @@ superseded commits. A failed build/check does not deploy. Inspect the Actions
 logs and environment approvals if publication is blocked, then rerun on the
 current `main` commit.
 
-After deployment, visit `https://merlos.org/caur/` and
-`https://merlos.org/caur/docs/` and check navigation and search. Live Pages
+After deployment, visit `https://caur.merlos.org/` and
+`https://caur.merlos.org/docs/` and check navigation and search. Live Pages
 configuration and publication are not verified by local builds/tests.
 
 This website's hosting configuration is independent of the verified HTTPS

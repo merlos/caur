@@ -23,8 +23,8 @@ jobs:
       run:
         working-directory: website
     env:
-      CAUR_WEBSITE_URL: https://merlos.org
-      CAUR_WEBSITE_BASE: /caur/
+      CAUR_WEBSITE_URL: https://caur.merlos.org
+      CAUR_WEBSITE_BASE: /
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -53,7 +53,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: https://merlos.org/caur/
+      url: https://caur.merlos.org/
     steps:
       - name: Skip superseded commits
         id: current
