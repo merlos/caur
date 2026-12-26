@@ -5,7 +5,7 @@ description: Initialize a public GitHub repository with a dedicated signing key 
 
 **Goal:** create a managed repository that will publish signed binary packages.
 Have [caur and its dependencies installed](../install/) and authenticate with
-`gh` first.
+`gh` first. For a shorter first-run walkthrough, use [Get started](../get-started/).
 
 ## 1. Choose a name and owner
 
@@ -108,8 +108,9 @@ cd my-repo
 git status
 ```
 
-Initialization is the exception to caur's no-commit/no-push rule: it creates
-GitHub resources and commits and pushes the scaffold after confirmation.
+Initialization creates GitHub resources and commits and pushes the scaffold
+after confirmation. Maintenance commands create separate review pull requests;
+they do not merge or deploy automatically.
 Read `docs/maintainers.md` in the new repository.
 
 GitHub Actions remain disabled until the scaffold is pushed and branch protection

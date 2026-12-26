@@ -38,9 +38,6 @@ h1 span { color: var(--accent); }
 .terminal-body pre { margin: .3rem 0 1.3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .terminal-comment { color: #afb9a4; margin: 0; }
 .prompt { color: #e9a777; }
-.terminal-prompts { border-left: 1px solid #65755b; padding-left: 1rem; margin-bottom: 1.5rem; font-size: .66rem; color: #b8c0ae; }
-.terminal-prompts p { margin: .25rem 0; }
-.terminal-prompts span { color: #d3dbbf; }
 .terminal-bottom { margin-top: 1.8rem; padding-top: 1rem; border-top: 1px solid #3b4438; color: #d0deb9; }
 .terminal-bottom span { color: #e9a777; margin-right: .5rem; }
 .compatibility { display: flex; align-items: center; justify-content: space-between; gap: 1.3rem; padding-block: 1.5rem; border-block: 1px solid var(--line); font-size: .87rem; font-weight: 650; }
@@ -55,6 +52,11 @@ h2 { margin: 0; font-size: clamp(2rem, 3vw, 2.7rem); line-height: 1.15; letter-s
 .feature-number { color: var(--accent); font: .75rem ui-monospace, monospace; }
 h3 { font-size: 1.15rem; letter-spacing: -.025em; font-weight: 650; }
 .feature-card p { color: var(--muted); font-size: .9rem; line-height: 1.75; }
+.command-example { padding: 1rem; border: 1px solid var(--line); border-radius: 5px; background: #eaece2; font: .8rem/1.75 ui-monospace, "SFMono-Regular", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.consumer-section { padding-top: 0; max-width: 1200px; }
+.consumer-section .section-heading { margin-bottom: 1.5rem; }
+.consumer-section p { max-width: 650px; color: var(--muted); font-size: .95rem; line-height: 1.7; }
+.consumer-section .command-example { max-width: 650px; }
 .pipeline { list-style: none; padding: 1.7rem 2rem; margin: 3rem 0 0; border-radius: 6px; background: #eaece2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
 .pipeline li { display: flex; flex-direction: column; position: relative; gap: .35rem; font-size: .85rem; font-weight: 650; }
 .pipeline li:not(:last-child)::after { content: '→'; position: absolute; right: 0; top: .2rem; color: #6b755f; }

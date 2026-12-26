@@ -5,6 +5,8 @@ description: Contributor workflow for caur's Rust CLI and embedded Python automa
 
 This guide is for **developers of caur itself**, not normal package maintenance.
 Run these commands from caur's source checkout, not your managed repository.
+If you only want to install caur, use
+[Install from source or a release archive](../../start/source/) instead.
 
 ## 1. Read the specification
 

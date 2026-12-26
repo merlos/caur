@@ -96,6 +96,31 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum PackageCommands {
+    /// Check a source repository or local definition without importing or publishing.
+    Check {
+        /// Public GitHub source as owner/repository or a full GitHub URL.
+        #[arg(
+            value_name = "github-user/project-repo",
+            required_unless_present = "directory",
+            conflicts_with = "directory"
+        )]
+        github_repository: Option<String>,
+        /// Check a local definition directory in temporary staging.
+        #[arg(long, conflicts_with_all = ["github_repository", "pkgbuild", "asset_pattern", "asset"])]
+        directory: Option<std::path::PathBuf>,
+        /// Select a relative PKGBUILD when a public source has several definitions.
+        #[arg(long)]
+        pkgbuild: Option<String>,
+        /// Release asset basename glob; repeat to replace discovery defaults.
+        #[arg(long, value_name = "GLOB")]
+        asset_pattern: Vec<String>,
+        /// Select an exact release archive asset.
+        #[arg(long, value_name = "NAME")]
+        asset: Option<String>,
+        /// Also perform a clean isolated build.
+        #[arg(long)]
+        build: bool,
+    },
     /// Import a package definition from a public GitHub repository.
     Add {
         /// Package source as github-user/project-repo or a full GitHub URL.
@@ -157,11 +182,30 @@ fn run() -> Result<()> {
             resume,
         ),
         Commands::Package { command } => {
+            if let PackageCommands::Check {
+                github_repository,
+                directory,
+                pkgbuild,
+                asset_pattern,
+                asset,
+                build,
+            } = &command
+            {
+                return package::check(
+                    github_repository.as_deref(),
+                    directory.as_deref(),
+                    pkgbuild.as_deref(),
+                    asset_pattern,
+                    asset.as_deref(),
+                    *build,
+                );
+            }
             progress::action("Loading managed repository and checking package definitions...");
             let repo = config::Managed::load()?;
             let _maintenance = pull_request::Maintenance::start(&repo, None)?;
             let repo = config::Managed::load()?;
             match command {
+                PackageCommands::Check { .. } => unreachable!("handled before managed preflight"),
                 PackageCommands::Add {
                     github_repository,
                     pkgbuild,
@@ -466,6 +510,18 @@ pub fn package_command_at(program: &str, args: &[&str], root: &Path) -> Result<S
     )
 }
 
+pub fn check_command_at(program: &str, args: &[&str], root: &Path) -> Result<String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args).current_dir(root);
+    displayed_command(
+        cmd,
+        progress::verbose(),
+        progress::verbose(),
+        "package check subprocess",
+        false,
+    )
+}
+
 fn displayed_command(
     mut cmd: Command,
     show_stdout: bool,
@@ -599,6 +655,23 @@ fn automation_mode(args: &[&str], root: &Path) -> Result<String> {
     displayed_command(cmd, false, true, "automation subprocess", true)
 }
 
+/// CLI-only helpers reuse the embedded automation without changing managed templates.
+pub fn automation_helper(helper: &str, args: &[&str], root: &Path) -> Result<String> {
+    let automation = tempfile::NamedTempFile::new()?;
+    let script = tempfile::NamedTempFile::new()?;
+    fs::write(automation.path(), AUTOMATION)?;
+    fs::write(script.path(), helper)?;
+    let mut cmd = Command::new("python3");
+    cmd.arg("-B")
+        .arg(script.path())
+        .arg(automation.path())
+        .args(args)
+        .current_dir(root)
+        .env("CAUR_PROGRESS", "1")
+        .env("CAUR_VERBOSE", if progress::verbose() { "1" } else { "0" });
+    displayed_command(cmd, false, true, "package check subprocess", true)
+}
+
 #[cfg(test)]
 mod cli_tests {
     use super::*;
@@ -608,6 +681,7 @@ mod cli_tests {
             vec!["doctor"],
             vec!["init"],
             vec!["package", "add", "owner/repo"],
+            vec!["package", "check", "owner/repo"],
             vec!["package", "remove", "fixture"],
             vec!["refresh"],
             vec!["upgrade"],
@@ -628,6 +702,37 @@ mod cli_tests {
             args.extend(["--safe", "--verbose"]);
             assert!(Cli::try_parse_from(args).is_err());
         }
+    }
+    #[test]
+    fn package_check_requires_one_source_and_valid_local_options() {
+        for args in [
+            vec!["caur", "package", "check"],
+            vec!["caur", "package", "check", "owner/repo", "--directory", "."],
+            vec![
+                "caur",
+                "package",
+                "check",
+                "--directory",
+                ".",
+                "--pkgbuild",
+                "PKGBUILD",
+            ],
+            vec![
+                "caur",
+                "package",
+                "check",
+                "--directory",
+                ".",
+                "--asset",
+                "x-arch.tar.gz",
+            ],
+        ] {
+            assert!(Cli::try_parse_from(args).is_err());
+        }
+        assert!(
+            Cli::try_parse_from(["caur", "package", "check", "--directory", ".", "--build"])
+                .is_ok()
+        );
     }
 
     #[test]

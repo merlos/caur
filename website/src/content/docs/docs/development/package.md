@@ -6,6 +6,8 @@ description: Generate an installable Arch package for the caur CLI itself, local
 **This packages caur itself.** It is not the procedure for adding another
 application to your managed binary repository. For that, use
 [Add a package](../../packages/add/).
+To install an existing release rather than generate one, use
+[Install from source or a release archive](../../start/source/).
 
 Run the commands here from caur's source checkout on an Arch machine with
 Rust, Cargo, Python, and `makepkg` available.
