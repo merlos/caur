@@ -17,7 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
-| 2.8.0 | 2026-12-25 | `catalog-attribution-2.8.0` | Adds an owner-based catalog header/profile link and a linked caur description to the footer. | Unreleased |
+| 2.8.0 | 2026-12-25 | `catalog-attribution-2.8.0` | Adds an owner-based catalog header/profile link and a linked caur description to the footer. | `v0.6.0` |
 | 2.7.0 | 2026-12-22 | `group-package-versions-2.7.0` | Groups retained versions per package and adds version-specific installation guidance. | `v0.5.0` |
 | 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.4.0` |
 | 2.5.0 | 2026-12-20 | `partial-update-prs-2.5.0` | Opens valid package update PRs before reporting independent package failures. | `v0.3.0` |
@@ -37,7 +37,8 @@ The catalog header reads `<github.owner> Arch Package Repository`, with
 configured owner's GitHub profile (user or organization). It replaces the previous
 eyebrow, database heading and description without an extra explanatory line.
 The database name remains in the repository identity footer.
-This change is part of unreleased 2.8.0 and its existing migration.
+This change ships with CLI `v0.6.0` as part of template 2.8.0 and its existing
+migration.
 
 The catalog footer explains what caur does and links to
 [caur.merlos.org](https://caur.merlos.org/).

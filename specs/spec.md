@@ -1080,8 +1080,8 @@ Migrations are ordered, idempotent, and tested from every supported starting ver
 
 ### Migration catalog-attribution-2.8.0
 
-Unreleased template 2.8.0 adds an owner-based catalog header and maintainer
-profile link, and a linked caur description to the catalog footer. This header
+Template 2.8.0, included in CLI 0.6.0, adds an owner-based catalog header and
+maintainer profile link, and a linked caur description to the catalog footer. This header
 change is included in the existing migration, without a new version or identifier.
 Migration `catalog-attribution-2.8.0` accepts the exact 2.7.0 automation Git
 blob `f5baeb10431eeb2dc21ceb8ab4e5a262a57f6402`, updates automation's supported

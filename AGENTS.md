@@ -68,8 +68,9 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 - Template 2.8.0 migration `catalog-attribution-2.8.0` accepts exact 2.7.0
   automation `f5baeb10431eeb2dc21ceb8ab4e5a262a57f6402`, updates its version
   support, owner-based catalog header/profile link and catalog footer, preserving
-  unrelated index edits and styles. The header change stays in unreleased 2.8.0
-  and its existing migration; preview and publication both escape `github.owner`.
+  unrelated index edits and styles. The header change ships in template 2.8.0
+  with CLI 0.6.0 and its existing migration; preview and publication both escape
+  `github.owner`.
   Unsupported headers/footers or customized automation fail closed without reviewed
   `--force`; an unsupported header/footer requires disclosed whole-index replacement.
   Older supported migrations include this step.
