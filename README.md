@@ -1,9 +1,8 @@
 # caur
 
-`caur` is a Rust CLI for creating and maintaining signed custom Arch Linux
-binary repositories on GitHub Pages. It imports reviewed package definitions,
-automates builds and updates with GitHub Actions, signs repository artifacts,
-and publishes a pacman-compatible catalog.
+`caur` is a command-line tool that builds Arch Linux packages and publishes them
+to a signed pacman repository on GitHub Pages. Add packages from GitHub, review
+update pull requests, and let GitHub Actions build, sign, and publish.
 
 This is not an AUR publisher. People who use a repository created with `caur`
 install packages through `pacman`, `yay`, or `paru`; they do not need the CLI.
@@ -14,10 +13,34 @@ install packages through `pacman`, `yay`, or `paru`; they do not need the CLI.
 
 ## Quick start
 
-On an Arch Linux maintainer machine, install `caur` and its runtime
-prerequisites, authenticate the GitHub CLI with `gh auth login`, and run:
+On **Arch Linux x86_64**, install caur from
+[caur-repo.merlos.org](https://caur-repo.merlos.org)—a repository built with caur
+itself. Download and review its setup script:
 
 ```sh
+curl --fail --silent --show-error --location \
+  --output caur-setup.sh \
+  https://caur-repo.merlos.org/setup.sh
+less caur-setup.sh
+```
+
+Obtain the full signing fingerprint through a separate maintainer-controlled
+channel before trusting the key. Run the script, compare the full fingerprint
+when prompted, and stop on a mismatch:
+
+```sh
+bash caur-setup.sh
+sudo pacman -Syu caur-repo/caur
+```
+
+The script configures signing-key trust and the pacman repository.
+[Manual setup](https://caur-repo.merlos.org/#manual-setup) explains the steps.
+Then [prepare the runtime prerequisites](https://caur.merlos.org/docs/start/install/#runtime-tools)
+and run:
+
+```sh
+gh auth login
+caur doctor
 caur init
 cd caur-repo
 caur package add github-user/project-repo
@@ -27,9 +50,19 @@ caur package add github-user/project-repo
 configuration. `caur package add` creates a reviewable pull request; inspect its
 package definition and CI results before merging.
 
-For installation, prerequisites, security setup, package maintenance,
-publication, consumer configuration, and recovery, use the
-[caur documentation](https://caur.merlos.org/docs/).
+Follow [Get started](https://caur.merlos.org/docs/start/get-started/) for the complete
+walkthrough, including security checks and confirming publication.
+Alternatives: [install from source](https://caur.merlos.org/docs/start/source/#install-from-a-source-checkout)
+or [download and build an Arch release source bundle](https://caur.merlos.org/docs/start/source/#build-from-a-release-archive).
+GitHub release bundles are source archives, not prebuilt pacman packages.
+Need a recipe for your application? See
+[Create a caur-compatible package](https://caur.merlos.org/docs/packages/create/)
+and the optional [package-writing prompt and skill](https://caur.merlos.org/docs/packages/ai/).
+Use `caur package check github-user/project-repo --build` (or
+`caur package check --directory packaging --build`) to check a definition without
+importing or creating a PR. See the
+[compatible-release workflow examples](https://caur.merlos.org/docs/packages/releases/)
+for publishing an application's Arch source bundle.
 
 ## Develop caur
 
@@ -89,32 +122,11 @@ scripts/bump.sh -xyz   # 1.2.3 -> 1.2.4
 `Cargo.toml` is the authoritative CLI version. The script synchronizes caur's
 entry in `Cargo.lock`; it does not commit, tag, push, or publish a release.
 
-#### Cargo binary shadows the Arch package
-
-If pacman reports that `caur` is current (f.i. 0.4.1) but `caur --version` reports an older
-release (f.i. 0.3.0), a Cargo-installed binary in `~/.cargo/bin` may precede `/usr/bin` in
-your `PATH`. Check which binaries your shell finds:
-
-```sh
-type -a caur
-caur --version
-/usr/bin/caur --version
-```
-
-`caur upgrade` updates a managed repository's templates, not the CLI itself.
-An older CLI can therefore report that its embedded template is current even
-when the newer Arch package supports a newer template.
-
-To use the Arch package, remove the Cargo-installed copy and refresh your
-
-```sh
-cargo uninstall caur
-hash -r
-caur --version
-```
-
-Alternatively, keep both installations and run `/usr/bin/caur upgrade`
-explicitly from the managed repository.
+If a Cargo-installed binary shadows the Arch package, see
+[version/PATH troubleshooting](https://caur.merlos.org/docs/operations/recover/#the-wrong-caur-version-runs).
+`caur upgrade` updates managed-repository templates, not the CLI;
+[update the CLI](https://caur.merlos.org/docs/start/install/#update-the-cli)
+using your installation method.
 
 ### Test
 
@@ -241,12 +253,21 @@ The following acceptance work remains incomplete or environment-dependent:
 - Live Git and Docker progress output has not been acceptance-tested; isolated
   pseudo-terminal tests cover its formatting, sanitization, and cancellation.
 - The latest full Docker-suite rerun timed out after archive/network checks, so
-  prior passing integration results are not a complete validation of the current
-  tree.
+  it is not a complete validation of the current tree. Targeted reruns passed
+  isolated metadata/clean-build/database generation and the local package-check
+  fixture; the latter verified clean builds, unchanged inputs, and rejection of
+  corrupted source bytes.
 - Pending requests that touch the same generated files are deliberately blocked;
   there is no automatic request-resume command.
 - `refresh` reports its workflow-dispatch URL but does not wait for or report a
   resulting pull request.
+- `package check` tests metadata/source integrity and optionally an isolated
+  build; it does not guarantee future-release compatibility, signing, live
+  publication, or consumer installation. Fake-tool regressions and a targeted
+  local Docker fixture passed; public GitHub source checks and the portable
+  release workflow still need authorized acceptance testing.
+  The release helper example intentionally supports only one source
+  archive and one SHA-256 array; complex projects must adapt it.
 - Existing initialized repositories need manual protection-setting changes when
   defaults evolve, and arbitrary template edits have no standalone regeneration
   command.

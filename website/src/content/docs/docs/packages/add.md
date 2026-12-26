@@ -6,6 +6,10 @@ description: Import a reviewed single-package PKGBUILD and prepare a pull reques
 **Goal:** add a package definition to your managed repository. This does not
 publish a binary immediately.
 
+If the project does not have a suitable recipe yet, first
+[create a caur-compatible package](../create/). The
+[AI prompt and skill](../ai/) can help draft one for review.
+
 ## 1. Check that the source is supported
 
 Use a **public GitHub repository supplying a PKGBUILD in its checkout or an

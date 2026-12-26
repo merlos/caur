@@ -52,6 +52,15 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 - `src/package.rs` and `templates/automation.py`: multi-pattern Arch source
   release-archive onboarding, safe container-only expansion, recursive definition
   discovery, and schema-2 archive provenance/update asset policies.
+  `caur package check` reuses discovery/validation without managed preflight or
+  Git/GitHub writes, supports public sources and local `--directory`, and embeds
+  the CLI-only `src/package_check.py` for isolated source checks/optional builds.
+  It changes no managed templates. `tests/test_package_check.py` uses fake tools
+  and mocked automation; never test it via real imports or GitHub mutations.
+  The opt-in Docker suite additionally checks a local fixture's clean build,
+  unchanged inputs, and rejected source corruption through the rebuilt CLI.
+  Checker fixture timeouts request handled CLI cancellation before falling back
+  to a hard kill; the default suite mocks this cleanup path without Docker.
 - `src/templates.rs`: template 1.1.0 migration `archive-assets-1.1.0` from the
   explicitly fingerprinted 1.0.0 executable-automation baseline. Documentation
   differences never gate compatibility: preserve maintainer text outside the
@@ -103,7 +112,27 @@ The authoritative specification is **`specs/spec.md`** (not a separate
 - `website/`: independent Astro marketing site and Starlight task-oriented user
   documentation. `/` is marketing; `/docs/` is maintainer documentation, with
   contributor/release tasks under `development/`. This is not the managed
-  repository's generated package catalog.
+  repository's generated package catalog. Keep homepage copy direct, show actual
+  CLI commands and review-before-publication steps, and link to the provided live
+  example at `https://caur-repo.merlos.org`. `website/scripts/check-links.mjs`
+  checks homepage messaging/examples as well as built-site links for both bases.
+  `docs/start/get-started/` is the short first-run walkthrough; `start/install`
+  documents signed repository installation and prerequisites, and `start/source`
+  documents user-facing Cargo and release source-bundle alternatives. Preserve
+  review-first script setup, independent fingerprint verification, full Arch
+  upgrades, and the distinction between source bundles and binary packages.
+  `packages/create` and `packages/ai` document recipe authoring and AI assistance;
+  `website/public/skills/caur-package/SKILL.md` is a downloadable portable skill.
+  Keep guide, prompt, and skill consistent with Rust/Python PKGBUILD validation.
+  These are documentation-only aids: never execute sample recipes on the host,
+  install the skill automatically, invent checksums, or imply a CLI generator.
+  `packages/check` documents the standalone checker; `packages/releases` links
+  portable `website/public/examples/arch-release.yml` and `arch-release.py`.
+  The skill/prompt include release automation as a default deliverable. Keep the
+  examples' narrow scope, pinned identities, build/publication separation,
+  non-overwriting release policy, and local-source versus future-URL distinction.
+  `tests/test_arch_release_example.py` checks assembly with local Git and static
+  workflow/publisher contracts without running recipes, publishing, or deploying.
 - `website/src/content/docs/docs/development/template-history.md`: contributor
   history of managed repository template versions, migrations and same-version
   compatibility fixes. Update it whenever generated output changes, a template

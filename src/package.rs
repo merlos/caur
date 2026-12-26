@@ -303,71 +303,15 @@ pub fn add(
     if !patterns.is_empty() || asset.is_some() {
         return add_archive(repo, &slug, selected, patterns, asset, yes);
     }
-    crate::progress::action("Resolving the upstream default branch to an immutable commit...");
-    let revision = crate::github::api(&format!(
-        "repos/{slug}/commits/{}",
-        info["default_branch"]
-            .as_str()
-            .context("source has no default branch")?
-    ))?["sha"]
-        .as_str()
-        .context("source has no immutable commit")?
-        .to_owned();
     let temp = tempfile::tempdir()?;
-    let checkout = temp.path().join("source");
-    crate::progress::action(&format!("Cloning {slug} into temporary staging..."));
-    crate::package_command_at(
-        "git",
-        &[
-            "clone",
-            "--no-checkout",
-            "--depth",
-            "1",
-            &format!("https://github.com/{slug}.git"),
-            checkout.to_str().unwrap(),
-        ],
-        Path::new("."),
-    )?;
-    crate::progress::action(&format!("Fetching pinned upstream commit {revision}..."));
-    crate::package_command_at(
-        "git",
-        &["fetch", "--depth", "1", "origin", &revision],
-        &checkout,
-    )?;
-    crate::progress::action("Checking out the pinned commit with Git hooks disabled...");
-    crate::package_command_at(
-        "git",
-        &[
-            "-c",
-            "core.hooksPath=/dev/null",
-            "checkout",
-            "--detach",
-            &revision,
-        ],
-        &checkout,
-    )?;
-    let mut candidates = Vec::new();
-    crate::progress::action("Searching the checkout recursively for PKGBUILD files...");
-    find_pkgbuilds(&checkout, &checkout, &mut candidates)?;
-    candidates.sort();
+    let (checkout, revision, candidates) = checkout_source(&slug, &info, temp.path(), false)?;
     if candidates.is_empty() {
         crate::progress::action(
             "No checkout PKGBUILD found; switching to Arch release archives...",
         );
         return add_archive(repo, &slug, selected, patterns, asset, yes);
     }
-    let path = if let Some(selected) = selected {
-        config::safe_relative(selected)?;
-        if !candidates.iter().any(|p| p == selected) {
-            bail!(
-                "selected PKGBUILD not found; candidates: {}",
-                candidates.join(", ")
-            );
-        }
-        selected.to_owned()
-    } else {
-        candidates[choose(&candidates, yes, "select --pkgbuild PATH")?].clone()
-    };
+    let path = select_definition(&candidates, selected, yes)?;
     // Inspection executes shell metadata in a disposable container, never on the host.
     let definition = checkout.join(&path).parent().unwrap().to_path_buf();
     let staging = temp.path().join("reviewed");
@@ -441,6 +385,84 @@ pub fn add(
     })
 }
 
+fn checkout_source(
+    slug: &str,
+    info: &serde_json::Value,
+    temp: &Path,
+    checking: bool,
+) -> Result<(std::path::PathBuf, String, Vec<String>)> {
+    let command = if checking {
+        crate::check_command_at
+    } else {
+        crate::package_command_at
+    };
+    crate::progress::action("Resolving the upstream default branch to an immutable commit...");
+    let revision = crate::github::api(&format!(
+        "repos/{slug}/commits/{}",
+        info["default_branch"]
+            .as_str()
+            .context("source has no default branch")?
+    ))?["sha"]
+        .as_str()
+        .context("source has no immutable commit")?
+        .to_owned();
+    if !Regex::new(r"^[a-f0-9]{40}$")?.is_match(&revision) {
+        bail!("source returned an invalid immutable commit");
+    }
+    let checkout = temp.join("source");
+    crate::progress::action(&format!("Cloning {slug} into temporary staging..."));
+    command(
+        "git",
+        &[
+            "clone",
+            "--no-checkout",
+            "--depth",
+            "1",
+            &format!("https://github.com/{slug}.git"),
+            checkout.to_str().unwrap(),
+        ],
+        Path::new("."),
+    )?;
+    crate::progress::action(&format!("Fetching pinned upstream commit {revision}..."));
+    command(
+        "git",
+        &["fetch", "--depth", "1", "origin", &revision],
+        &checkout,
+    )?;
+    crate::progress::action("Checking out the pinned commit with Git hooks disabled...");
+    command(
+        "git",
+        &[
+            "-c",
+            "core.hooksPath=/dev/null",
+            "checkout",
+            "--detach",
+            &revision,
+        ],
+        &checkout,
+    )?;
+    let mut candidates = Vec::new();
+    crate::progress::action("Searching the checkout recursively for PKGBUILD files...");
+    find_pkgbuilds(&checkout, &checkout, &mut candidates)?;
+    candidates.sort();
+    Ok((checkout, revision, candidates))
+}
+
+fn select_definition(candidates: &[String], selected: Option<&str>, yes: bool) -> Result<String> {
+    if let Some(selected) = selected {
+        config::safe_relative(selected)?;
+        if !candidates.iter().any(|p| p == selected) {
+            bail!(
+                "selected PKGBUILD not found; candidates: {}",
+                candidates.join(", ")
+            );
+        }
+        Ok(selected.to_owned())
+    } else {
+        Ok(candidates[choose(candidates, yes, "select --pkgbuild PATH")?].clone())
+    }
+}
+
 #[derive(Deserialize)]
 struct ArchiveDefinition {
     directory: String,
@@ -454,6 +476,172 @@ struct ArchiveDiscovery {
     definitions: Vec<ArchiveDefinition>,
     warnings: Vec<String>,
     revision: String,
+}
+
+/// No managed checkout, request lock, confirmation, or GitHub write operations.
+pub fn check(
+    source: Option<&str>,
+    local: Option<&Path>,
+    selected: Option<&str>,
+    patterns: &[String],
+    asset: Option<&str>,
+    build: bool,
+) -> Result<()> {
+    crate::progress::action("Checking package compatibility prerequisites...");
+    let slug = source.map(config::source_slug).transpose()?;
+    if let Some(path) = selected {
+        config::safe_relative(path)?;
+    }
+    if !patterns.is_empty() {
+        validate_asset_patterns(patterns)?;
+    }
+    crate::dependencies(&["python3", "docker"])?;
+    let temp = tempfile::tempdir()?;
+    let staging = temp.path().join("reviewed");
+    let identity;
+    let definition_path;
+    if let Some(directory) = local {
+        config::regular(&directory.join("PKGBUILD"))?;
+        crate::progress::action("Copying the local definition into private temporary staging...");
+        copy_definition(directory, &staging)?;
+        identity = directory.display().to_string();
+        definition_path = "PKGBUILD".to_owned();
+    } else {
+        let slug = slug.context("provide a public source repository or --directory")?;
+        crate::dependencies(&["git", "gh"])?;
+        crate::progress::action("Checking GitHub authentication for read-only source access...");
+        crate::github::auth()?;
+        crate::progress::action(&format!("Checking public upstream repository {slug}..."));
+        let info = crate::github::api(&format!("repos/{slug}"))?;
+        if info["private"] != false
+            || info["full_name"].as_str().map(str::to_ascii_lowercase)
+                != Some(slug.to_ascii_lowercase())
+        {
+            bail!("source repository identity or public visibility does not match {slug}");
+        }
+        let archive = !patterns.is_empty() || asset.is_some();
+        let checkout = if archive {
+            None
+        } else {
+            Some(checkout_source(&slug, &info, temp.path(), true)?)
+        };
+        if let Some((checkout, revision, candidates)) =
+            checkout.as_ref().filter(|(_, _, paths)| !paths.is_empty())
+        {
+            // A check must never guess or prompt when several definitions exist.
+            definition_path = select_definition(candidates, selected, true)?;
+            copy_definition(checkout.join(&definition_path).parent().unwrap(), &staging)?;
+            identity = format!("{slug}@{revision}");
+        } else {
+            let destination = temp.path().join("archives");
+            let encoded = serde_json::to_string(patterns)?;
+            let mut args = vec![
+                "archive-discover",
+                &slug,
+                "--destination",
+                destination.to_str().context("non-UTF8 staging path")?,
+                "--asset-patterns",
+                &encoded,
+            ];
+            if let Some(asset) = asset {
+                args.extend(["--asset", asset]);
+            }
+            crate::progress::action(
+                "Discovering supported definitions in stable release archives...",
+            );
+            let output = crate::automation_with_progress(&args, temp.path())?;
+            let mut discovery: ArchiveDiscovery = serde_json::from_str(&output)?;
+            for warning in &discovery.warnings {
+                crate::progress::warning(&crate::progress::sanitize(&format!(
+                    "Unsupported archive definition: {warning}"
+                )));
+            }
+            if let Some(path) = selected {
+                discovery.definitions.retain(|d| d.pkgbuild_path == path);
+            }
+            let labels: Vec<_> = discovery
+                .definitions
+                .iter()
+                .map(|d| format!("{}: {}", d.archive.asset, d.pkgbuild_path))
+                .collect();
+            let index = choose(&labels, true, "select --asset NAME and --pkgbuild PATH")?;
+            let definition = &discovery.definitions[index];
+            validate_archive(&definition.archive)?;
+            if !Regex::new(r"^[a-f0-9]{40}$")?.is_match(&discovery.revision) {
+                bail!("archive returned an invalid immutable commit");
+            }
+            let directory = archive_directory(&destination, &definition.directory)?;
+            config::safe_relative(&definition.pkgbuild_path)?;
+            config::regular(&directory.join("PKGBUILD"))?;
+            let info = SrcInfo::parse(&definition.srcinfo)?;
+            validate_pkgbuild(&fs::read_to_string(directory.join("PKGBUILD"))?, &info)?;
+            copy_definition(directory, &staging)?;
+            definition_path = definition.pkgbuild_path.clone();
+            identity = format!(
+                "{slug}@{} ({})",
+                discovery.revision, definition.archive.asset
+            );
+        }
+    }
+    crate::progress::action(if build {
+        "Checking isolated metadata, source checksums, and a clean build..."
+    } else {
+        "Checking isolated metadata and declared source checksums..."
+    });
+    let output = crate::automation_helper(
+        include_str!("package_check.py"),
+        &[
+            staging.to_str().context("non-UTF8 definition path")?,
+            if build { "build" } else { "sources" },
+        ],
+        temp.path(),
+    )?;
+    let result: serde_json::Value = serde_json::from_str(&output)?;
+    let info = SrcInfo::parse(
+        result["srcinfo"]
+            .as_str()
+            .context("check returned no isolated .SRCINFO")?,
+    )?;
+    validate_pkgbuild(&fs::read_to_string(staging.join("PKGBUILD"))?, &info)?;
+    if result["sources_verified"] != true || result["built"] != build {
+        bail!("isolated check did not verify the requested checks");
+    }
+    let package = crate::progress::sanitize(&format!("{} {}", info.name, info.version));
+    let identity = crate::progress::sanitize(&identity);
+    let definition_path = crate::progress::sanitize(&definition_path);
+    crate::progress::summary(
+        "Package compatibility checks passed.",
+        &[
+            ("Package", &package),
+            ("Source", &identity),
+            ("Definition", &definition_path),
+            ("Checks", if build { "Metadata, source integrity, clean isolated build" } else { "Metadata and source integrity; build not requested" }),
+        ],
+        &[
+            "Source checkout unchanged. No commit, push, PR, signing, or publication.",
+            "Version-dependent source structure checked; future releases and upstream recipe changes are not guaranteed.",
+        ],
+        if build { &[] } else { &["Run again with --build to verify a clean isolated build."] },
+    );
+    Ok(())
+}
+
+fn archive_directory<'a>(destination: &Path, directory: &'a str) -> Result<&'a Path> {
+    let directory = Path::new(directory);
+    let relative = directory
+        .strip_prefix(destination)
+        .context("archive returned an unsafe definition path")?;
+    let mut checked = destination.to_path_buf();
+    for component in relative.components() {
+        if !matches!(component, std::path::Component::Normal(_)) {
+            bail!("unsafe archive definition directory");
+        }
+        checked.push(component);
+        if !fs::symlink_metadata(&checked)?.file_type().is_dir() {
+            bail!("archive definition path contains a symlink or non-directory");
+        }
+    }
+    Ok(directory)
 }
 
 fn add_archive(
@@ -516,21 +704,7 @@ fn add_archive(
         .collect();
     let index = choose(&labels, yes, "select --asset NAME and --pkgbuild PATH")?;
     let definition = &discovery.definitions[index];
-    let directory = Path::new(&definition.directory);
-    // Container-returned paths must stay in our staging tree, without symlink ancestors.
-    let relative = directory
-        .strip_prefix(&destination)
-        .context("archive returned an unsafe definition path")?;
-    let mut checked = destination.clone();
-    for component in relative.components() {
-        if !matches!(component, std::path::Component::Normal(_)) {
-            bail!("unsafe archive definition directory");
-        }
-        checked.push(component);
-        if !fs::symlink_metadata(&checked)?.file_type().is_dir() {
-            bail!("archive definition path contains a symlink or non-directory");
-        }
-    }
+    let directory = archive_directory(&destination, &definition.directory)?;
     let metadata = SrcInfo::parse(&definition.srcinfo)?;
     validate_pkgbuild(&fs::read_to_string(directory.join("PKGBUILD"))?, &metadata)?;
     if repo.packages.iter().any(|p| p.name == metadata.name) {

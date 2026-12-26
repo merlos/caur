@@ -460,6 +460,46 @@ live GitHub/Pages acceptance, or consumer installation.
 This CLI-only addition does not change generated output or its compatibility
 contract: template version remains 1.0.0 and no migration is required.
 
+### 8.7 Check source package compatibility
+
+```bash
+caur package check <github-user/project-repo> [--pkgbuild PATH] [--asset-pattern GLOB ...] [--asset NAME] [--build]
+caur package check --directory PATH [--build]
+```
+
+This command works outside a managed repository and bypasses maintenance
+preflight/locks. It never changes input checkouts, creates commits, pushes,
+opens PRs, signs, or publishes. It creates private temporary staging and disposable
+Arch containers, downloads required tooling/sources, and removes staging on exit.
+Read-only describes Git/GitHub/input effects, not absence of temporary work or
+network access. Recipes execute only in disposable containers under the existing
+builder identity, isolation, network, progress, credential, and cancellation rules.
+
+Remote checks accept the same public GitHub slug/URL and definition/archive
+selection flags as add, verify public repository identity and an immutable
+commit, reuse recursive checkout and release-archive discovery, and never prompt
+or guess ambiguous definitions. Explicit archive flags select archive discovery;
+otherwise a missing checkout definition falls back to the newest eligible stable
+release. Local `--directory` requires a regular PKGBUILD with supporting files,
+copies rather than modifies inputs, ignores supplied `.SRCINFO`/`package.yaml`,
+and conflicts with repository/selection flags. It requires Python/PyYAML and
+Docker, but no GitHub authentication or managed metadata.
+
+Default checks regenerate isolated `.SRCINFO`, apply both existing Rust/Python
+subset validation, and verify declared source bytes/checksums with makepkg in
+isolation. `--build` additionally reuses the existing clean-build and artifact
+metadata checks with networking enabled by default; generated artifacts remain
+temporary. Success summaries explicitly list checks and unverified build/signing/
+publication/future-release behavior. Missing prerequisites, unsafe paths, discovery
+ambiguity, invalid metadata, integrity failure, or build failure exit nonzero.
+Structural update compatibility is checked, not availability of every future
+release. Checkout/local checks need not have an existing GitHub Release.
+
+This CLI-only feature embeds `src/package_check.py` without writing import
+bytecode caches and reuses the unchanged
+automation; no generated template/schema/version or managed-repository migration
+is involved. Tests use isolated fake tools and mocked builders, not live mutations.
+
 ## 9. Managed repository format
 
 A managed repository contains at least:
@@ -1464,10 +1504,51 @@ schema, workflow, or template version.
 
 - The marketing page explains the supported signed Arch repository workflow,
   links to installation and maintainer tasks, and does not imply live acceptance
-  checks are complete.
+  checks are complete. Use direct, task-oriented language: identify caur as a
+  command-line tool that builds Arch Linux packages and publishes a signed pacman
+  repository on GitHub Pages. Show `caur init` and `caur package add`, explain
+  supported PKGBUILD inputs and automatic stable-release update pull requests,
+  and make review and merge before publication explicit. Explain consumer
+  repository setup before `pacman -S` installation and provide a “See it live”
+  link to the maintainer-provided `https://caur-repo.merlos.org` example.
 - Documentation is task-oriented: installation, repository creation and GitHub
   security, package import/update/validation/publication/removal, consumer setup,
   settings, credential rotation, recovery, upgrades, and unattended operation.
+  A first-run “Get started” guide covers install, prerequisites, create, add,
+  review/merge, and successful publication with links to detailed task guides.
+  Homepage start CTAs and the first sidebar entry lead to this walkthrough.
+  Installation and the README identify caur's self-hosted distribution at
+  `https://caur-repo.merlos.org`, offer download/review/run setup instructions
+  with independent full-fingerprint verification, and link to manual setup.
+  Source installation and downloaded Arch release source-bundle builds are
+  separate user-facing alternatives, not contributor release-generation tasks.
+  Never describe a GitHub source bundle as a prebuilt pacman package or weaken
+  remote-file signature policy for direct binary downloads. Avoid partial Arch
+  upgrades and fixed latest-version claims; distinguish CLI updates, PATH
+  conflicts, and managed-repository template upgrades.
+- A “Prepare packages” documentation section explains authoring a PKGBUILD
+  within the existing supported subset, version-dependent sources, truthful
+  architectures, verified checksums, checkout/archive distribution, and isolated
+  metadata/build validation. It supplies an explicitly incomplete annotated
+  example, a copyable AI drafting prompt, and a downloadable portable
+  `caur-package/SKILL.md`. These are documentation aids, not a new CLI generator,
+  compatibility exception, managed template, or automatic assistant installation.
+  Prompt and skill require evidence, preserve user work, forbid host recipe
+  execution and secrets in builds, disclose maintenance mutations, and distinguish
+  static review from successful builds/publication. Missing evidence or checksums
+  must be identified as blockers, never fabricated or bypassed.
+  Include a compatibility-check guide and a compatible source-release guide with
+  downloadable GitHub Actions and Python assembler examples under
+  `website/public/examples/`. The default prompt/skill deliverables include a
+  release workflow or integration patch and required project-specific packaging
+  helper, not merely the recipe. Example validation runs package check in private
+  local staging; source assembly never executes the recipe on the host.
+  Workflow Actions and caur CLI identity are pinned, reviewed tag/version/ancestry
+  checks precede packaging, read-only build jobs receive no release-write/signing
+  credentials, and a separate protected publication job verifies exact assets
+  and digests before non-overwriting draft/upload/publication. The helper's narrow
+  single-source/SHA-256/Git-archive scope and future-URL versus bundled-byte
+  validation distinction are disclosed. Local tests do not imply live acceptance.
 - Guides distinguish the caur CLI source/release project from a maintainer's
   managed GitHub repository and its published pacman repository. Contributor
   build, release, and website-development tasks form a separate section.

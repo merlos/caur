@@ -19,10 +19,18 @@ export default defineConfig({
       components: { SiteTitle: './src/components/DocsTitle.astro' },
       sidebar: [
         { label: 'Start here', items: [
-          { label: 'Choose your next task', slug: 'docs' },
+          { label: 'Get started', slug: 'docs/start/get-started' },
+          { label: 'All guides', slug: 'docs' },
           { label: 'Install caur', slug: 'docs/start/install' },
+          { label: 'Install from source or a release archive', slug: 'docs/start/source' },
           { label: 'Create a repository', slug: 'docs/start/create' },
           { label: 'Secure GitHub settings', slug: 'docs/start/secure' },
+        ] },
+        { label: 'Prepare packages', items: [
+          { label: 'Create a caur-compatible package', slug: 'docs/packages/create' },
+          { label: 'Check package compatibility', slug: 'docs/packages/check' },
+          { label: 'Publish a compatible release', slug: 'docs/packages/releases' },
+          { label: 'Package-writing prompt & skill', slug: 'docs/packages/ai' },
         ] },
         { label: 'Manage packages', items: [
           { label: 'Add your first package', slug: 'docs/packages/add' },

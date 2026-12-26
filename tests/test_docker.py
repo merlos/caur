@@ -7,7 +7,10 @@ from pathlib import Path
 import tempfile
 import tarfile
 import shlex
+import signal
+import subprocess
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("automation", Path(__file__).parents[1] / "templates/automation.py")
 a = importlib.util.module_from_spec(spec)
@@ -16,6 +19,60 @@ spec.loader.exec_module(a)
 
 @unittest.skipUnless(os.environ.get("CAUR_TEST_DOCKER") == "1", "set CAUR_TEST_DOCKER=1 for Arch container test")
 class ArchIntegration(unittest.TestCase):
+    def run_check_fixture(self, command, root):
+        process = subprocess.Popen(command, cwd=root, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            stdout, stderr = process.communicate(timeout=600)
+        except subprocess.TimeoutExpired:
+            # Let the CLI interrupt its Python helper and unwind container cleanup
+            # rather than subprocess.run's immediate SIGKILL orphaning containers.
+            process.send_signal(signal.SIGTERM)
+            try:
+                stdout, stderr = process.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                stdout, stderr = process.communicate()
+            self.fail("package check fixture timed out; requested handled cleanup:\n" +
+                      stdout + stderr)
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+    def test_local_package_check_builds_without_modifying_input(self):
+        binary = Path(os.environ.get(
+            "CAUR_TEST_BINARY", Path(__file__).parents[1] / "target/debug/caur")).resolve()
+        if not binary.exists():
+            self.skipTest("build caur first")
+        with tempfile.TemporaryDirectory(prefix="caur-check-test-") as temp:
+            root = Path(temp)
+            source = b"caur package check fixture\n"
+            (root / "fixture-1.0.txt").write_bytes(source)
+            (root / "PKGBUILD").write_text(f"""pkgname=caur-check-fixture
+pkgver=1.0
+pkgrel=1
+pkgdesc='Disposable package check fixture'
+arch=('any')
+license=('MIT')
+source=("fixture-$pkgver.txt")
+sha256sums=('{hashlib.sha256(source).hexdigest()}')
+package() {{
+    install -Dm644 "$srcdir/fixture-$pkgver.txt" "$pkgdir/usr/share/caur-check-fixture/data"
+}}
+""")
+            (root / ".SRCINFO").write_text("keep existing user metadata")
+            before = {path.name: path.read_bytes() for path in root.iterdir()}
+            result = self.run_check_fixture(
+                [str(binary), "package", "check", "--directory", str(root), "--build"],
+                root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("clean isolated build", result.stdout)
+            self.assertEqual(before, {path.name: path.read_bytes() for path in root.iterdir()})
+            (root / "fixture-1.0.txt").write_bytes(b"corrupted source")
+            result = self.run_check_fixture(
+                [str(binary), "package", "check", "--directory", str(root)],
+                root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("checks passed", result.stdout)
+
     def test_runner_uid_1001_can_cleanup_sticky_temp_directory(self):
         # No package downloads or nested Docker. This reproduces the hosted
         # runner's sticky-directory ownership boundary in an isolated container.
@@ -208,6 +265,21 @@ package() {{
             a.database(config, output)
             self.assertTrue((output / "fixture.db").is_file())
             self.assertFalse((output / "fixture.db").is_symlink())
+
+
+class ContainerFixtureCleanup(unittest.TestCase):
+    def test_checker_timeout_requests_handled_cleanup_before_reporting_failure(self):
+        fixture = ArchIntegration(methodName="test_local_package_check_builds_without_modifying_input")
+        process = mock.MagicMock()
+        process.communicate.side_effect = [
+            subprocess.TimeoutExpired(["caur"], 600),
+            ("cancelled with cleanup", ""),
+        ]
+        with mock.patch.object(subprocess, "Popen", return_value=process):
+            with self.assertRaisesRegex(AssertionError, "requested handled cleanup"):
+                fixture.run_check_fixture(["caur"], Path("."))
+        process.send_signal.assert_called_once_with(signal.SIGTERM)
+        process.kill.assert_not_called()
 
 
 if __name__ == "__main__":

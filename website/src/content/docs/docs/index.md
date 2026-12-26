@@ -1,5 +1,5 @@
 ---
-title: What do you need to do?
+title: All guides
 description: Task-oriented guides for creating, maintaining, and operating a caur repository.
 ---
 
@@ -12,11 +12,29 @@ not need caur.
 
 ## Set up your first repository
 
+**New to caur? [Get started](./start/get-started/)** walks through installation,
+prerequisite checks, repository creation, and your first published package.
+Use the guides below when you need more detail:
+
 1. [Install caur and check prerequisites](./start/install/).
 2. [Create a repository and signing key](./start/create/).
 3. [Secure GitHub settings](./start/secure/).
 4. [Add your first package](./packages/add/).
 5. [Review, merge, and publish](./packages/publish/).
+
+For installation without the binary repository, see
+[Install from source or a release archive](./start/source/).
+
+## Prepare a package definition
+
+- [Create a caur-compatible package](./packages/create/): requirements,
+  annotated recipe, update-ready sources, archive layout, and isolated validation.
+- [Package-writing prompt and skill](./packages/ai/): draft a recipe with an AI
+  assistant without guessing checksums or executing builds on the host.
+- [Check compatibility](./packages/check/): isolated source/metadata checks and
+  optional clean builds without an import PR.
+- [Publish a compatible release](./packages/releases/): GitHub Actions template,
+  source archive helper, and separate verified publication.
 
 ## Maintain packages
 

@@ -6,6 +6,31 @@ description: Finish partial initialization, diagnose update failures, and verify
 **Goal:** recover deliberately using the actual resource report and workflow
 logs, without broadening credentials or overwriting local work.
 
+## The wrong caur version runs
+
+If pacman reports a newer caur package than `caur --version`, a Cargo-installed
+binary may appear before `/usr/bin` on your `PATH`:
+
+```sh
+type -a caur
+caur --version
+/usr/bin/caur --version
+```
+
+To use the Arch package, deliberately remove the Cargo-installed copy and
+refresh your shell's command cache:
+
+```sh
+cargo uninstall caur
+hash -r
+caur --version
+```
+
+Alternatively, keep both and explicitly run `/usr/bin/caur`.
+For shells without `hash -r`, open a new terminal or use the shell's equivalent.
+`caur upgrade` changes managed-repository templates, not your installed CLI;
+see [Update the CLI](../../start/install/#update-the-cli).
+
 ## Finish partial initialization
 
 `caur init` can create local files, a key, or a public GitHub repository before
