@@ -258,11 +258,10 @@ The following acceptance work remains incomplete or environment-dependent:
   artifact smoke test against the deployed endpoint.
 - Live Git and Docker progress output has not been acceptance-tested; isolated
   pseudo-terminal tests cover its formatting, sanitization, and cancellation.
-- The latest full Docker-suite rerun timed out after archive/network checks, so
-  it is not a complete validation of the current tree. Targeted reruns passed
-  isolated metadata/clean-build/database generation and the local package-check
-  fixture; the latter verified clean builds, unchanged inputs, and rejection of
-  corrupted source bytes.
+- The x86_64 Docker suite passed isolated metadata/clean-build/database generation,
+  archive handling, network-stage policies, UID-1001 cleanup, signed remote archive
+  installation, and the local package-check fixture. These checks do not establish
+  native ARM64 builds, target-device compatibility, or live GitHub publication.
 - Pending requests that touch the same generated files are deliberately blocked;
   there is no automatic request-resume command.
 - `refresh` reports its workflow-dispatch URL but does not wait for or report a
