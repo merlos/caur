@@ -207,6 +207,12 @@ Do not create duplicate `agents.md` or `specs.md` files.
   mode and fail-closed cleanup. Keep signature/cryptographic policy unchanged.
   This retains template 2.9.0 and migration gates; existing 2.9.0 repositories
   need a reviewed automation backport. Mocked tests are not native ARM acceptance.
+  ARM keyring initialization now first stops container-local GnuPG daemons with
+  an explicit `/etc/pacman.d/gnupg` homedir, including after the system upgrade.
+  Keep stop/init/populate ordered and fail closed, diagnostics hidden, and policy
+  unchanged. PR #21 confirmed 0.7.1 initialization alone did not repair dependency
+  verification; daemon restart remains a candidate pending native ARM acceptance.
+  This retains template 2.9.0 and requires a reviewed stored-automation backport.
 
 - Preserve Rust MSRV **1.80** and the locked dependency graph. Validate dependency
   changes with that toolchain.

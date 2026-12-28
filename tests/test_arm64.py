@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import shlex
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -73,6 +74,7 @@ class Arm64(unittest.TestCase):
             for index in (1, 3):
                 keyring = run.call_args_list[index]
                 self.assertEqual(keyring.args[0], ["docker", "exec", "container", "bash", "-euc",
+                                 "gpgconf --homedir /etc/pacman.d/gnupg --kill all && "
                                  "pacman-key --init && pacman-key --populate archlinuxarm"])
                 self.assertEqual(keyring.kwargs, {"secret": True})
             setup = run.call_args_list[2].args[0][-1]
@@ -103,6 +105,32 @@ class Arm64(unittest.TestCase):
                         self.fail("failed setup must not yield a recipe container")
                 self.assertEqual(run.call_count, len(responses))
                 self.assertEqual(cleanup.call_args.args[0], ["docker", "rm", "-f", "container"])
+
+    def test_arm_keyring_shell_stops_at_each_failed_operation(self):
+        # Execute only fake tools, never GnuPG or pacman on the host.
+        with patch.object(a, "run") as run:
+            a.initialize_arm_keyring("container")
+        script = run.call_args.args[0][-1]
+        expected = ["gpgconf --homedir /etc/pacman.d/gnupg --kill all",
+                    "pacman-key --init", "pacman-key --populate archlinuxarm"]
+        for failure, count in (("", 3), ("gpgconf", 1), ("--init", 2), ("--populate", 3)):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                log = directory / "calls"
+                for name in ("gpgconf", "pacman-key"):
+                    tool = directory / name
+                    tool.write_text(
+                        "#!/bin/bash\n"
+                        'printf "%s %s\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
+                        'if [[ -n "$FAIL_AT" && ( "${0##*/}" = "$FAIL_AT" || '
+                        '"$1" = "$FAIL_AT" ) ]]; then exit 1; fi\n')
+                    tool.chmod(0o755)
+                result = subprocess.run(
+                    ["/bin/bash", "-euc", script],
+                    env={"PATH": str(directory), "CALL_LOG": str(log), "FAIL_AT": failure},
+                    capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 1 if failure else 0)
+                self.assertEqual(log.read_text().splitlines(), expected[:count])
 
     def test_x86_container_setup_is_unchanged(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(a, "TARGET", "x86_64"), \
