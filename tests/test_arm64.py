@@ -69,15 +69,70 @@ class Arm64(unittest.TestCase):
             self.assertIn(a.IMAGES["aarch64"], command)
             self.assertIn("@sha256:", a.IMAGES["aarch64"])
             self.assertNotIn("--init", command)
-            setup = run.call_args_list[1].args[0][-1]
+            self.assertEqual(len(run.call_args_list), 4)
+            for index in (1, 3):
+                keyring = run.call_args_list[index]
+                self.assertEqual(keyring.args[0], ["docker", "exec", "container", "bash", "-euc",
+                                 "pacman-key --init && pacman-key --populate archlinuxarm"])
+                self.assertEqual(keyring.kwargs, {"secret": True})
+            setup = run.call_args_list[2].args[0][-1]
             self.assertIn('test "$CARCH" = aarch64', setup)
             self.assertIn("pacman -Syu", setup)
+            self.assertNotIn("SigLevel", setup)
+            self.assertNotIn("allow-weak", setup)
         with tempfile.TemporaryDirectory() as temp, patch.object(a, "TARGET", "aarch64"), \
                 patch.object(a.os, "uname", return_value=SimpleNamespace(machine="x86_64")), \
                 patch.object(a, "run") as run, self.assertRaisesRegex(RuntimeError, "native"):
             with a.arch(Path(temp)):
                 pass
         run.assert_not_called()
+
+    def test_arm_keyring_failures_stop_before_recipes_and_cleanup(self):
+        for responses in (["container", RuntimeError("keyring failed")],
+                          ["container", "", RuntimeError("upgrade failed")],
+                          ["container", "", "", RuntimeError("keyring failed")]):
+            with self.subTest(operation=len(responses)), tempfile.TemporaryDirectory() as temp, \
+                    patch.object(a, "TARGET", "aarch64"), \
+                    patch.object(a.os, "uname", return_value=SimpleNamespace(machine="aarch64")), \
+                    patch.object(a.os, "getuid", return_value=1001), \
+                    patch.object(a.os, "getgid", return_value=1001), \
+                    patch.object(a, "run", side_effect=responses) as run, \
+                    patch.object(a.subprocess, "run") as cleanup:
+                with self.assertRaisesRegex(RuntimeError, "failed"):
+                    with a.arch(Path(temp)):
+                        self.fail("failed setup must not yield a recipe container")
+                self.assertEqual(run.call_count, len(responses))
+                self.assertEqual(cleanup.call_args.args[0], ["docker", "rm", "-f", "container"])
+
+    def test_x86_container_setup_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(a, "TARGET", "x86_64"), \
+                patch.object(a.os, "uname", return_value=SimpleNamespace(machine="x86_64")), \
+                patch.object(a.os, "getuid", return_value=1001), \
+                patch.object(a.os, "getgid", return_value=1001), \
+                patch.object(a, "run", return_value="container") as run, \
+                patch.object(a.subprocess, "run"):
+            with a.arch(Path(temp)):
+                pass
+            self.assertEqual(run.call_count, 2)
+            self.assertIn("pacman -Syu", run.call_args.args[0][-1])
+
+    def test_arm_keyring_diagnostics_are_hidden_in_verbose_mode(self):
+        for returncode in (0, 1):
+            with self.subTest(returncode=returncode), \
+                    patch.dict(a.os.environ, {"CAUR_PROGRESS": "1", "CAUR_VERBOSE": "1"}), \
+                    patch.object(a.subprocess, "run", return_value=SimpleNamespace(
+                        returncode=returncode, stdout="private GPG stdout", stderr="private GPG stderr")), \
+                    patch.object(a, "streamed_run") as stream, \
+                    contextlib.redirect_stderr(io.StringIO()) as output:
+                if returncode:
+                    with self.assertRaisesRegex(RuntimeError, "credential diagnostics suppressed") as error:
+                        a.initialize_arm_keyring("container")
+                    self.assertNotIn("private GPG", str(error.exception))
+                else:
+                    a.initialize_arm_keyring("container")
+                stream.assert_not_called()
+                self.assertIn("Initializing", output.getvalue())
+                self.assertNotIn("private GPG", output.getvalue())
 
     def test_x86_publication_does_not_suppress_arm_build(self):
         entry = {"name": "example", "enabled": True, "_info": self.info(["x86_64", "aarch64"])}

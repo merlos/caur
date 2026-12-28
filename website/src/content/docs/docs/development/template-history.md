@@ -94,6 +94,26 @@ temporarily testing the desktop no-wrap constraint. This compatibility-preservin
 fix retains template 2.9.0 and its migration gates; existing repositories need a
 reviewed manual stylesheet backport.
 
+#### CLI 0.7.1 — ARM container keyring repair (same template)
+
+The ARM image removes its local pacman certification private key before shipping.
+Automation initializes the disposable ARM keyring and populates `archlinuxarm`
+trust before and after the full system upgrade, before installing recipe
+dependencies. GPG diagnostics remain suppressed even in verbose mode; failures
+stop the operation and remove the container. Signature and cryptographic policy,
+x86_64 setup, schemas, workflow permissions and migration gates are unchanged.
+
+This fix retains template **2.9.0**, with no new migration. Existing 2.9.0
+repositories need a reviewed manual backport of `initialize_arm_keyring` and its
+two calls in `arch` to `.caur/automation.py`, preserving customizations and rerunning
+native ARM CI. Updating the local CLI alone does not change stored automation,
+and `caur upgrade` on 2.9.0 remains a no-op. An unmerged older-template upgrade PR
+can be closed and regenerated with the rebuilt CLI 0.7.1.
+
+Isolated tests cover call ordering, hidden GPG diagnostics, unchanged x86_64 setup
+and cleanup on failures. A native ARM rerun is still required to confirm that
+this repairs the reported post-upgrade GPGME error.
+
 ### 2.8.0 — Catalog attribution
 
 The catalog header reads `<github.owner> Arch Package Repository`, with
