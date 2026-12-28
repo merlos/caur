@@ -90,6 +90,8 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   and modern/TUI/minimalist/pure-HTML CSS treatments. Whenever generated webpage
   HTML or CSS changes, review and test all four styles against the same markup;
   do not validate only the selected/default style.
+  Catalog browser checks cover default and wider fallback heading fonts at 360px;
+  measure natural overflow before any temporary no-wrap desktop probe.
 - `tests/`: Rust CLI regression tests, Python automation, signing, and opt-in
   Docker integration tests.
 - `packaging/`: vendored release/archive and Arch package generation.

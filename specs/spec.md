@@ -1041,7 +1041,13 @@ Linux packages maintained by <github.owner>.” The maintainer name links to
 It replaces the previous eyebrow, database heading and signing-model lede,
 without adding a smaller explanatory line. The selected stylesheet keeps that
 heading on one desktop line for owner names up to 20 characters while allowing
-normal wrapping on narrow screens. Owner substitutions are HTML-escaped in both
+normal wrapping on narrow screens, including breaks within an owner name when
+fallback font metrics make it wider than the heading. All four styles must avoid
+heading and page-level horizontal overflow at a 360px viewport with both default
+and wider fallback fonts. This compatibility-preserving stylesheet correction
+retains template 2.9.0 and existing migration gates; existing repositories need
+a reviewed manual stylesheet backport, not a new migration.
+Owner substitutions are HTML-escaped in both
 the definition preview and published catalog; signing requirements remain in the
 installation instructions. Installation is presented as Quick
 setup and Manual setup, with Quick setup selected by default when progressive

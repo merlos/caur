@@ -77,6 +77,13 @@ The modern style removes its decorative outer card shadow below 38rem so older
 Chromium versions cannot count the paint outside the cards as page-level
 horizontal overflow.
 
+All four styles allow breaks within the hero's owner name when fallback fonts
+make it wider than the available heading width. Browser regression checks cover
+default and wider monospace heading fonts at 360px, measuring overflow before
+temporarily testing the desktop no-wrap constraint. This compatibility-preserving
+fix retains template 2.9.0 and its migration gates; existing repositories need a
+reviewed manual stylesheet backport.
+
 ### 2.8.0 — Catalog attribution
 
 The catalog header reads `<github.owner> Arch Package Repository`, with

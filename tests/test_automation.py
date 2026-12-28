@@ -532,13 +532,18 @@ class Publication(unittest.TestCase):
                       const ownerHeading = document.querySelector('.hero h1');
                       document.body.dataset.ownerHeading = String(ownerHeading.textContent === 'abcdefghijklmnopqrst Arch Package Repository');
                       document.body.dataset.ownerLink = String(document.querySelector('.hero a').href === 'https://github.com/abcdefghijklmnopqrst');
+                      document.body.dataset.ownerHeadingWraps = String(ownerHeading.scrollWidth <= ownerHeading.clientWidth + 1);
+                      document.body.dataset.overflow = [...document.querySelectorAll('body *')].filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 15).join(',');
                       ownerHeading.style.whiteSpace = 'nowrap';
                       document.body.dataset.ownerHeadingFits = String(ownerHeading.scrollWidth <= ownerHeading.clientWidth + 1);
-                      document.body.dataset.overflow = [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 15).join(',');
+                      ownerHeading.style.whiteSpace = '';
                     </script></body>''')
-                    index.write_text(text)
-                    for width in (1280, 360):
-                        with self.subTest(style=style, width=width):
+                    for width, font in ((1280, "default"), (360, "default"), (360, "monospace")):
+                        with self.subTest(style=style, width=width, font=font):
+                            # A wider fallback font makes unbroken-owner overflow
+                            # reproducible regardless of the host's installed fonts.
+                            index.write_text(text if font == "default" else text.replace(
+                                '</head>', '<style>.hero h1 { font-family:monospace; }</style></head>'))
                             # Chrome enforces a 500px minimum window; use a same-origin
                             # iframe to exercise a real 360px CSS viewport instead.
                             wrapper = directory / 'viewport.html'
@@ -547,7 +552,7 @@ class Publication(unittest.TestCase):
                               onload="Object.assign(document.body.dataset, this.contentDocument.body.dataset)"></iframe></body>''')
                             result = subprocess.run([shutil.which("chromium"), "--headless", "--no-sandbox",
                                                      "--allow-file-access-from-files", "--disable-gpu", "--disable-dev-shm-usage",
-                                                     f"--user-data-dir={directory}/profile-{style}-{width}",
+                                                     f"--user-data-dir={directory}/profile-{style}-{width}-{font}",
                                                      "--window-size=1280,900", "--dump-dom", wrapper.as_uri()],
                                                     capture_output=True, text=True, timeout=30, check=True)
                             body = result.stdout.split('<body ', 1)[1].split('>', 1)[0]
@@ -555,6 +560,7 @@ class Publication(unittest.TestCase):
                             self.assertIn('data-fits-viewport="true"', body)
                             self.assertIn('data-owner-heading="true"', body)
                             self.assertIn('data-owner-link="true"', body)
+                            self.assertIn('data-owner-heading-wraps="true"', body)
                             if width == 1280:
                                 self.assertIn('data-owner-heading-fits="true"', body)
                             if width == 360:

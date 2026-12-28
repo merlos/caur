@@ -23,3 +23,4 @@ footer .identity { margin-top: 2rem; border-top: 1px solid; }
 @media (max-width: 38rem) { .command, .package-card > header { display: block; } }
 pre { overflow-x: hidden; }
 pre > code { display: block; max-width: 100%; white-space: inherit; overflow-wrap: anywhere; }
+.hero h1 { overflow-wrap: anywhere; }

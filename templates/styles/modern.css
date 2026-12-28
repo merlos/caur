@@ -5,3 +5,4 @@
 pre { overflow-x:hidden; }
 pre > code { display:block; max-width:100%; white-space:inherit; overflow-wrap:anywhere; }
 @media (max-width:38rem) { .card { box-shadow:none; } }
+.hero h1 { overflow-wrap:anywhere; }
