@@ -63,6 +63,12 @@ horizontal overflow. This is a compatibility-preserving stylesheet fix: the
 template version and migration path remain unchanged, and existing managed
 repositories need a reviewed manual stylesheet backport.
 
+Preformatted setup and package commands wrap at narrow widths as well, so
+browser-specific handling of scrollable `<pre>` content cannot create page-level
+horizontal overflow. This is also a compatibility-preserving stylesheet fix
+with no migration; existing managed repositories need a reviewed manual
+stylesheet backport.
+
 ### 2.8.0 — Catalog attribution
 
 The catalog header reads `<github.owner> Arch Package Repository`, with
