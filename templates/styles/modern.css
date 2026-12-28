@@ -4,4 +4,4 @@
  .binary-inventory { margin-top:1.5rem; border-top:1px solid var(--line); padding-top:1rem; } .binary-inventory>summary { cursor:pointer; font-weight:800; color:var(--accent); } .binary-inventory .table { margin-top:1rem; } .binary-inventory tfoot { font-weight:800; } .exact-bytes { color:var(--muted); white-space:nowrap; }
 pre { overflow-x:hidden; }
 pre > code { display:block; max-width:100%; white-space:inherit; overflow-wrap:anywhere; }
-@media (max-width:38rem) { .card { box-shadow:0 4px 12px rgb(39 48 90 / .08); } }
+@media (max-width:38rem) { .card { box-shadow:none; } }
