@@ -73,6 +73,10 @@ Preformatted blocks constrain their code content and clip only their own
 horizontal overflow; intentional scrolling inside binary-inventory tables is
 unchanged.
 
+The modern style also reduces its decorative card shadow below 38rem so the
+shadow remains visible without becoming page-level scrollable overflow in older
+Chromium.
+
 ### 2.8.0 — Catalog attribution
 
 The catalog header reads `<github.owner> Arch Package Repository`, with
