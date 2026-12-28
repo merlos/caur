@@ -948,7 +948,7 @@ initialization, stop GnuPG daemons with
 then initialize and populate trust. A daemon-stop failure must prevent subsequent
 setup and recipe execution and still clean up the container. Keep diagnostics
 suppressed and signature/cryptographic policy unchanged; do not enable weak
-certifications. This same-template correction retains 2.9.0 and all historical
+certifications. CLI 0.7.2 ships this same-template correction, retaining 2.9.0 and all historical
 migration gates, requires a reviewed stored-automation backport, and remains
 unverified until native ARM dependency installation succeeds.
 
