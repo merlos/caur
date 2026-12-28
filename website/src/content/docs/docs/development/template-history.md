@@ -17,7 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
-| 2.9.0 | 2026-12-27 | `arm64-builds-2.9.0` | Adds native aarch64 builds, repository schema 3, architecture-specific signed databases and retention. | `v0.7.0` |
+| 2.9.0 | 2026-12-27 | `arm64-builds-2.9.0` | Adds native aarch64 builds, architecture-specific repositories, and catalog CLI/template version attribution. | `v0.7.0` |
 | 2.8.0 | 2026-12-25 | `catalog-attribution-2.8.0` | Adds an owner-based catalog header/profile link and a linked caur description to the footer. | `v0.6.0` |
 | 2.7.0 | 2026-12-22 | `group-package-versions-2.7.0` | Groups retained versions per package and adds version-specific installation guidance. | `v0.5.0` |
 | 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.4.0` |
@@ -49,11 +49,18 @@ Required `validate` aggregates native checks, and deployment waits for native
 credential-free consumer verification. Update preparation has one native producer
 per package; a secret-free collector combines validated plans before PR creation.
 
+The catalog footer displays the caur CLI version that most recently installed or
+upgraded the managed template and the managed template version, sourced from
+`.caur.yaml` as `last_upgraded_by` and `template_version`.
+This is included in template 2.9.0 and CLI 0.7.0, with no new migration identifier.
+Existing 2.9.0 repositories need a reviewed manual backport of the index template
+and stored automation; updating the local CLI alone does not change them.
+
 Migration accepts exact 2.8.0 automation and branch-rendered workflows, plus
-known setup and index architecture notices. It preserves unrelated index edits,
+known setup, index architecture notices and catalog footers. It preserves unrelated index edits,
 styles, package metadata, configuration comments and x86_64 consumer settings.
 Customized targeted files require reviewed `--force`; unsupported architecture
-markup requires disclosed whole-index replacement. Older supported migration
+markup or an unsupported footer requires disclosed whole-index replacement. Older supported migration
 paths append this step, preserving their historical gates. Previously preserved
 2.6.0/2.7.0 workflow customizations now require reconciliation or reviewed force
 because all workflows change. No merge, deployment or hosting change is automatic.

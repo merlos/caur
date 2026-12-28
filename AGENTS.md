@@ -182,13 +182,19 @@ Do not create duplicate `agents.md` or `specs.md` files.
   consumer checks. Stable required `validate` aggregates every native CI job.
   Update preparation has one native producer per package and a secret-free
   validated collector; required PR CI checks all supported configured targets.
+- Template 2.9.0's catalog footer displays `.caur.yaml`'s `last_upgraded_by`
+  caur CLI version and `template_version`; definition previews and published
+  catalogs must render the same validated metadata. Existing 2.9.0 repositories
+  need a reviewed manual index-template and automation backport.
 - Migration `arm64-builds-2.9.0` gates exact 2.8.0 automation
   `aa8cc4dc239253d01fcf77ad57e1bf82ae659e6b`, the immutable
   `templates/baselines/{validate,check-updates,publish}-2.8.0.yml`, known setup
-  content and architecture notice. Never broaden these historical baselines.
+  content, architecture notice and known catalog footer. Never broaden these
+  historical baselines.
   Preserve unrelated index/styles/config comments and handwritten docs.
   Customized targeted files require reviewed force; unsupported architecture
-  markup requires disclosed whole-index replacement. Older gates remain and
+  markup or an unsupported footer requires disclosed whole-index replacement.
+  Older gates remain and
   2.6.0/2.7.0 workflows now require the same exact native-migration baselines.
 - ARM uses digest-pinned third-party `ghcr.io/fwcd/archlinux` (Arch Linux ARM),
   not the official x86_64 image. Keep package signature enforcement and builder

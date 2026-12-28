@@ -1033,6 +1033,14 @@ The canonical compressed database and files archives, plus any aliases needed by
 - works without JavaScript; progressive enhancement may add accessible tabs, clipboard controls, disclosures and relative dates while leaving all instructions and commands usable when scripting is unavailable; and
 - uses semantic headings and package articles, keyboard-accessible controls and links, sufficient contrast, and text that does not rely on color alone.
 
+The catalog footer displays `Generated with caur <last_upgraded_by> · Template
+<template_version>`, using the validated values in `.caur.yaml`. These identify
+the CLI that most recently installed or upgraded the managed template and the
+managed template version; publication itself does not run a caur CLI binary.
+This ships in template 2.9.0 with CLI 0.7.0 and its existing migration identifier.
+Already-managed 2.9.0 repositories require a reviewed manual index-template and
+automation backport; a CLI update alone does not rewrite stored managed files.
+
 Repository identity appears in the footer and includes the Pages URL, database
 name, public-key link and full fingerprint. The catalog header reads
 `<github.owner> Arch Package Repository`, followed by “Custom-built, signed Arch
@@ -1190,17 +1198,22 @@ Git blobs are respectively `9ac3f4d4def742ce039241c38d8adcec4c9d2c2c`,
 The setup template must match Git blob
 `1adf260f377072f67dd6977ad2fba29f8a81b82c` or the already-updated template.
 The index architecture notice must be exactly the known x86_64-only notice or
-its updated equivalent. Preserve unrelated index edits and all styles.
+its updated equivalent. The catalog footer must be the exact 2.8.0 linked
+description or its already-versioned 2.9.0 equivalent. Older supported migration
+paths also recognize the exact legacy attribution footer before their attribution
+step. Preserve unrelated index edits and all styles.
 
 Replace automation, all three workflows, setup template and metadata; replace
-only the supported index architecture notice. Update only repository schema and
-architecture fields, preserving comments/unrelated settings, to add aarch64.
+only the supported index architecture notice and footer attribution. The footer
+renders `.caur.yaml`'s `last_upgraded_by` and `template_version`. Update only
+repository schema and architecture fields, preserving comments/unrelated
+settings, to add aarch64.
 Regenerate README/site without touching handwriting outside managed markers.
 Refresh only the marked maintainer guidance, preserving handwritten content;
 ambiguous optional markers warn and preserve the document for manual reconciliation.
-Unsupported architecture markup blocks without force; reviewed force may replace
-the entire index and must disclose that replacement. Customized automation,
-workflows or setup templates also fail closed without reviewed force.
+Unsupported architecture markup or footer blocks without force; reviewed force
+may replace the entire index and must disclose that replacement. Customized
+automation, workflows or setup templates also fail closed without reviewed force.
 
 Older supported migrations append this step, retaining their historical gates.
 For 2.6.0/2.7.0, previously preserved workflows must now match these same exact

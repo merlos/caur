@@ -373,7 +373,8 @@ class Arm64(unittest.TestCase):
                     directory = Path(temp)
                     for record in records:
                         (directory / record["artifact_filename"]).write_bytes(b"fake archive")
-                    a.render_site(settings, [{"name": "example", "enabled": True}], directory, records)
+                    a.render_site(settings, [{"name": "example", "enabled": True}],
+                                  directory, records, fixtures.METADATA)
                     text = (directory / "index.html").read_text()
                     self.assertEqual(text.count('<article class="package-card">'), 3)
                     self.assertIn("sudo pacman -S repo-aarch64/example", text)
