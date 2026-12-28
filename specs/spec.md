@@ -926,6 +926,19 @@ this is not an official Arch Linux image. Keep signature enforcement during syst
 upgrades and all prior container isolation/network/builder-identity safeguards.
 No privileged emulation setup or host configuration changes are introduced.
 
+CLI 0.7.1 repairs ARM container package trust initialization while retaining
+template 2.9.0 and its existing migration gates. Before and after the full system
+upgrade, initialize the disposable container's pacman keyring and populate
+`archlinuxarm` trust; the image removes its local certification private key before
+shipping. Suppress these GPG diagnostics even in verbose mode. Either keyring
+failure must stop before recipe execution and still remove the container.
+Do not weaken package signature or cryptographic policy, modify the host keyring,
+or change x86_64 setup. Existing 2.9.0 repositories require a reviewed manual
+`.caur/automation.py` backport; a same-version upgrade remains a no-op. Unmerged
+upgrades may be closed and regenerated with the rebuilt 0.7.1 CLI.
+Mocked ordering/failure tests do not establish that the reported post-upgrade
+GPGME failure is repaired; a native ARM CI rerun remains required.
+
 Build artifacts are combined only after all jobs succeed; architecture-independent
 archives have a single producer. Missing-build detection and idempotence use
 name/version/architecture, not name/version alone. Retention is per

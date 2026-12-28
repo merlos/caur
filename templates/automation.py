@@ -501,6 +501,15 @@ def builder_identity_setup(uid, gid):
             f"useradd --create-home --no-user-group --non-unique --uid {uid} --gid {gid} builder")
 
 
+def initialize_arm_keyring(container):
+    # The ARM image removes its local certification private key before shipping.
+    # Restore it without a tty, and repopulate distribution trust after upgrades.
+    # GPG diagnostics stay hidden even when Docker verbose logging is enabled.
+    progress("Initializing the isolated Arch Linux ARM package keyring...")
+    run(["docker", "exec", container, "bash", "-euc",
+         "pacman-key --init && pacman-key --populate archlinuxarm"], secret=True)
+
+
 @contextlib.contextmanager
 def arch(directory, *, network=True):
     """No HOME, Docker socket, token, signing key, or host checkout is mounted."""
@@ -516,12 +525,16 @@ def arch(directory, *, network=True):
                      "--cpus=2", "--network=bridge" if network else "--network=none",
                      "-v", f"{directory}:/work:rw", IMAGE, "sleep", "infinity"]).strip()
     try:
+        if TARGET == "aarch64":
+            initialize_arm_keyring(container)
         progress("Installing/updating Arch build dependencies; first setup can take several minutes...")
         run(["docker", "exec", container, "bash", "-euc",
              f'test "$(uname -m)" = {shlex.quote(TARGET)} && '
              "pacman -Syu --noconfirm --needed base-devel pacman-contrib python "
              f'&& source /etc/makepkg.conf && test "$CARCH" = {shlex.quote(TARGET)} '
              "&& " + identity + " && printf '\\nOPTIONS+=(!debug)\\n' >> /etc/makepkg.conf"])
+        if TARGET == "aarch64":
+            initialize_arm_keyring(container)
         yield container
     finally:
         # Cleanup errors must not replace the original failure.

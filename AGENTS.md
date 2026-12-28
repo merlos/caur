@@ -202,6 +202,11 @@ Do not create duplicate `agents.md` or `specs.md` files.
   its checks or x86_64 Docker results with native ARM or target-hardware acceptance.
   Raspberry Pi / Apple Silicon support means compatible pacman-based Linux,
   not macOS, device kernels, or guarantees about recipe CPU tuning.
+- CLI 0.7.1 initializes/populates the disposable ARM pacman keyring before and
+  after the full system upgrade, with GPG diagnostics suppressed even in verbose
+  mode and fail-closed cleanup. Keep signature/cryptographic policy unchanged.
+  This retains template 2.9.0 and migration gates; existing 2.9.0 repositories
+  need a reviewed automation backport. Mocked tests are not native ARM acceptance.
 
 - Preserve Rust MSRV **1.80** and the locked dependency graph. Validate dependency
   changes with that toolchain.
