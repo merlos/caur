@@ -3,11 +3,14 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tomllib
 import unittest
 import yaml
 
 import test_package_progress as fixture
 from test_archives import a
+
+CLI_VERSION = tomllib.loads((fixture.ROOT / "Cargo.toml").read_text())["package"]["version"]
 
 SRCINFO = ("pkgbase = fixture\npkgname = fixture\npkgver = 1\npkgrel = 1\n"
            "pkgdesc = Fixture\narch = any\nlicense = MIT\n"
@@ -579,7 +582,7 @@ class Maintenance(unittest.TestCase):
                     self.assertEqual(self.git("show", f"{proposal}:{path}").encode(), content)
                 for path in ("templates/index.html.tmpl", "site/index.html"):
                     rendered = self.git("show", f"{proposal}:{path}")
-                    version = "{{caur_version}}" if path.startswith("templates/") else "0.7.0"
+                    version = "{{caur_version}}" if path.startswith("templates/") else CLI_VERSION
                     template_version = "{{template_version}}" if path.startswith("templates/") else "2.9.0"
                     self.assertIn(
                         f'Generated with <a href="https://caur.merlos.org">caur {version}</a> '
@@ -644,9 +647,11 @@ class Maintenance(unittest.TestCase):
         self.assertIn("[repo]", self.git("show", f"{proposal}:README.md"))
         self.assertIn("ARCHITECTURES='x86_64 aarch64'", self.git("show", f"{proposal}:site/setup.sh"))
         self.assertIn("Template 2.9.0 native ARM64 support", self.git("show", f"{proposal}:docs/maintainers.md"))
+        self.assertEqual(self.git("show", f"{proposal}:.caur/automation.py"),
+                         (fixture.ROOT / "templates/automation.py").read_text())
         preview = self.git("show", f"{proposal}:site/index.html")
         self.assertIn(
-            'Generated with <a href="https://caur.merlos.org">caur 0.7.0</a> '
+            f'Generated with <a href="https://caur.merlos.org">caur {CLI_VERSION}</a> '
             '· Template 2.9.0 —', preview)
         self.assertNotIn("{{caur_version}}", preview)
         self.assertNotIn("{{template_version}}", preview)
