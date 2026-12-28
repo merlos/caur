@@ -1259,14 +1259,17 @@ def pr_plan(base, packages):
     return selected, old
 
 
-def check_definition_site(config):
+def check_definition_site(config, metadata=None):
     """Check the committed definition preview, not the deployed package catalog."""
+    metadata = metadata or document(".caur.yaml", ("schema_version", "template_version", "created_by", "last_upgraded_by"))
     escape = lambda value: html.escape(value, quote=True).replace("&#x27;", "&#39;")
     template = regular("templates/index.html.tmpl").read_text()
     expected = (template.replace("{{database}}", escape(config["repository"]["database_name"]))
                 .replace("{{owner}}", escape(config["github"]["owner"]))
                 .replace("{{pages_url}}", escape(config["github"]["pages_url"]))
                 .replace("{{fingerprint}}", escape(config["signing"]["fingerprint"]))
+                .replace("{{caur_version}}", escape(metadata["last_upgraded_by"]))
+                .replace("{{template_version}}", escape(metadata["template_version"]))
                 .replace("{{setup}}", "<pre>" + escape(installation(config)) + "</pre>")
                 .replace("{{catalog}}", "<p>No packages published yet. Package definitions are not the published catalog.</p>")
                 .replace("{{binary_inventory}}", '<details class="binary-inventory"><summary>Browse published binaries — 0 binaries, 0 B</summary><p>No package binaries are currently stored.</p></details>'))
@@ -1936,7 +1939,8 @@ def human_size(size):
             return f"{value:.1f} {unit}"
 
 
-def render_site(config, packages, directory, records):
+def render_site(config, packages, directory, records, metadata=None):
+    metadata = metadata or document(".caur.yaml", ("schema_version", "template_version", "created_by", "last_upgraded_by"))
     enabled = {entry["name"] for entry in packages if entry["enabled"]}
     active = [record for record in records if record["name"] in enabled]
     def files(record):
@@ -2038,6 +2042,8 @@ def render_site(config, packages, directory, records):
                      "owner": html.escape(config["github"]["owner"], quote=True),
                      "pages_url": html.escape(config["github"]["pages_url"], quote=True),
                      "fingerprint": config["signing"]["fingerprint"],
+                     "caur_version": html.escape(metadata["last_upgraded_by"]),
+                     "template_version": html.escape(metadata["template_version"]),
                      "setup": markdown_html(installation(config)), "catalog": catalog,
                      "binary_inventory": binary_inventory}
     for key, value in substitutions.items():
