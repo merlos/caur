@@ -241,10 +241,17 @@ and migration transformations. Catalog layout tests also use Chromium when it is
 available. Opt-in Docker tests cover isolated Arch metadata, builds, network-stage
 policy, archive handling, repository databases, and signature enforcement for
 remote archive installs. The archive-install test uses `archlinux:base` and
-`ruby:2.7` containers on an isolated loopback network.
+a digest-pinned Python 3.13 slim HTTP-server container on an isolated loopback
+network.
 
 The following acceptance work remains incomplete or environment-dependent:
 
+- Template 2.9.0 adds native x86_64/aarch64 builds, separate signed databases
+  and per-architecture retention. ARM uses a digest-pinned third-party Arch Linux
+  ARM image. Native ARM CI/build/installation and real Raspberry Pi or Apple
+  Silicon Linux compatibility remain unverified; mocked tests and x86_64 Docker
+  checks do not establish them. Existing repositories need the reviewed upgrade
+  PR; updating this CLI does not publish ARM binaries or change a live catalog.
 - Live GitHub repository creation, PAT permissions, protected environments,
   automatic PR creation, migration PRs, and Pages rollback need authorized
   end-to-end verification.
@@ -252,11 +259,10 @@ The following acceptance work remains incomplete or environment-dependent:
   artifact smoke test against the deployed endpoint.
 - Live Git and Docker progress output has not been acceptance-tested; isolated
   pseudo-terminal tests cover its formatting, sanitization, and cancellation.
-- The latest full Docker-suite rerun timed out after archive/network checks, so
-  it is not a complete validation of the current tree. Targeted reruns passed
-  isolated metadata/clean-build/database generation and the local package-check
-  fixture; the latter verified clean builds, unchanged inputs, and rejection of
-  corrupted source bytes.
+- The x86_64 Docker suite passed isolated metadata/clean-build/database generation,
+  archive handling, network-stage policies, UID-1001 cleanup, signed remote archive
+  installation, and the local package-check fixture. These checks do not establish
+  native ARM64 builds, target-device compatibility, or live GitHub publication.
 - Pending requests that touch the same generated files are deliberately blocked;
   there is no automatic request-resume command.
 - `refresh` reports its workflow-dispatch URL but does not wait for or report a

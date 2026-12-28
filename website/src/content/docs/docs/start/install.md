@@ -4,13 +4,17 @@ description: Install the signed caur package, prepare runtime tools, and keep th
 ---
 
 **Goal:** have the `caur` command and its prerequisites ready on Arch Linux
-x86_64. For the complete first-run workflow, use [Get started](../get-started/).
+x86_64 or compatible Arch Linux ARM aarch64. For the complete first-run workflow,
+use [Get started](../get-started/). ARM64 is Linux support, not macOS support.
 
 ## Install from the caur repository
 
 caur is distributed in a repository built with caur itself:
 [caur-repo.merlos.org](https://caur-repo.merlos.org).
 This provides a signed binary package for pacman, not an AUR submission.
+Check the live catalog for your architecture; adding ARM support to caur does not
+itself publish an ARM binary there. If it is unavailable, use the
+[source installation alternatives](../source/).
 
 Download and review the repository setup script before running it:
 

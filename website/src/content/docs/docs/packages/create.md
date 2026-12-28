@@ -19,9 +19,9 @@ A caur-compatible recipe is an Arch `PKGBUILD` within a restricted subset:
 | One output package | One literal `pkgname`, not an array or split-package functions; if supplied, `pkgbase` must match |
 | Fixed version | Exactly one literal `pkgver`, such as `pkgver=1.2.3` |
 | Numeric package release | Exactly one literal numeric `pkgrel`; start with `pkgrel=1` |
-| Supported architecture | Include `x86_64`, or use `any` only for genuinely architecture-independent contents |
+| Supported architecture | Include `x86_64` and/or `aarch64`, or use `any` only for genuinely architecture-independent contents |
 | Package metadata | Accurate description, license, and dependencies |
-| Declared sources | Standard `source=(...)` and/or `source_x86_64=(...)` arrays |
+| Declared sources | Standard `source=(...)`, `source_x86_64=(...)` and/or `source_aarch64=(...)` arrays |
 | Versioned remote sources | Each remote source URL directly uses `$pkgver` or `${pkgver}` |
 | Integrity checks | Matching source/checksum arrays with real checksums; no `SKIP` |
 | Predictable updates | Stable GitHub Releases with tags that map to valid Arch versions |
@@ -31,10 +31,13 @@ computed `pkgname`, `pkgver`, or `pkgrel`. Source declarations must not contain
 command substitution or backticks. An Arch `pkgver` cannot contain whitespace,
 control characters, `/`, `-`, or `:`.
 
-Multiple architectures are allowed when `x86_64` is included. Preserve truthful
-architecture declarations; caur builds only x86_64-compatible artifacts and uses
-generic plus `_x86_64` dependencies, not dependencies for other architectures.
-Do not mark a compiled x86_64 binary as `any` to get past validation.
+Preserve truthful architecture declarations. Template 2.9.0 builds configured
+`x86_64` and `aarch64` targets natively, using generic plus the current target's
+dependencies and sources. `arch=any` is built once and shared by both databases.
+Do not mark a compiled native binary as `any` to get past validation.
+ARM64 means Arch Linux ARM, not macOS. Use portable target CPU settings, not
+`-march=native` on the CI runner; a successful ARM build alone does not prove
+Raspberry Pi or Apple Silicon hardware compatibility.
 
 GitHub Releases are the only automatic update source. Tags alone, draft releases,
 and prereleases do not trigger updates. See [Check for updates](../update/).

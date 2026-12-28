@@ -287,7 +287,7 @@ fn execute(
          Require validate with administrator enforcement; no mandatory PR approvals.\n\
          Publication reviewers are optional; prevent self-review stays disabled by default.\n\
          commit and push the reviewed scaffold. Actions stay disabled until protection succeeds.\n\
-         Schedule: 17 4 * * *; architecture: x86_64; retention: 2 versions; warning budget: 1 GiB.\n\
+         Schedule: 17 4 * * *; architectures: x86_64, aarch64; retention: 2 versions per architecture; warning budget: 1 GiB.\n\
          Cancellation retains completed resources. Non-secret checkpoint: {}\n\
          Resume from this parent directory with: caur init {} --resume",
         if resume { "Resume" } else { "Create" }, state.slug(), state.target.display(),

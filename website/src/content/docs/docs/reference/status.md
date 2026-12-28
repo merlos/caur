@@ -5,7 +5,9 @@ description: Understand caur's isolation, signing policy, supported formats, and
 
 ## Supported scope
 
-- Maintainer CLI on Arch Linux; version 1 publishes for x86_64.
+- Maintainer CLI on Arch Linux / Arch Linux ARM. Template 2.9.0 publishes for
+  configured `x86_64` and `aarch64` targets, with native builds and separate signed
+  databases. Older templates remain x86_64-only until a reviewed upgrade.
 - Public managed repositories and package-definition sources on GitHub.
 - GitHub Actions builds and standard or verified custom-domain GitHub Pages
   repository URLs over HTTPS.
@@ -19,7 +21,7 @@ description: Understand caur's isolation, signing policy, supported formats, and
   checks selection without builds.
 
 caur is not an AUR publisher, a general PKGBUILD interpreter, or a replacement
-for pacman. Additional architectures, computed/VCS versions,
+for pacman. Architectures other than x86_64/aarch64, macOS, computed/VCS versions,
 and split packages are unsupported.
 Custom domains require HTTPS and reviewed configuration/docs changes; caur does
 not configure DNS or domain ownership. API metadata reporting HTTP does not
@@ -56,7 +58,7 @@ restrictions must actually be configured and verified.
 
 The workflow assembles a complete Pages artifact before deployment, checks
 commit freshness, serializes publication, and retains two package versions by
-default. The 1 GiB default warning budget does not authorize removing current
+per package architecture by default. The 1 GiB default warning budget does not authorize removing current
 versions; GitHub can still reject artifacts beyond its platform limits.
 
 Failed pre-deployment work deploys nothing. Failed HTTPS verification attempts
@@ -78,6 +80,11 @@ installation. Those acceptance checks still require a dedicated GitHub test
 account and disposable consumer environment.
 
 ## Known gaps
+
+- Native ARM64 CI/container build and installation, and real Raspberry Pi /
+  Apple Silicon Linux compatibility, require separate acceptance testing.
+  Architecture declarations do not guarantee board/kernel support or portable
+  CPU flags. The ARM container is a pinned third-party Arch Linux ARM image.
 
 - No enforced source-URL allowlist during retrieval.
 - Consumer smoke tests install from the assembled artifact over loopback HTTP;

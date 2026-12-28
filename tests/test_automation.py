@@ -67,7 +67,7 @@ class Architectures(unittest.TestCase):
                 "".join(f"arch = {arch}\n" for arch in arches))
 
     def test_accepts_multi_arch_without_rewriting_metadata(self):
-        for arches in (["x86_64"], ["any"], ["x86_64", "aarch64"],
+        for arches in (["x86_64"], ["aarch64"], ["any"], ["x86_64", "aarch64"],
                        ["aarch64", "armv7h", "x86_64"]):
             with self.subTest(arches=arches):
                 info = a.srcinfo(self.metadata(arches))
@@ -76,7 +76,7 @@ class Architectures(unittest.TestCase):
                          'source_x86_64=("https://example.org/$pkgver/x86.tar.gz")\n', info)
 
     def test_rejects_incompatible_or_malformed_architectures(self):
-        for arches in ([], ["aarch64"], ["i686", "armv7h"], ["x86_64", "bad arch"],
+        for arches in ([], ["i686", "armv7h"], ["x86_64", "bad arch"],
                        ["x86_64", "../aarch64"], ["x86_64", ""]):
             with self.subTest(arches=arches), self.assertRaises(RuntimeError):
                 a.srcinfo(self.metadata(arches))
@@ -250,7 +250,7 @@ class UpdateFailures(unittest.TestCase):
                 "arch = x86_64\nsource = https://example.org/1.tar.gz\nsha256sums = " + "a" * 64 + "\n")
             return {"name": name, "enabled": True, "source": {"repository": f"owner/{name}"},
                     "updates": {"version_pattern": "^v?(?P<version>.+)$"},
-                    "_info": {"version": "1"}, "_path": directory}
+                    "_info": {"version": "1", "architectures": ["x86_64"]}, "_path": directory}
 
         with tempfile.TemporaryDirectory() as temp:
             root, work = Path(temp), Path(temp) / "work"
@@ -272,7 +272,8 @@ class UpdateFailures(unittest.TestCase):
 
             candidate = release("v2")
             candidate["html_url"] = "https://github.com/owner/valid/releases/tag/v2"
-            with patch.object(a, "WORK", work), patch.object(a, "load", return_value=({}, packages)), \
+            config = {"repository": {"architecture": "x86_64"}}
+            with patch.object(a, "WORK", work), patch.object(a, "load", return_value=(config, packages)), \
                     patch.object(a, "github_identity"), patch.object(a, "manifest", return_value=None), \
                     patch.object(a, "gh_api", side_effect=api), patch.object(a, "build", side_effect=build), \
                     patch.object(a, "eligible_release", return_value=("2", candidate)), \
@@ -344,8 +345,8 @@ class Publication(unittest.TestCase):
                 a.manifest({"github": {"pages_url": "https://owner.github.io/repo"}}, optional=True)
 
     def test_installation_fingerprint_comparison_precedes_trust(self):
-        config = {"github": {"pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "repo"},
+        config = {"schema_version": 2, "github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40}}
         instructions = a.installation(config)
         self.assertLess(instructions.index("STOP:"), instructions.index("--lsign-key"))
@@ -356,8 +357,8 @@ class Publication(unittest.TestCase):
         self.assertIn("<pre><code>", rendered)
 
     def test_guided_setup_is_logged_confirmed_and_verifies_before_trust(self):
-        config = {"github": {"pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "repo"},
+        config = {"schema_version": 2, "github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40},
                   "website": {"style": "modern"}}
         previous = Path.cwd()
@@ -417,8 +418,8 @@ class Publication(unittest.TestCase):
                     os.chdir(previous)
 
     def test_rendered_catalog_uses_cards_and_preserves_verification_details(self):
-        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "repo"},
+        config = {"schema_version": 2, "github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40},
                   "website": {"style": "modern"}}
         packages = [{"name": "example", "enabled": True}]
@@ -452,8 +453,8 @@ class Publication(unittest.TestCase):
         self.assertIn("Total package storage", rendered)
 
     def test_catalog_groups_versions_in_arch_order_for_all_styles(self):
-        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "repo"},
+        config = {"schema_version": 2, "github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40},
                   "website": {"style": "modern"}}
         packages = [{"name": "example", "enabled": True}, {"name": "disabled", "enabled": False}]
@@ -498,8 +499,8 @@ class Publication(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("chromium"), "Chromium is required for catalog layout checks")
     def test_catalog_layout_in_browser_for_all_styles(self):
-        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "repo"},
+        config = {"schema_version": 2, "github": {"owner": "abcdefghijklmnopqrst", "pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
         packages = [{"name": name, "enabled": True} for name in ("alpha", "beta")]
         records = []
@@ -528,13 +529,21 @@ class Publication(unittest.TestCase):
                       document.body.dataset.singleColumn = String(cards.length === 2 && Math.abs(cards[0].left - cards[1].left) < 1 && cards[1].top >= cards[0].bottom);
                       document.body.dataset.viewportWidth = String(document.documentElement.clientWidth);
                       document.body.dataset.fitsViewport = String(document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-                      document.body.dataset.ownerHeading = String(document.querySelector('.hero h1').textContent === 'owner Arch Package Repository');
-                      document.body.dataset.ownerLink = String(document.querySelector('.hero a').href === 'https://github.com/owner');
-                      document.body.dataset.overflow = [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 15).join(',');
+                      const ownerHeading = document.querySelector('.hero h1');
+                      document.body.dataset.ownerHeading = String(ownerHeading.textContent === 'abcdefghijklmnopqrst Arch Package Repository');
+                      document.body.dataset.ownerLink = String(document.querySelector('.hero a').href === 'https://github.com/abcdefghijklmnopqrst');
+                      document.body.dataset.ownerHeadingWraps = String(ownerHeading.scrollWidth <= ownerHeading.clientWidth + 1);
+                      document.body.dataset.overflow = [...document.querySelectorAll('body *')].filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 15).join(',');
+                      ownerHeading.style.whiteSpace = 'nowrap';
+                      document.body.dataset.ownerHeadingFits = String(ownerHeading.scrollWidth <= ownerHeading.clientWidth + 1);
+                      ownerHeading.style.whiteSpace = '';
                     </script></body>''')
-                    index.write_text(text)
-                    for width in (1280, 360):
-                        with self.subTest(style=style, width=width):
+                    for width, font in ((1280, "default"), (360, "default"), (360, "monospace")):
+                        with self.subTest(style=style, width=width, font=font):
+                            # A wider fallback font makes unbroken-owner overflow
+                            # reproducible regardless of the host's installed fonts.
+                            index.write_text(text if font == "default" else text.replace(
+                                '</head>', '<style>.hero h1 { font-family:monospace; }</style></head>'))
                             # Chrome enforces a 500px minimum window; use a same-origin
                             # iframe to exercise a real 360px CSS viewport instead.
                             wrapper = directory / 'viewport.html'
@@ -543,7 +552,7 @@ class Publication(unittest.TestCase):
                               onload="Object.assign(document.body.dataset, this.contentDocument.body.dataset)"></iframe></body>''')
                             result = subprocess.run([shutil.which("chromium"), "--headless", "--no-sandbox",
                                                      "--allow-file-access-from-files", "--disable-gpu", "--disable-dev-shm-usage",
-                                                     f"--user-data-dir={directory}/profile-{style}-{width}",
+                                                     f"--user-data-dir={directory}/profile-{style}-{width}-{font}",
                                                      "--window-size=1280,900", "--dump-dom", wrapper.as_uri()],
                                                     capture_output=True, text=True, timeout=30, check=True)
                             body = result.stdout.split('<body ', 1)[1].split('>', 1)[0]
@@ -551,23 +560,26 @@ class Publication(unittest.TestCase):
                             self.assertIn('data-fits-viewport="true"', body)
                             self.assertIn('data-owner-heading="true"', body)
                             self.assertIn('data-owner-link="true"', body)
+                            self.assertIn('data-owner-heading-wraps="true"', body)
+                            if width == 1280:
+                                self.assertIn('data-owner-heading-fits="true"', body)
                             if width == 360:
                                 self.assertRegex(body, r'data-viewport-width="3[0-6][0-9]"')
         finally:
             os.chdir(previous)
 
     def test_catalog_rejects_versions_that_compare_equal(self):
-        config = {"github": {"pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "repo"},
+        config = {"schema_version": 2, "github": {"pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
         packages = [{"name": "example", "enabled": True}]
-        records = [{"name": "example", "version": version} for version in ("1.0-1", "1.00-1")]
+        records = [{"name": "example", "version": version, "architecture": "x86_64"} for version in ("1.0-1", "1.00-1")]
         with tempfile.TemporaryDirectory() as temp, self.assertRaisesRegex(RuntimeError, "compare equal"):
             a.render_site(config, packages, Path(temp), records)
 
     def test_binary_inventory_counts_retained_and_disabled_binaries_only(self):
-        config = {"github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "repo"},
+        config = {"schema_version": 2, "github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40},
                   "website": {"style": "modern"}}
         packages = [{"name": "example", "enabled": True}, {"name": "disabled", "enabled": False}]
@@ -600,8 +612,8 @@ class Publication(unittest.TestCase):
         self.assertNotIn('href="' + records[0]["signature_filename"] + '">', rendered.split("binary-inventory", 1)[1])
 
     def test_owner_header_for_all_styles(self):
-        config = {"github": {"owner": "merlos", "pages_url": "https://owner.github.io/repo"},
-                  "repository": {"database_name": "caur-repo"},
+        config = {"schema_version": 2, "github": {"owner": "merlos", "pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "caur-repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
         root = Path(__file__).parents[1]
         previous = Path.cwd()

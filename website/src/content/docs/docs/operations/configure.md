@@ -38,10 +38,37 @@ schedule in `.github/workflows/check-updates.yml` as well: editing YAML alone
 does not rewrite the existing workflow. Retention must preserve at least two
 versions; the budget is a warning, not permission to discard current packages.
 
-Version 1 supports x86_64, standard or custom-domain HTTPS GitHub Pages URLs,
-and the `repository-signing-key.asc` filename. Other architectures remain
-unsupported. Repository identity must agree with the Git remote and GitHub
-settings.
+Template 2.9.0 supports `x86_64` and `aarch64` (Arch Linux ARM), standard or
+custom-domain HTTPS GitHub Pages URLs, and `repository-signing-key.asc`.
+Repository identity must agree with the Git remote and GitHub settings.
+
+### Architecture targets (template 2.9.0)
+
+New repositories use repository schema 3 and enable both targets:
+
+```yaml
+schema_version: 3
+# Keep the other repository fields.
+repository:
+  database_name: caur-repo
+  architecture: x86_64
+  additional_architectures:
+    - aarch64
+```
+
+Each package builds only for targets in its truthful `arch` list. An ARM-only
+repository can use `architecture: aarch64` and omit `additional_architectures`.
+`arch=any` has a single producer and is shared between target databases.
+The native ARM runner uses a digest-pinned third-party
+`ghcr.io/fwcd/archlinux` Arch Linux ARM image, not an official Arch Linux image.
+No QEMU/binfmt or host cross-compilation setup is installed.
+
+Existing repositories need a reviewed `caur upgrade` PR. It adds ARM64, updates
+all three workflows and setup instructions, and preserves existing x86_64 URLs.
+ARM consumers use `[caur-repo-aarch64]`, with the same HTTPS Server; do not add
+both sections to one system. Retention keeps two versions per package architecture.
+Target removal does not authorize silently discarding retained binaries:
+incompatible retained artifacts block publication and require reviewed recovery.
 
 `github.pages_url` is the repository's canonical HTTPS endpoint. Custom DNS
 domains may use the root or a path, with no trailing slash, credentials, port,

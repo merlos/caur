@@ -56,7 +56,8 @@ For installation without the binary repository, see
 
 ## Understand the boundaries
 
-Version 1 targets **public GitHub repositories and Arch Linux x86_64**. Updates
+caur targets **public GitHub repositories and Arch Linux**; template 2.9.0 adds
+native **aarch64 (Arch Linux ARM)** alongside x86_64. Updates
 use stable GitHub Releases and a restricted single-package PKGBUILD format.
 Read the [security model and current limitations](./reference/status/) before
 depending on the automation.

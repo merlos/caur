@@ -290,7 +290,7 @@ class Maintenance(unittest.TestCase):
 
     def test_current_template_pages_change_gets_pr_and_preserves_main(self):
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.4.1", "2.8.0"))
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.9.0"))
         self.commit()
         self.head = self.git("rev-parse", "HEAD").strip()
         self.env["FIXTURE_PAGES"] = "https://packages.example.org/repo"
@@ -358,7 +358,8 @@ class Maintenance(unittest.TestCase):
         branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()
         proposal = branches[-1]
         upgraded = yaml.safe_load(self.git("show", f"{proposal}:repository.yaml"))
-        self.assertEqual(upgraded["schema_version"], 2)
+        self.assertEqual(upgraded["schema_version"], 3)
+        self.assertEqual(upgraded["repository"]["additional_architectures"], ["aarch64"])
         self.assertEqual(upgraded["website"], {"style": "modern"})
         script = self.git("show", f"{proposal}:site/setup.sh")
         self.assertIn("XDG_STATE_HOME", script)
@@ -425,7 +426,7 @@ class Maintenance(unittest.TestCase):
         upgraded_validation = self.git("show", f"{proposal}:.github/workflows/validate.yml")
         self.assertNotEqual(upgraded_validation, original_validation)
         self.assertIn("CAUR_PROGRESS: '1'", upgraded_validation)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.8.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.9.0")
 
     def test_schema_compatibility_migration_from_broken_2_4_automation(self):
         (self.root / ".caur").mkdir()
@@ -458,7 +459,7 @@ class Maintenance(unittest.TestCase):
         expected_update = (fixture.ROOT / "templates/check-updates.yml").read_text().replace(
             "@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main")
         self.assertEqual(self.git("show", f"{proposal}:.github/workflows/check-updates.yml"), expected_update)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.8.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.9.0")
         self.assertIn("schema_version: 3", self.git("show", f"{proposal}:packages/fixture/package.yaml"))
 
     def test_observability_migration_from_exact_2_5_baselines(self):
@@ -480,13 +481,13 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_main()
         proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.8.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.9.0")
         for name in ("validate", "check-updates", "publish"):
             workflow = self.git("show", f"{proposal}:.github/workflows/{name}.yml")
             self.assertIn("CAUR_PROGRESS: '1'", workflow)
             self.assertIn("CAUR_VERBOSE: '1'", workflow)
         automation = self.git("show", f"{proposal}:.caur/automation.py")
-        self.assertIn("caur template 2.8.0", automation)
+        self.assertIn("caur template 2.9.0", automation)
         index_template = self.git("show", f"{proposal}:templates/index.html.tmpl")
         self.assertIn("{{binary_inventory}}", index_template)
         preview = self.git("show", f"{proposal}:site/index.html")
@@ -512,7 +513,7 @@ class Maintenance(unittest.TestCase):
         repository = self.root / 'repository.yaml'
         repository.write_text(repository.read_text().replace('style: modern', 'style: tui'))
         (self.root / '.github/workflows').mkdir(parents=True)
-        (self.root / '.github/workflows/publish.yml').write_text('custom workflow\n')
+        self.write_native_baseline_workflows()
         template = self.root / 'templates/index.html.tmpl'
         template.write_text(template.read_text() + '\n<!-- custom index -->\n')
         self.regenerate()
@@ -526,8 +527,8 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_main()
         proposal = self.git('for-each-ref', '--format=%(refname)', 'refs/heads/caur').splitlines()[-1]
-        self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:.caur.yaml'))['template_version'], '2.8.0')
-        self.assertEqual(self.git('show', f'{proposal}:.github/workflows/publish.yml'), 'custom workflow\n')
+        self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:.caur.yaml'))['template_version'], '2.9.0')
+        self.assertIn("ubuntu-24.04-arm", self.git('show', f'{proposal}:.github/workflows/publish.yml'))
         self.assertIn('<!-- custom index -->', self.git('show', f'{proposal}:templates/index.html.tmpl'))
         self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:repository.yaml'))['website']['style'], 'tui')
         self.assertEqual(self.git('show', f'{proposal}:site/style.css'),
@@ -544,7 +545,7 @@ class Maintenance(unittest.TestCase):
         metadata = self.root / ".caur.yaml"
         metadata.write_text(metadata.read_text().replace("2.4.1", "2.7.0"))
         (self.root / ".github/workflows").mkdir(parents=True)
-        (self.root / ".github/workflows/publish.yml").write_text("custom workflow\n")
+        self.write_native_baseline_workflows()
         template = self.root / "templates/index.html.tmpl"
         template.write_text(template.read_text() + "\n<!-- custom index -->\n")
         self.regenerate()
@@ -559,8 +560,7 @@ class Maintenance(unittest.TestCase):
                 repository.write_text(yaml.safe_dump(config, sort_keys=False))
                 self.regenerate()
                 original = {path: (self.root / path).read_bytes() for path in (
-                    ".github/workflows/publish.yml", "packages/fixture/package.yaml",
-                    f"templates/styles/{style}.css", "site/style.css", "repository.yaml")}
+                    "packages/fixture/package.yaml", f"templates/styles/{style}.css", "site/style.css")}
                 self.commit()
                 self.head = self.git("rev-parse", "HEAD").strip()
                 previous = set(self.git("for-each-ref", "--format=%(refname)",
@@ -574,7 +574,7 @@ class Maintenance(unittest.TestCase):
                 proposal = proposals.pop()
                 self.assertIn("catalog-attribution-2.8.0", proposal)
                 self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))[
-                    "template_version"], "2.8.0")
+                    "template_version"], "2.9.0")
                 for path, content in original.items():
                     self.assertEqual(self.git("show", f"{proposal}:{path}").encode(), content)
                 for path in ("templates/index.html.tmpl", "site/index.html"):
@@ -590,6 +590,91 @@ class Maintenance(unittest.TestCase):
                     self.assertNotIn("caur package repository", rendered)
                 self.assertNotIn("{{owner}}", self.git("show", f"{proposal}:site/index.html"))
                 self.assertIn('"2.8.0"', self.git("show", f"{proposal}:.caur/automation.py"))
+
+    def write_native_baseline_workflows(self):
+        for name in ("validate", "check-updates", "publish"):
+            (self.root / f".github/workflows/{name}.yml").write_text(
+                (fixture.ROOT / f"templates/baselines/{name}-2.8.0.yml").read_text()
+                .replace("@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main"))
+
+    def setup_2_8_baseline(self):
+        (self.root / ".caur").mkdir()
+        (self.root / ".caur/automation.py").write_bytes(subprocess.check_output(
+            ["/usr/bin/git", "cat-file", "-p", "aa8cc4dc239253d01fcf77ad57e1bf82ae659e6b"], cwd=fixture.ROOT))
+        metadata = self.root / ".caur.yaml"
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.8.0"))
+        (self.root / ".github/workflows").mkdir(parents=True)
+        self.write_native_baseline_workflows()
+        for path, blob in (("templates/index.html.tmpl", "2e192bec13a971e98ce3cb3badb05e368a2cbec2"),
+                           ("templates/setup.sh.tmpl", "1adf260f377072f67dd6977ad2fba29f8a81b82c")):
+            (self.root / path).write_bytes(subprocess.check_output(
+                ["/usr/bin/git", "cat-file", "-p", blob], cwd=fixture.ROOT))
+        self.regenerate()
+
+    def test_arm64_migration_preserves_comments_main_and_x86_urls(self):
+        self.setup_2_8_baseline()
+        repository = self.root / "repository.yaml"
+        repository.write_text("# keep maintainer configuration\n" + repository.read_text().replace(
+            "architecture: x86_64", "architecture: x86_64 # retain this"))
+        index = self.root / "templates/index.html.tmpl"
+        index.write_text(index.read_text() + "\n<!-- unrelated customization -->\n")
+        self.regenerate()
+        original = repository.read_bytes()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
+        self.assertIn("arm64-builds-2.9.0", proposal)
+        updated = self.git("show", f"{proposal}:repository.yaml")
+        self.assertIn("# keep maintainer configuration", updated)
+        self.assertIn("architecture: x86_64 # retain this", updated)
+        self.assertEqual(repository.read_bytes(), original)
+        settings = yaml.safe_load(updated)
+        self.assertEqual(settings["schema_version"], 3)
+        self.assertEqual(settings["repository"]["additional_architectures"], ["aarch64"])
+        self.assertEqual(settings["github"]["pages_url"], "https://owner.github.io/repo")
+        self.assertIn("<!-- unrelated customization -->", self.git("show", f"{proposal}:templates/index.html.tmpl"))
+        self.assertIn("[repo-aarch64]", self.git("show", f"{proposal}:README.md"))
+        self.assertIn("[repo]", self.git("show", f"{proposal}:README.md"))
+        self.assertIn("ARCHITECTURES='x86_64 aarch64'", self.git("show", f"{proposal}:site/setup.sh"))
+        self.assertIn("Template 2.9.0 native ARM64 support", self.git("show", f"{proposal}:docs/maintainers.md"))
+
+    def test_arm64_migration_rejects_custom_workflow_and_force_replaces_it(self):
+        self.setup_2_8_baseline()
+        workflow = self.root / ".github/workflows/publish.yml"
+        workflow.write_text(workflow.read_text() + "\n# custom workflow\n")
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml differs", result.stderr)
+        self.assert_main()
+        result = self.run_caur("upgrade", "--force", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
+        self.assertNotIn("# custom workflow", self.git("show", f"{proposal}:.github/workflows/publish.yml"))
+        self.assertIn("# custom workflow", workflow.read_text())
+
+    def test_arm64_migration_rejects_custom_architecture_markup(self):
+        self.setup_2_8_baseline()
+        index = self.root / "templates/index.html.tmpl"
+        index.write_text(index.read_text().replace("only x86_64 systems", "only custom systems"))
+        self.regenerate()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unsupported architecture instructions", result.stderr)
+        self.assert_main()
+        result = self.run_caur("upgrade", "--force", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
+        self.assertEqual(self.git("show", f"{proposal}:templates/index.html.tmpl"),
+                         (fixture.ROOT / "templates/index.html.tmpl").read_text())
 
     def test_attribution_migration_accepts_already_updated_footer(self):
         self.setup_2_7_baseline()

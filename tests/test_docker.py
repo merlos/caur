@@ -16,6 +16,11 @@ spec = importlib.util.spec_from_file_location("automation", Path(__file__).paren
 a = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(a)
 
+PYTHON_HTTP_IMAGE = (
+    "python:3.13-slim@sha256:"
+    "8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f"
+)
+
 
 @unittest.skipUnless(os.environ.get("CAUR_TEST_DOCKER") == "1", "set CAUR_TEST_DOCKER=1 for Arch container test")
 class ArchIntegration(unittest.TestCase):
@@ -172,8 +177,8 @@ sed -i '/^\[options\]/a RemoteFileSigLevel = Required TrustedOnly' /etc/pacman.c
 '''
             a.run(["docker", "exec", container, "bash", "-euc", setup], secret=True)
             server = a.run(["docker", "run", "-d", "--network=container:" + container,
-                            "--volumes-from", container, "ruby:2.7", "ruby", "-run", "-e", "httpd", "/work",
-                            "-p", "18080", "-b", "127.0.0.1"]).strip()
+                            "--volumes-from", container, PYTHON_HTTP_IMAGE, "python3", "-m",
+                            "http.server", "18080", "--bind", "127.0.0.1", "--directory", "/work"]).strip()
             base = "http://127.0.0.1:18080/"
             a.run(["docker", "exec", container, "bash", "-euc",
                    "for i in {1..100}; do curl -fsS http://127.0.0.1:18080/fixture.asc >/dev/null 2>&1 && exit 0; sleep .1; done; exit 1"])
@@ -261,7 +266,7 @@ package() {{
             self.assertEqual(metadata["name"], "caur-fixture")
             self.assertEqual(metadata["version"], "1.0-1")
             self.assertEqual(metadata["architecture"], "any" if arches == ["any"] else "x86_64")
-            config = {"repository": {"database_name": "fixture"}}
+            config = {"repository": {"database_name": "fixture", "architecture": "x86_64"}}
             a.database(config, output)
             self.assertTrue((output / "fixture.db").is_file())
             self.assertFalse((output / "fixture.db").is_symlink())

@@ -41,6 +41,29 @@ pub struct Github {
 pub struct Settings {
     pub database_name: String,
     pub architecture: String,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_architectures",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub additional_architectures: Option<Vec<String>>,
+}
+fn deserialize_architectures<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    Vec::<String>::deserialize(deserializer).map(Some)
+}
+impl Settings {
+    pub fn architectures(&self) -> Vec<&str> {
+        std::iter::once(self.architecture.as_str())
+            .chain(
+                self.additional_architectures
+                    .iter()
+                    .flatten()
+                    .map(String::as_str),
+            )
+            .collect()
+    }
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -184,7 +207,7 @@ pub struct Managed {
 impl Repository {
     pub fn new(owner: &str, name: &str, fingerprint: &str) -> Self {
         Self {
-            schema_version: 2,
+            schema_version: 3,
             github: Github {
                 owner: owner.into(),
                 repository: name.into(),
@@ -194,6 +217,7 @@ impl Repository {
             repository: Settings {
                 database_name: name.into(),
                 architecture: "x86_64".into(),
+                additional_architectures: Some(vec!["aarch64".into()]),
             },
             updates: Schedule {
                 schedule: "17 4 * * *".into(),
@@ -218,21 +242,32 @@ impl Repository {
         repository_schema(self.schema_version)?;
         match (self.schema_version, &self.website) {
             (1, None) => {}
-            (2, Some(website))
+            (2 | 3, Some(website))
                 if matches!(
                     website.style.as_str(),
                     "modern" | "tui" | "minimalist" | "html"
                 ) => {}
             (1, Some(_)) => bail!("repository schema 1 does not support website settings"),
-            (2, None) => bail!("repository schema 2 requires website.style"),
-            (2, Some(_)) => bail!("website.style must be modern, tui, minimalist, or html"),
+            (2 | 3, None) => bail!("repository schema 2/3 requires website.style"),
+            (2 | 3, Some(_)) => bail!("website.style must be modern, tui, minimalist, or html"),
             _ => unreachable!(),
         }
         validate_owner(&self.github.owner)?;
         validate_repo_name(&self.github.repository)?;
         validate_repo_name(&self.repository.database_name)?;
-        if self.repository.architecture != "x86_64" {
-            bail!("only x86_64 is supported");
+        let architectures = self.repository.architectures();
+        if architectures
+            .iter()
+            .any(|arch| !matches!(*arch, "x86_64" | "aarch64"))
+            || architectures.iter().collect::<HashSet<_>>().len() != architectures.len()
+        {
+            bail!("repository architectures must be unique x86_64 or aarch64 targets");
+        }
+        if self.schema_version < 3
+            && (self.repository.architecture != "x86_64"
+                || self.repository.additional_architectures.is_some())
+        {
+            bail!("ARM64 and additional architectures require repository schema 3");
         }
         if self.retention.versions_per_package < 2 || self.retention.warning_budget_bytes == 0 {
             bail!(
@@ -305,6 +340,7 @@ impl Managed {
             && version != semver::Version::parse("2.4.1")?
             && version != semver::Version::parse("2.5.0")?
             && version != semver::Version::parse("2.6.0")?
+            && version != semver::Version::parse("2.8.0")?
             && version != semver::Version::parse("1.0.0")?
             && version != semver::Version::parse("1.1.0")?
             && version != semver::Version::parse("2.0.0")?
@@ -314,6 +350,9 @@ impl Managed {
         }
         let config: Repository = read(&root.join("repository.yaml"))?;
         config.validate()?;
+        if config.schema_version == 3 && version < semver::Version::new(2, 9, 0) {
+            bail!("repository schema 3 requires template 2.9.0; run caur upgrade");
+        }
         let mut packages = Vec::new();
         let mut names = HashSet::new();
         let mut sources = HashSet::new();
@@ -364,6 +403,7 @@ impl Managed {
                 if info.name != package.name {
                     bail!(".SRCINFO and package name mismatch: {}", package.name);
                 }
+                crate::package::validate_targets(&info, &config)?;
                 crate::package::validate_pkgbuild(
                     &fs::read_to_string(entry.path().join("PKGBUILD"))?,
                     &info,
@@ -439,7 +479,7 @@ pub fn schema(version: u32) -> Result<()> {
 }
 
 fn repository_schema(version: u32) -> Result<()> {
-    if !matches!(version, 1 | 2) {
+    if !matches!(version, 1..=3) {
         bail!("unsupported repository schema version {version}; install a compatible CLI");
     }
     Ok(())
@@ -663,6 +703,7 @@ mod tests {
         repository.website = None;
         assert!(repository.validate().is_err());
         repository.schema_version = 1;
+        repository.repository.additional_architectures = None;
         repository.validate().unwrap();
     }
     #[test]
@@ -680,6 +721,30 @@ mod tests {
             assert!(safe_relative(bad).is_err());
         }
         assert!(safe_relative("packaging/PKGBUILD").is_ok());
+    }
+    #[test]
+    fn repository_architectures_are_explicit_unique_and_versioned() {
+        let mut repository = Repository::new("owner", "repo", &"A".repeat(40));
+        assert_eq!(repository.schema_version, 3);
+        assert_eq!(repository.repository.architectures(), ["x86_64", "aarch64"]);
+        repository.validate().unwrap();
+        repository.repository.additional_architectures = Some(vec!["x86_64".into()]);
+        assert!(repository.validate().is_err());
+        repository.repository.additional_architectures = Some(vec!["arm64".into()]);
+        assert!(repository.validate().is_err());
+        repository.repository.additional_architectures = None;
+        repository.repository.architecture = "aarch64".into();
+        repository.validate().unwrap();
+        repository.schema_version = 2;
+        assert!(repository.validate().is_err());
+        repository.repository.architecture = "x86_64".into();
+        repository.validate().unwrap();
+        repository.repository.additional_architectures = Some(vec![]);
+        assert!(repository.validate().is_err());
+        assert!(serde_yaml::from_str::<Settings>(
+            "database_name: repo\narchitecture: x86_64\nadditional_architectures: null\n"
+        )
+        .is_err());
     }
     #[test]
     fn archive_package_schema_is_distinct_and_checkout_schema_unchanged() {

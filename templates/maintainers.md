@@ -4,10 +4,19 @@ Authoritative settings: `repository.yaml`; format/provenance: `.caur.yaml`;
 definitions: `packages/*/{PKGBUILD,.SRCINFO,package.yaml}`. There is no global
 package registry. Edit README outside its marked generated section. Edit
 `templates/` to customize generated content. Never edit `.SRCINFO` independently.
-The version 1 template builds and publishes for x86_64 only. Package definitions
-may list additional architectures if they include `x86_64`; `arch=any` is also
-accepted. Keep the full upstream architecture list. Builds use generic and
-`_x86_64` dependencies, not dependencies for the other declared architectures.
+Template 2.9.0 builds for `x86_64` and `aarch64` using native Linux runners.
+Repository schema 3 lists the first target in `repository.architecture` and
+remaining targets in `repository.additional_architectures`. Each package builds
+only for declared supported targets; `arch=any` has one producer and is included
+in both databases. Preserve upstream declarations. Builds select generic plus
+the current target's dependencies, never another target's dependencies.
+Earlier templates remain x86_64-only until a reviewed `caur upgrade` PR is merged.
+Existing x86_64 URLs stay unchanged; ARM consumers use `[DATABASE-aarch64]` with
+the same root HTTPS Server. Retention keeps two versions per package architecture.
+ARM64 requires compatible Arch Linux ARM, not macOS. Board/kernel support and
+portable CPU flags remain the recipe maintainer's responsibility.
+The ARM builder is a digest-pinned third-party `ghcr.io/fwcd/archlinux` image;
+it is not an official Arch Linux image. No host emulation setup is performed.
 
 ## Credentials and initialization recovery
 
@@ -108,6 +117,25 @@ Do not report setup complete until all settings and credential access are verifi
   and merge. Failed branches are retained for inspection; no automatic reset.
 
 <!-- caur:archive-maintenance:start -->
+
+## Template 2.9.0 native ARM64 support
+
+This guidance supersedes older architecture statements elsewhere in this file.
+Repository schema 3 enables `x86_64` plus `additional_architectures: [aarch64]`.
+Packages build only for supported declared targets, using native Linux runners
+and target-specific dependencies. `arch=any` builds once and is shared.
+Existing x86_64 URLs remain unchanged; aarch64 consumers use the
+`DATABASE-aarch64` pacman section with the same root HTTPS Server and required
+signatures. Retention and missing-build detection distinguish architectures.
+Every enabled native consumer check must pass before the atomic deployment.
+ARM uses a pinned third-party Arch Linux ARM container, not an official Arch
+Linux image. This supports compatible Linux user space, not macOS or board
+kernels; recipe CPU flags must remain portable to intended devices.
+Review the `arm64-builds-2.9.0` upgrade PR before merging. All workflows and setup
+templates change; customized managed files require reconciliation or reviewed
+force. An unsupported index architecture notice requires disclosed whole-index
+replacement. Updating the CLI alone does not update stored repository automation
+or publish ARM binaries.
 
 ## Template 2.1.0 maintenance requests
 

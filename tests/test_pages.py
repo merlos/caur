@@ -29,7 +29,7 @@ class PagesURLs(unittest.TestCase):
                 a.validate_pages_url(url, "owner", "repo")
 
     def test_custom_domain_is_used_in_consumer_instructions(self):
-        config = {"github": {"pages_url": "https://packages.example.org/arch"},
+        config = {"schema_version": 2, "github": {"pages_url": "https://packages.example.org/arch"},
                   "repository": {"database_name": "repo"}, "signing": {"fingerprint": "A" * 40}}
         instructions = a.installation(config)
         self.assertIn("Server = https://packages.example.org/arch", instructions)
