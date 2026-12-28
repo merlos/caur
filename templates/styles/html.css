@@ -21,3 +21,5 @@ footer .identity { margin-top: 2rem; border-top: 1px solid; }
 .binary-inventory th, .binary-inventory td { border: 1px solid; padding: .5rem; text-align: left; }
 .binary-inventory summary { cursor: pointer; }
 @media (max-width: 38rem) { .command, .package-card > header { display: block; } }
+pre { overflow-x: hidden; }
+pre > code { display: block; max-width: 100%; white-space: inherit; overflow-wrap: anywhere; }

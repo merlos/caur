@@ -69,6 +69,10 @@ horizontal overflow. This is also a compatibility-preserving stylesheet fix
 with no migration; existing managed repositories need a reviewed manual
 stylesheet backport.
 
+Preformatted blocks constrain their code content and clip only their own
+horizontal overflow; intentional scrolling inside binary-inventory tables is
+unchanged.
+
 ### 2.8.0 — Catalog attribution
 
 The catalog header reads `<github.owner> Arch Package Repository`, with
