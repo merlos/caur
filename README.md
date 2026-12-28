@@ -241,7 +241,8 @@ and migration transformations. Catalog layout tests also use Chromium when it is
 available. Opt-in Docker tests cover isolated Arch metadata, builds, network-stage
 policy, archive handling, repository databases, and signature enforcement for
 remote archive installs. The archive-install test uses `archlinux:base` and
-`ruby:2.7` containers on an isolated loopback network.
+a digest-pinned Python 3.13 slim HTTP-server container on an isolated loopback
+network.
 
 The following acceptance work remains incomplete or environment-dependent:
 

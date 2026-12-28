@@ -387,9 +387,10 @@ dependencies merely to run checks.
 `tests/test_docker.py::ArchIntegration.test_runner_uid_1001_can_cleanup_sticky_temp_directory`
 is a fast, network-disabled identity/cleanup regression with no package downloads.
 `test_remote_archive_install_requires_a_trusted_signature` uses an isolated
-loopback-only Arch and Ruby HTTP-server container (images `archlinux:base` and
-`ruby:2.7`) to check successful signed installation and rejection of missing,
-invalid and untrusted signatures without touching the host keyring.
+loopback-only Arch and Python HTTP-server container (images `archlinux:base` and
+the digest-pinned Python 3.13 slim image) to check successful signed
+installation and rejection of missing, invalid and untrusted signatures without
+touching the host keyring.
 The compatibility-preserving `host-builder-identity-hotfix` is a reviewed manual
 backport for existing 1.1.0 automation; it does not change template/schema versions.
 Updating the local CLI alone does not update a managed repository's stored
