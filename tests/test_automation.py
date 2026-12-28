@@ -499,7 +499,7 @@ class Publication(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("chromium"), "Chromium is required for catalog layout checks")
     def test_catalog_layout_in_browser_for_all_styles(self):
-        config = {"schema_version": 2, "github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
+        config = {"schema_version": 2, "github": {"owner": "abcdefghijklmnopqrst", "pages_url": "https://owner.github.io/repo"},
                   "repository": {"database_name": "repo", "architecture": "x86_64"},
                   "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
         packages = [{"name": name, "enabled": True} for name in ("alpha", "beta")]
@@ -529,8 +529,11 @@ class Publication(unittest.TestCase):
                       document.body.dataset.singleColumn = String(cards.length === 2 && Math.abs(cards[0].left - cards[1].left) < 1 && cards[1].top >= cards[0].bottom);
                       document.body.dataset.viewportWidth = String(document.documentElement.clientWidth);
                       document.body.dataset.fitsViewport = String(document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-                      document.body.dataset.ownerHeading = String(document.querySelector('.hero h1').textContent === 'owner Arch Package Repository');
-                      document.body.dataset.ownerLink = String(document.querySelector('.hero a').href === 'https://github.com/owner');
+                      const ownerHeading = document.querySelector('.hero h1');
+                      document.body.dataset.ownerHeading = String(ownerHeading.textContent === 'abcdefghijklmnopqrst Arch Package Repository');
+                      document.body.dataset.ownerLink = String(document.querySelector('.hero a').href === 'https://github.com/abcdefghijklmnopqrst');
+                      ownerHeading.style.whiteSpace = 'nowrap';
+                      document.body.dataset.ownerHeadingFits = String(ownerHeading.scrollWidth <= ownerHeading.clientWidth + 1);
                       document.body.dataset.overflow = [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 15).join(',');
                     </script></body>''')
                     index.write_text(text)
@@ -552,6 +555,8 @@ class Publication(unittest.TestCase):
                             self.assertIn('data-fits-viewport="true"', body)
                             self.assertIn('data-owner-heading="true"', body)
                             self.assertIn('data-owner-link="true"', body)
+                            if width == 1280:
+                                self.assertIn('data-owner-heading-fits="true"', body)
                             if width == 360:
                                 self.assertRegex(body, r'data-viewport-width="3[0-6][0-9]"')
         finally:

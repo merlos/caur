@@ -1039,9 +1039,11 @@ name, public-key link and full fingerprint. The catalog header reads
 Linux packages maintained by <github.owner>.” The maintainer name links to
 `https://github.com/<github.owner>` and supports both user and organization owners.
 It replaces the previous eyebrow, database heading and signing-model lede,
-without adding a smaller explanatory line. Owner substitutions are HTML-escaped
-in both the definition preview and published catalog; signing requirements remain
-in the installation instructions. Installation is presented as Quick
+without adding a smaller explanatory line. The selected stylesheet keeps that
+heading on one desktop line for owner names up to 20 characters while allowing
+normal wrapping on narrow screens. Owner substitutions are HTML-escaped in both
+the definition preview and published catalog; signing requirements remain in the
+installation instructions. Installation is presented as Quick
 setup and Manual setup, with Quick setup selected by default when progressive
 enhancement is available and both sections visible otherwise. The script warning
 contains a Steps to review control that reveals commented download, review and

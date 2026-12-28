@@ -57,6 +57,12 @@ because all workflows change. No merge, deployment or hosting change is automati
 Native ARM builds and real target-hardware installation remain separate acceptance
 checks; x86_64 tests do not establish them.
 
+The catalog styles also use responsive hero-heading sizes so an owner name of up
+to 20 characters remains on one desktop line without causing narrow-screen
+horizontal overflow. This is a compatibility-preserving stylesheet fix: the
+template version and migration path remain unchanged, and existing managed
+repositories need a reviewed manual stylesheet backport.
+
 ### 2.8.0 — Catalog attribution
 
 The catalog header reads `<github.owner> Arch Package Repository`, with
