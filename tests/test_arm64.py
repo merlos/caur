@@ -27,6 +27,13 @@ def config():
 
 
 class Arm64(unittest.TestCase):
+    def test_arm_builder_uses_verified_project_image_digest(self):
+        self.assertEqual(
+            a.IMAGES["aarch64"],
+            "ghcr.io/merlos/archlinuxarm@sha256:"
+            "9b1ca61fff766d10753c6733deea77f937cb082c5de1120dfd76756be7fdecc6")
+        self.assertEqual(a.IMAGES["x86_64"], "archlinux:base")
+
     def info(self, arches):
         return a.srcinfo(fixtures.Architectures().metadata(arches))
 

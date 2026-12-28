@@ -15,8 +15,10 @@ Existing x86_64 URLs stay unchanged; ARM consumers use `[DATABASE-aarch64]` with
 the same root HTTPS Server. Retention keeps two versions per package architecture.
 ARM64 requires compatible Arch Linux ARM, not macOS. Board/kernel support and
 portable CPU flags remain the recipe maintainer's responsibility.
-The ARM builder is a digest-pinned third-party `ghcr.io/fwcd/archlinux` image;
-it is not an official Arch Linux image. No host emulation setup is performed.
+The ARM builder uses the digest-pinned `base-devel` image from
+`ghcr.io/merlos/archlinuxarm`, built from a signature-verified upstream rootfs.
+These are project-maintained images, not Docker Official Images or upstream-maintained
+containers. No host emulation setup is performed.
 
 ## Credentials and initialization recovery
 

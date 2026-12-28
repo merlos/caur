@@ -920,9 +920,16 @@ remain enabled. Third-party GitHub Actions must be pinned to immutable commit id
 
 Template 2.9.0 builds supported package targets on separate native
 `ubuntu-24.04` / `ubuntu-24.04-arm` runners. Containers verify both native host
-architecture and makepkg `CARCH`. ARM uses the third-party Arch Linux ARM image
-`ghcr.io/fwcd/archlinux@sha256:0a5158a55c5b702976e7fb3fe3c593b11156fe1f1fab1059ae5224042419a98b`;
-this is not an official Arch Linux image. Keep signature enforcement during system
+architecture and makepkg `CARCH`. ARM uses the project-maintained Arch Linux ARM
+`base-devel` image
+`ghcr.io/merlos/archlinuxarm@sha256:9b1ca61fff766d10753c6733deea77f937cb082c5de1120dfd76756be7fdecc6`,
+built from a signature-verified upstream rootfs with image signatures and provenance.
+This is not a Docker Official Image or upstream-maintained container.
+The image-reference correction retains template 2.9.0 and all historical migration
+gates; existing 2.9.0 repositories need a reviewed manual stored-automation backport.
+Native image smoke tests passed, but do not establish caur's full native ARM
+package-build acceptance or repair of its previously reported GPGME failure.
+Keep signature enforcement during system
 upgrades and all prior container isolation/network/builder-identity safeguards.
 No privileged emulation setup or host configuration changes are introduced.
 

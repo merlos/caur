@@ -196,8 +196,11 @@ Do not create duplicate `agents.md` or `specs.md` files.
   markup or an unsupported footer requires disclosed whole-index replacement.
   Older gates remain and
   2.6.0/2.7.0 workflows now require the same exact native-migration baselines.
-- ARM uses digest-pinned third-party `ghcr.io/fwcd/archlinux` (Arch Linux ARM),
-  not the official x86_64 image. Keep package signature enforcement and builder
+- ARM uses the digest-pinned project-maintained `ghcr.io/merlos/archlinuxarm`
+  `base-devel` image from a verified upstream rootfs, not the official x86_64 image.
+  The image-reference correction retains template 2.9.0 and historical migration
+  gates; existing repositories need a reviewed stored-automation backport.
+  Keep package signature enforcement and builder
   isolation intact. `tests/test_arm64.py` uses files/mocks only; never confuse
   its checks or x86_64 Docker results with native ARM or target-hardware acceptance.
   Raspberry Pi / Apple Silicon support means compatible pacman-based Linux,
