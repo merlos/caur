@@ -165,6 +165,36 @@ Do not create duplicate `agents.md` or `specs.md` files.
 
 ## Development constraints
 
+- Current template **2.9.0** adds native `x86_64`/`aarch64` builds and repository
+  schema 3 (`architecture` plus optional `additional_architectures`). Preserve
+  legacy schema 1/2 x86_64 behavior and package schemas. `arch=any` has exactly one
+  producer, the first configured target, and belongs in each target database.
+  Select only generic and target-specific dependencies/sources; validate syntax
+  for both supported target suffixes. No host PKGBUILD execution or QEMU/binfmt
+  installation. Verify native host architecture and container makepkg `CARCH`.
+- Template 2.9.0 uses flat downloads: existing x86_64 database/URLs stay unchanged;
+  ARM uses `<database>-aarch64` with the same root Server. Missing-build detection,
+  idempotence and retention distinguish name/version/architecture. Manifest schema
+  2 records architectures and accepts schema-1 x86_64 predecessors. All target
+  databases/aliases/signatures deploy atomically after credential-free native
+  consumer checks. Stable required `validate` aggregates every native CI job.
+  Update preparation has one native producer per package and a secret-free
+  validated collector; required PR CI checks all supported configured targets.
+- Migration `arm64-builds-2.9.0` gates exact 2.8.0 automation
+  `aa8cc4dc239253d01fcf77ad57e1bf82ae659e6b`, the immutable
+  `templates/baselines/{validate,check-updates,publish}-2.8.0.yml`, known setup
+  content and architecture notice. Never broaden these historical baselines.
+  Preserve unrelated index/styles/config comments and handwritten docs.
+  Customized targeted files require reviewed force; unsupported architecture
+  markup requires disclosed whole-index replacement. Older gates remain and
+  2.6.0/2.7.0 workflows now require the same exact native-migration baselines.
+- ARM uses digest-pinned third-party `ghcr.io/fwcd/archlinux` (Arch Linux ARM),
+  not the official x86_64 image. Keep package signature enforcement and builder
+  isolation intact. `tests/test_arm64.py` uses files/mocks only; never confuse
+  its checks or x86_64 Docker results with native ARM or target-hardware acceptance.
+  Raspberry Pi / Apple Silicon support means compatible pacman-based Linux,
+  not macOS, device kernels, or guarantees about recipe CPU tuning.
+
 - Preserve Rust MSRV **1.80** and the locked dependency graph. Validate dependency
   changes with that toolchain.
 - Rust embeds files from `templates/` at compile time; rebuild the CLI after
@@ -227,7 +257,7 @@ Do not create duplicate `agents.md` or `specs.md` files.
   fingerprints. It must warn that customized managed files will be replaced in
   the review PR; never bypass safe paths, clean/default-branch checks,
   confirmation, validation, non-force push, or PR review.
-- Current template **2.5.0** preserves 2.0.0 networking defaults for all build stages.
+- Template **2.5.0** preserves 2.0.0 networking defaults for all build stages.
   Package schema 3 adds optional `build.network` as a boolean or strict
   prepare/build/package mapping; omitted stages default true, check follows build.
   Schemas 1/2 remain accepted unchanged without explicit build settings.

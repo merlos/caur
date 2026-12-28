@@ -245,6 +245,12 @@ remote archive installs. The archive-install test uses `archlinux:base` and
 
 The following acceptance work remains incomplete or environment-dependent:
 
+- Template 2.9.0 adds native x86_64/aarch64 builds, separate signed databases
+  and per-architecture retention. ARM uses a digest-pinned third-party Arch Linux
+  ARM image. Native ARM CI/build/installation and real Raspberry Pi or Apple
+  Silicon Linux compatibility remain unverified; mocked tests and x86_64 Docker
+  checks do not establish them. Existing repositories need the reviewed upgrade
+  PR; updating this CLI does not publish ARM binaries or change a live catalog.
 - Live GitHub repository creation, PAT permissions, protected environments,
   automatic PR creation, migration PRs, and Pages rollback need authorized
   end-to-end verification.

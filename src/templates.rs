@@ -84,6 +84,13 @@ const TEMPLATE_2_5_WEB_FILES: &[(&str, &str)] = &[
 ];
 
 fn migration_name(version: &str) -> String {
+    if version == "2.8.0" {
+        return "arm64-builds-2.9.0".into();
+    }
+    format!("{}+arm64-builds-2.9.0", attribution_migration_name(version))
+}
+
+fn attribution_migration_name(version: &str) -> String {
     if version == "2.7.0" {
         return "catalog-attribution-2.8.0".into();
     }
@@ -131,6 +138,7 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
             | "2.5.0"
             | "2.6.0"
             | "2.7.0"
+            | "2.8.0"
     ) {
         bail!(
             "no tested migration from {} to {}; no files changed",
@@ -141,6 +149,31 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
     // Documentation content is not an executable compatibility boundary.
     // Regeneration repairs stale generated README content, preserving handwriting.
     check_markers(&repo.root)?;
+    if matches!(
+        repo.metadata.template_version.as_str(),
+        "2.6.0" | "2.7.0" | "2.8.0"
+    ) {
+        architecture_template_preflight(&repo.root, force)?;
+        native_workflow_preflight(repo, force)?;
+    }
+    if repo.metadata.template_version == "2.8.0" {
+        config::regular(&repo.root.join(".caur/automation.py"))?;
+        if !fs::symlink_metadata(repo.root.join(".caur"))?
+            .file_type()
+            .is_dir()
+        {
+            bail!(".caur must be a real directory");
+        }
+        let actual = crate::command_at(
+            "git",
+            &["hash-object", "--", ".caur/automation.py"],
+            &repo.root,
+        )?;
+        if actual.trim() != "aa8cc4dc239253d01fcf77ad57e1bf82ae659e6b" && !force {
+            bail!(".caur/automation.py differs from the supported 2.8.0 baseline; reconcile edits before arm64-builds-2.9.0");
+        }
+        return Ok(());
+    }
     if matches!(repo.metadata.template_version.as_str(), "2.6.0" | "2.7.0") {
         footer_preflight(&repo.root, force)?;
     }
@@ -282,6 +315,154 @@ fn migration_preflight(repo: &config::Managed, force: bool) -> Result<()> {
         bail!("publish.yml is missing from the supported 2.5.0 baseline; preserve and reconcile the workflow before migration");
     }
     Ok(())
+}
+
+const OLD_ARCHITECTURE_LINE: &str = "<li><strong>Unsupported architecture:</strong> only x86_64 systems are supported; packages marked any are usable within that repository.</li>";
+const NEW_ARCHITECTURE_LINE: &str = "<li><strong>Architecture:</strong> use the repository section matching your Linux system (x86_64 or aarch64, when enabled). ARM64 requires Arch Linux ARM, not macOS. Packages marked any are architecture-independent; other packages are available only for their declared targets.</li>";
+
+fn architecture_template_preflight(root: &Path, force: bool) -> Result<()> {
+    for parent in ["templates", "site"] {
+        if !fs::symlink_metadata(root.join(parent))?
+            .file_type()
+            .is_dir()
+        {
+            bail!("{parent} must be a real directory");
+        }
+    }
+    config::regular(&root.join("templates/index.html.tmpl"))?;
+    let index = fs::read_to_string(root.join("templates/index.html.tmpl"))?;
+    if index.matches(OLD_ARCHITECTURE_LINE).count() + index.matches(NEW_ARCHITECTURE_LINE).count()
+        != 1
+        && !force
+    {
+        bail!("unsupported architecture instructions in index template; reviewed --force would replace the entire index template");
+    }
+    let setup = root.join("templates/setup.sh.tmpl");
+    if setup.exists() || setup.symlink_metadata().is_ok() {
+        config::regular(&setup)?;
+        let actual = crate::command_at(
+            "git",
+            &["hash-object", "--", "templates/setup.sh.tmpl"],
+            root,
+        )?;
+        if actual.trim() != "1adf260f377072f67dd6977ad2fba29f8a81b82c"
+            && fs::read_to_string(setup)? != include_str!("../templates/setup.sh.tmpl")
+            && !force
+        {
+            bail!("setup template differs from the supported baseline; reconcile edits before arm64-builds-2.9.0");
+        }
+    }
+    Ok(())
+}
+
+fn native_workflow_preflight(repo: &config::Managed, force: bool) -> Result<()> {
+    for parent in [".github", ".github/workflows"] {
+        if !fs::symlink_metadata(repo.root.join(parent))?
+            .file_type()
+            .is_dir()
+        {
+            bail!("{parent} must be a real directory");
+        }
+    }
+    for (name, baseline) in [
+        (
+            "validate.yml",
+            include_str!("../templates/baselines/validate-2.8.0.yml"),
+        ),
+        (
+            "check-updates.yml",
+            include_str!("../templates/baselines/check-updates-2.8.0.yml"),
+        ),
+        (
+            "publish.yml",
+            include_str!("../templates/baselines/publish-2.8.0.yml"),
+        ),
+    ] {
+        let path = repo.root.join(".github/workflows").join(name);
+        config::regular(&path)?;
+        let expected = baseline
+            .replace("@BRANCH@", &repo.config.github.default_branch)
+            .replace("@SCHEDULE@", &repo.config.updates.schedule);
+        if fs::read_to_string(path)? != expected && !force {
+            bail!("{name} differs from the supported native-build migration baseline; preserve and reconcile workflow edits");
+        }
+    }
+    Ok(())
+}
+
+fn apply_architecture_migration(repo: &config::Managed, force: bool) -> Result<()> {
+    architecture_template_preflight(&repo.root, force)?;
+    let index_path = repo.root.join("templates/index.html.tmpl");
+    let index = fs::read_to_string(&index_path)?;
+    let index = if index.matches(OLD_ARCHITECTURE_LINE).count()
+        + index.matches(NEW_ARCHITECTURE_LINE).count()
+        == 1
+    {
+        index.replacen(OLD_ARCHITECTURE_LINE, NEW_ARCHITECTURE_LINE, 1)
+    } else {
+        include_str!("../templates/index.html.tmpl").into()
+    };
+    fs::write(index_path, index)?;
+    fs::write(
+        repo.root.join("templates/setup.sh.tmpl"),
+        include_str!("../templates/setup.sh.tmpl"),
+    )?;
+    fs::write(repo.root.join(".caur/automation.py"), crate::AUTOMATION)?;
+    for (name, content) in [
+        ("validate.yml", include_str!("../templates/validate.yml")),
+        (
+            "check-updates.yml",
+            include_str!("../templates/check-updates.yml"),
+        ),
+        ("publish.yml", include_str!("../templates/publish.yml")),
+    ] {
+        fs::write(
+            repo.root.join(".github/workflows").join(name),
+            content
+                .replace("@BRANCH@", &repo.config.github.default_branch)
+                .replace("@SCHEDULE@", &repo.config.updates.schedule),
+        )?;
+    }
+    // Change only the schema and architecture fields; retain comments and unrelated settings.
+    let path = repo.root.join("repository.yaml");
+    config::regular(&path)?;
+    let text = fs::read_to_string(&path)?;
+    let schema = regex::Regex::new(r"(?m)^(schema_version:[ \t]*)[12]([ \t]*(?:#.*)?)$")?;
+    let architecture = regex::Regex::new(r"(?m)^([ \t]+)architecture:[ \t]*[^\n]+$")?;
+    if schema.find_iter(&text).count() != 1 || architecture.find_iter(&text).count() != 1 {
+        bail!("repository.yaml needs literal schema and architecture fields for the reviewed migration");
+    }
+    let text = schema.replace(&text, "${1}3${2}");
+    let text = architecture.replace(&text, |capture: &regex::Captures<'_>| {
+        format!(
+            "{}\n{}additional_architectures:\n{}  - aarch64",
+            &capture[0], &capture[1], &capture[1]
+        )
+    });
+    fs::write(path, text.as_bytes())?;
+    let mut metadata = repo.metadata.clone();
+    metadata.template_version = TEMPLATE.into();
+    metadata.last_upgraded_by = VERSION.into();
+    config::write(&repo.root.join(".caur.yaml"), &metadata)?;
+    let settings: Repository = config::read(&repo.root.join("repository.yaml"))?;
+    settings.validate()?;
+    let docs = repo.root.join("docs");
+    match fs::symlink_metadata(&docs) {
+        Ok(metadata) if metadata.file_type().is_dir() => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&docs)?,
+        _ => bail!("docs must be a real directory"),
+    }
+    let path = docs.join("maintainers.md");
+    let previous = match fs::symlink_metadata(&path) {
+        Ok(_) => {
+            config::regular(&path)?;
+            fs::read_to_string(&path)?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    fs::write(path, maintenance_documentation(&previous))?;
+    regenerate(&repo.root, &settings)
 }
 
 fn apply_archive_migration(repo: &config::Managed, force: bool) -> Result<()> {
@@ -555,7 +736,9 @@ fn upgrade_prompt(
         "  • Keep existing build network policies unchanged."
     };
     let focused = matches!(current, "2.3.0" | "2.4.0" | "2.4.1" | "2.5.0" | "2.6.0");
-    let forced_replacement = if force && current == "2.7.0" {
+    let forced_replacement = if force && current == "2.8.0" {
+        "\nWARNING: --force bypasses supported-content checks.\n  • Replace customized automation, all three workflows and setup template; unsupported architecture instructions require whole-index replacement. Review the pull-request diff and reapply required customizations.\n"
+    } else if force && current == "2.7.0" {
         "\nWARNING: --force bypasses supported-content checks.\n  • Replace customized .caur/automation.py and, if its header or footer is unsupported, the entire index template; review the pull-request diff and reapply required customizations.\n"
     } else if force && current == "2.6.0" {
         "\nWARNING: --force bypasses supported-content checks.\n  • Replace customized .caur/automation.py and style templates, and the entire index template if its header or footer is unsupported; review the pull-request diff.\n"
@@ -566,10 +749,12 @@ fn upgrade_prompt(
     } else {
         ""
     };
-    let local_changes = if current == "2.7.0" {
-        format!("  • Update the catalog attribution and link to caur.merlos.org.\n  • Update automation's supported template versions and .caur.yaml; regenerate the site preview.\n  • {url_change}\n  • Preserve workflows, styles, package metadata, build policies and unrelated index edits.")
+    let local_changes = if current == "2.8.0" {
+        format!("  • Update automation, native build/publication workflows, setup template and architecture instructions.\n  • Update repository schema and template metadata; regenerate README, site and marked maintainer guidance.\n  • {url_change}\n  • Preserve styles, package metadata, build policies, handwritten notes and unrelated supported index edits.")
+    } else if current == "2.7.0" {
+        format!("  • Update the catalog attribution and link to caur.merlos.org.\n  • Update automation's supported template versions and .caur.yaml; regenerate the site preview.\n  • {url_change}\n  • Preserve styles, package metadata, build policies and unrelated supported index edits.")
     } else if current == "2.6.0" {
-        format!("  • Update managed automation, style templates and .caur.yaml; regenerate the site preview.\n  • {url_change}\n  • Preserve workflows, package metadata, build policies and the selected website style.")
+        format!("  • Update managed automation, style templates and .caur.yaml; regenerate the site preview.\n  • {url_change}\n  • Preserve package metadata, build policies and the selected website style.")
     } else if current == "2.5.0" {
         format!(
             "  • Update .caur/automation.py, all workflows, web templates and .caur.yaml.\n  • Add detailed maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory.\n  • Keep credentials, signing diagnostics and machine-readable output suppressed.\n  • {url_change}\n  • Preserve package metadata, build policies and the selected website style."
@@ -600,6 +785,11 @@ Pages URL
 
 Local changes
 {local_changes}
+  • Enable native x86_64 and aarch64 builds for supported packages; preserve existing x86_64 URLs.
+  • Upgrade repository.yaml to schema 3 and add aarch64; retain two versions per package architecture.
+  • Update all three workflows and setup.sh, and architecture instructions in the index template.
+  • Unsupported architecture instructions require whole-index replacement with reviewed --force.
+  • --force replaces customized automation, workflows and setup templates; reapply reviewed customizations.
   • Add the caur description and project link to the catalog footer.
   • Use the configured GitHub owner in the catalog heading and maintainer profile link.
 {forced_replacement}
@@ -677,7 +867,7 @@ pub fn upgrade(
         }
         let migration = config::Managed { config: config::read(&root.join("repository.yaml"))?, ..migration };
         crate::progress::action("Applying the migration and validating configuration/documentation...");
-        if migration.metadata.template_version == "2.7.0" {
+        if matches!(migration.metadata.template_version.as_str(), "2.7.0" | "2.8.0") {
             // Only the attribution migration is needed.
         } else if migration.metadata.template_version == "2.6.0" {
             apply_group_versions_migration(&migration)?;
@@ -714,10 +904,13 @@ pub fn upgrade(
             apply_archive_migration(&migration, force)?;
         }
         let attribution = config::Managed { config: config::read(&root.join("repository.yaml"))?, ..migration };
-        apply_attribution_migration(&attribution, force)?;
+        if original.metadata.template_version != "2.8.0" {
+            apply_attribution_migration(&attribution, force)?;
+        }
+        apply_architecture_migration(&attribution, force)?;
         let updated = config::Managed::load_at(root, false)?;
         check_generated(root, &updated.config)?;
-        let paths = if original.metadata.template_version == "2.7.0" {
+        let mut paths = if matches!(original.metadata.template_version.as_str(), "2.7.0" | "2.8.0") {
             let mut paths = [".caur/automation.py", ".caur.yaml", "templates/index.html.tmpl", "site/index.html"].map(String::from).to_vec();
             if repo.config.github.pages_url != original.config.github.pages_url {
                 paths.extend(["repository.yaml", "README.md", "site/setup.sh", "site/packages.json"].map(String::from));
@@ -741,9 +934,16 @@ pub fn upgrade(
                 "templates/styles", "site/index.html", "site/setup.sh", "site/style.css", "site/packages.json"]
                 .map(String::from).to_vec()
         };
+        paths.extend([".github/workflows/validate.yml", ".github/workflows/check-updates.yml",
+            ".github/workflows/publish.yml", "repository.yaml", "README.md",
+            "templates/setup.sh.tmpl", "site/setup.sh", "site/index.html", "site/style.css",
+             "site/packages.json", "docs/maintainers.md"].map(String::from));
+        paths.sort();
+        paths.dedup();
         let network = if semver::Version::parse(&original.metadata.template_version).is_ok_and(|v| v < semver::Version::new(2, 0, 0)) {
             "Template 2.0.0 enables networking by default, including existing packages. Review exposure and use schema 3 build.network for offline stages. check() follows build."
         } else { "Build network policies are unchanged." };
+        let network = format!("{network} Template 2.9.0 enables native x86_64/aarch64 builds, repository schema 3 and per-architecture signed databases and retention. Existing x86_64 consumer URLs remain unchanged; ARM64 uses the database-name-aarch64 section. All workflows and setup templates change; unsupported architecture markup with --force requires whole-index replacement.");
         request.finish(&format!("Upgrade caur template to {TEMPLATE}"), &paths,
              &format!("Migrations: {migration_id}. {network} Template 2.3.0 improves the catalog, 2.4.x preserves update artifacts and compatibility, and 2.5.0 isolates package update failures. Template 2.6.0 adds maximum-safe workflow logs, structured update-PR Markdown and a published-binary storage inventory while suppressing credentials and machine-readable output. Template 2.7.0 groups package versions and adds version-specific installation guidance. Template 2.8.0 adds an owner-based catalog heading and maintainer profile link, and the caur description and project link to the catalog footer. Existing package metadata and the selected website style are preserved.{} DNS and GitHub Pages settings are unchanged. No merge or deployment is automatic.", if force { " --force replaced customized managed automation/workflow/template content; review the diff and reapply required custom behavior." } else { "" }))
     })
@@ -852,7 +1052,7 @@ pub fn check_markers(root: &Path) -> Result<()> {
 }
 pub fn check_generated(root: &Path, config: &Repository) -> Result<()> {
     check_markers(root)?;
-    if config.schema_version == 2 {
+    if config.schema_version >= 2 {
         let styles = root.join("templates/styles");
         if !styles.is_dir() || fs::symlink_metadata(&styles)?.file_type().is_symlink() {
             bail!("{} must be a real managed directory", styles.display());
@@ -889,6 +1089,26 @@ pub fn replace_section(text: &str, section: &str) -> Result<String> {
     Ok(format!("{}\n{}\n{}", &text[..start], section, &text[end..]))
 }
 pub fn instructions(config: &Repository) -> String {
+    let text = legacy_instructions(config);
+    if config.schema_version < 3 {
+        return text;
+    }
+    let architectures = config.repository.architectures();
+    let introduction = format!("Supported Linux architectures: {}. ARM64 requires Arch Linux ARM; macOS is not supported. Choose only the section matching `uname -m`.", architectures.join(", "));
+    let sections = architectures.iter().map(|target| {
+        let database = if *target == "x86_64" { config.repository.database_name.clone() }
+            else { format!("{}-aarch64", config.repository.database_name) };
+        format!("{target}:\n\n```ini\n[{database}]\nSigLevel = Required DatabaseRequired\nServer = {}\n```", config.github.pages_url)
+    }).collect::<Vec<_>>().join("\n\n");
+    let old = format!(
+        "```ini\n[{}]\nSigLevel = Required DatabaseRequired\nServer = {}\n```",
+        config.repository.database_name, config.github.pages_url
+    );
+    text.replacen("Only x86_64 is supported.", &introduction, 1)
+        .replacen(&old, &sections, 1)
+}
+
+fn legacy_instructions(config: &Repository) -> String {
     format!("Only x86_64 is supported. Obtain the expected full fingerprint through a separate maintainer-controlled channel. The download URL alone does not prove authenticity.\n\nExpected fingerprint: `{fingerprint}`\n\n```bash\ncurl --fail --silent --show-error --location \\\n  --output /tmp/repository-signing-key.asc \\\n  {url}/repository-signing-key.asc\ngpg --show-keys --with-fingerprint /tmp/repository-signing-key.asc\n```\n\n**STOP: manually compare the entire fingerprint with the independently obtained fingerprint. Do not continue if it differs.**\n\n```bash\nsudo pacman-key --add /tmp/repository-signing-key.asc\nsudo pacman-key --finger '{fingerprint}'\n```\n\n**Manually compare the full fingerprint again before locally trusting it.**\n\n```bash\nsudo pacman-key --lsign-key '{fingerprint}'\nrm /tmp/repository-signing-key.asc\n```\n\nAdd to `/etc/pacman.conf`:\n\n```ini\n[{database}]\nSigLevel = Required DatabaseRequired\nServer = {url}\n```\n\n```bash\nsudo pacman -Syy\nsudo pacman -S <package-name>\n```\n\nAfter this setup, `yay` and `paru` use the same binary repository through pacman. Never disable signature verification.\n",
         fingerprint = config.signing.fingerprint, url = config.github.pages_url, database = config.repository.database_name)
 }
@@ -941,9 +1161,13 @@ pub fn regenerate(root: &Path, config: &Repository) -> Result<()> {
         )
         .replace("{{binary_inventory}}", "<details class=\"binary-inventory\"><summary>Browse published binaries — 0 binaries, 0 B</summary><p>No package binaries are currently stored.</p></details>");
     fs::write(root.join("site/index.html"), site)?;
-    if config.schema_version == 2 {
+    if config.schema_version >= 2 {
         let setup = fs::read_to_string(root.join("templates/setup.sh.tmpl"))?
             .replace("{{database}}", &config.repository.database_name)
+            .replace(
+                "{{architectures}}",
+                &config.repository.architectures().join(" "),
+            )
             .replace("{{pages_url}}", &config.github.pages_url)
             .replace("{{fingerprint}}", &config.signing.fingerprint);
         fs::write(root.join("site/setup.sh"), setup)?;

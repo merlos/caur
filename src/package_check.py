@@ -17,6 +17,8 @@ def load_automation(path):
 def check(automation, directory, build):
     text = automation.inspect(directory)
     info = automation.srcinfo(text)
+    if automation.TARGET not in info["architectures"] and "any" not in info["architectures"]:
+        automation.fail(f"package does not support native check target {automation.TARGET}")
     automation.subset(automation.regular(directory / "PKGBUILD").read_text(), info)
     # directory is private CLI staging, not the caller's source tree.
     (directory / ".SRCINFO").write_text(text)

@@ -261,7 +261,7 @@ package() {{
             self.assertEqual(metadata["name"], "caur-fixture")
             self.assertEqual(metadata["version"], "1.0-1")
             self.assertEqual(metadata["architecture"], "any" if arches == ["any"] else "x86_64")
-            config = {"repository": {"database_name": "fixture"}}
+            config = {"repository": {"database_name": "fixture", "architecture": "x86_64"}}
             a.database(config, output)
             self.assertTrue((output / "fixture.db").is_file())
             self.assertFalse((output / "fixture.db").is_symlink())

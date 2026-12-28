@@ -33,10 +33,12 @@ They support a narrow single-source recipe; adapt to actual project evidence.
 - Exactly one literal pkgver and one literal numeric pkgrel (normally 1).
   pkgver has no whitespace, control characters, slash, hyphen, or colon.
 - No epoch, pkgver() function, computed name/version/release, or VCS sources.
-- Include x86_64 or declare any only for architecture-independent contents.
-  Preserve truthful multi-architecture lists; caur builds x86_64-compatible
-  artifacts and installs generic plus _x86_64 dependencies only.
-- Standard source and/or source_x86_64 arrays. Every remote entry directly uses
+- Include x86_64 and/or aarch64, or declare any only for architecture-independent
+  contents. Preserve truthful multi-architecture lists; template 2.9.0 builds
+  configured supported targets natively, selecting generic plus that target's
+  dependencies. ARM64 targets Arch Linux ARM, not macOS; do not use native CPU
+  tuning that excludes supported Raspberry Pi/Apple Silicon Linux consumers.
+- Standard source, source_x86_64 and/or source_aarch64 arrays. Every remote entry directly uses
   $pkgver or ${pkgver}; no command substitution or backticks in source arrays.
 - Matching source/checksum arrays with verified checksums. Never use SKIP,
   disable integrity checks, or fabricate a digest. Preserve additional upstream

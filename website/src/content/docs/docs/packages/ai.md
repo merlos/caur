@@ -37,10 +37,12 @@ Requirements:
    pkgver, and one literal numeric pkgrel. If pkgbase is present it
    must match pkgname. No split packages, epoch, dynamic pkgver(),
    computed name/version/release, or VCS sources.
-2. Include x86_64 or use any only for architecture-independent files.
+2. Include x86_64 and/or aarch64, or use any only for architecture-independent files.
    Preserve accurate multi-architecture declarations. Do not relabel
    an unsupported binary to get past validation.
-3. Use standard source/source_x86_64 arrays and matching checksum
+   Template 2.9.0 builds configured supported targets natively. ARM64
+   means Arch Linux ARM, not macOS; use portable CPU settings.
+3. Use standard source/source_x86_64/source_aarch64 arrays and matching checksum
    arrays. Every remote source URL must directly include $pkgver
    or ${pkgver}. No command substitution or backticks in sources.
    No SKIP checksums or disabled verification.

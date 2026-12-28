@@ -34,8 +34,10 @@ class PrValidation(unittest.TestCase):
         for file in ("PKGBUILD", ".SRCINFO", "package.yaml", "src/fix.patch"):
             selected, _ = self.plan([f"packages/one/{file}"], packages)
             self.assertEqual([p["name"] for p in selected], ["one"])
-        selected, _ = self.plan(["README.md", "repository.yaml"], packages)
+        selected, _ = self.plan(["README.md"], packages)
         self.assertEqual(selected, [])
+        selected, _ = self.plan(["repository.yaml"], packages)
+        self.assertEqual(selected, packages)
 
     def test_disable_purge_never_builds_and_preserves_other_packages(self):
         old = {"one": {"name": "one", "enabled": True}, "two": {"name": "two", "enabled": True}}
@@ -68,9 +70,9 @@ class PrValidation(unittest.TestCase):
             self.plan(["packages/one/package.yaml"], [], {"one": {"name": "one", "enabled": True}})
 
     def test_pr_check_uses_no_build_for_removal_and_builds_each_selected_once(self):
-        config = {}
+        config = {"repository": {"architecture": "x86_64"}}
         packages = [{"name": "one", "enabled": False, "purge": True},
-                    {"name": "two", "enabled": True}]
+                     {"name": "two", "enabled": True, "_info": {"architectures": ["x86_64"]}}]
         with tempfile.TemporaryDirectory() as temp:
             readme = Path(temp) / "README.md"
             readme.write_text(f"{a.START}\n- `two` — [source]\n{a.END}")

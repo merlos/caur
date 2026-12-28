@@ -13,15 +13,17 @@ If the project does not have a suitable recipe yet, first
 ## 1. Check that the source is supported
 
 Use a **public GitHub repository supplying a PKGBUILD in its checkout or an
-Arch source-release archive**. Version 1 supports
-one output package for x86_64 (or an architecture-independent package usable
-there), a literal `pkgver`, a literal numeric `pkgrel`, and standard source and
+Arch source-release archive**. caur supports
+one output package for a configured `x86_64` or `aarch64` target (or `arch=any`),
+a literal `pkgver`, a literal numeric `pkgrel`, and standard source and
 checksum arrays.
 
 Multi-architecture definitions such as `arch=('x86_64' 'aarch64')` are accepted
-without rewriting their architecture list. caur builds and publishes only the
-x86_64-compatible artifact and selects generic plus `_x86_64` dependencies.
-Definitions supporting neither `x86_64` nor `any` are rejected.
+without rewriting their architecture list. Template 2.9.0 builds each configured
+supported target natively and selects generic plus that target's dependencies.
+ARM-only packages are accepted when aarch64 is enabled. Unsupported targets are
+skipped; packages supporting none of the configured targets are rejected.
+Earlier templates remain x86_64-only until a reviewed upgrade is merged.
 
 Split packages, VCS versions, epochs, `pkgver()` functions, computed version
 assignments, and ambiguous definitions are unsupported. Automatic updates

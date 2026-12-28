@@ -17,6 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
+| 2.9.0 | 2026-12-27 | `arm64-builds-2.9.0` | Adds native aarch64 builds, repository schema 3, architecture-specific signed databases and retention. | Not tagged yet |
 | 2.8.0 | 2026-12-25 | `catalog-attribution-2.8.0` | Adds an owner-based catalog header/profile link and a linked caur description to the footer. | `v0.6.0` |
 | 2.7.0 | 2026-12-22 | `group-package-versions-2.7.0` | Groups retained versions per package and adds version-specific installation guidance. | `v0.5.0` |
 | 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.4.0` |
@@ -29,6 +30,32 @@ authoritative requirements and exact accepted migration baselines remain in
 | 2.0.0 | 2026-12-05 | `build-network-2.0.0` | Makes build networking available by default and adds schema-3 stage controls. | `v0.1.0` |
 | 1.1.0 | 2026-12-04 | `archive-assets-1.1.0` | Adds source-release archive onboarding and maintenance. | `v0.1.0` |
 | 1.0.0 | 2026-11-30 | Initial scaffold | Establishes the original managed repository layout and checkout-package support. | Before the first tagged CLI release |
+
+### 2.9.0 — Native ARM64 builds
+
+New repositories enable x86_64 and aarch64. Each package builds only for its
+declared supported targets; `arch=any` has one producer and is shared by both
+databases. ARM uses native `ubuntu-24.04-arm` runners and a digest-pinned
+third-party Arch Linux ARM container. Existing x86_64 URLs stay unchanged; ARM
+uses the `<database>-aarch64` pacman section with the same root Server.
+
+Repository schema 3 adds `additional_architectures`. Manifest schema 2 records
+the target list; restoration still accepts the old x86_64 manifest. Retention,
+missing-build detection and idempotence distinguish package architectures.
+Required `validate` aggregates native checks, and deployment waits for native
+credential-free consumer verification. Update preparation has one native producer
+per package; a secret-free collector combines validated plans before PR creation.
+
+Migration accepts exact 2.8.0 automation and branch-rendered workflows, plus
+known setup and index architecture notices. It preserves unrelated index edits,
+styles, package metadata, configuration comments and x86_64 consumer settings.
+Customized targeted files require reviewed `--force`; unsupported architecture
+markup requires disclosed whole-index replacement. Older supported migration
+paths append this step, preserving their historical gates. Previously preserved
+2.6.0/2.7.0 workflow customizations now require reconciliation or reviewed force
+because all workflows change. No merge, deployment or hosting change is automatic.
+Native ARM builds and real target-hardware installation remain separate acceptance
+checks; x86_64 tests do not establish them.
 
 ### 2.8.0 — Catalog attribution
 

@@ -189,7 +189,8 @@ class IsolatedHelper(unittest.TestCase):
             (directory / "PKGBUILD").write_text(RECIPE)
             automation = mock.MagicMock()
             automation.inspect.return_value = INFO
-            automation.srcinfo.return_value = {"name": "fixture"}
+            automation.TARGET = "x86_64"
+            automation.srcinfo.return_value = {"name": "fixture", "architectures": ["x86_64"]}
             automation.regular.side_effect = lambda path: path
             for build in (False, True):
                 result = helper.check(automation, directory, build)

@@ -78,7 +78,9 @@ signature verification fails; never bypass it.
   publication outcome. Do not bypass verification.
 - **Package not found:** confirm the package has actually been published,
   the database name and URL match, and the package is not purged.
-- **Unsupported machine:** version 1 supports Arch Linux x86_64 only.
+- **Unsupported machine:** template 2.9.0 supports enabled x86_64 and aarch64
+  Linux targets. ARM64 needs compatible Arch Linux ARM, not macOS. Use the
+  catalog's architecture-specific pacman section; earlier templates are x86_64-only.
 
 Test consumer installation on a separate disposable Arch environment. A local
 catalog or a successful build is not proof of live public installation.

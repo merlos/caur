@@ -43,7 +43,7 @@ bash caur-setup.sh</code></pre>
 <li><strong>Unknown key:</strong> download the public key and independently compare its full fingerprint before importing and locally signing it.</li>
 <li><strong>Invalid signature:</strong> stop installation, refresh the public key through a verified maintainer channel, and contact the maintainer. Never disable signature checks.</li>
 <li><strong>Refresh failure:</strong> check the HTTPS server URL, network access, and Pages deployment status. Retry <code>sudo pacman -Syy</code> after resolving the error.</li>
-<li><strong>Unsupported architecture:</strong> only x86_64 systems are supported; packages marked any are usable within that repository.</li>
+<li><strong>Architecture:</strong> use the repository section matching your Linux system (x86_64 or aarch64, when enabled). ARM64 requires Arch Linux ARM, not macOS. Packages marked any are architecture-independent; other packages are available only for their declared targets.</li>
 </ul></section>
 </main>
 <footer><section class="identity" aria-labelledby="identity"><h2 id="identity">Repository identity</h2>

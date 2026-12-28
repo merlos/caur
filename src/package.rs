@@ -60,9 +60,9 @@ impl SrcInfo {
         }
         if !architectures
             .iter()
-            .any(|arch| arch == "any" || arch == "x86_64")
+            .any(|arch| matches!(arch.as_str(), "any" | "x86_64" | "aarch64"))
         {
-            bail!("package must support x86_64 or declare arch=any");
+            bail!("package must support x86_64, aarch64 or declare arch=any");
         }
         let licenses = fields.get("license").context("missing license")?.clone();
         if licenses.iter().any(String::is_empty) {
@@ -95,7 +95,9 @@ impl SrcInfo {
             Regex::new(r"^[a-z0-9][a-z0-9@._+\-]*(?:[<>=]+[^\s]+)?(?:: .+)?$")?;
         for (key, values) in &fields {
             if matches!(
-                key.strip_suffix("_x86_64").unwrap_or(key.as_str()),
+                key.strip_suffix("_x86_64")
+                    .or_else(|| key.strip_suffix("_aarch64"))
+                    .unwrap_or(key.as_str()),
                 "depends" | "makedepends" | "checkdepends" | "optdepends"
             ) {
                 for value in values {
@@ -124,6 +126,21 @@ pub fn validate_version(version: &str) -> Result<()> {
     }
     Ok(())
 }
+pub fn validate_targets(info: &SrcInfo, repository: &config::Repository) -> Result<()> {
+    if !info.architectures.iter().any(|arch| {
+        arch == "any"
+            || repository
+                .repository
+                .architectures()
+                .contains(&arch.as_str())
+    }) {
+        bail!(
+            "{} supports none of the configured repository architectures",
+            info.name
+        );
+    }
+    Ok(())
+}
 pub fn validate_pkgbuild(text: &str, info: &SrcInfo) -> Result<()> {
     for field in ["pkgver", "pkgrel", "pkgname"] {
         let all = Regex::new(&format!(r"(?m)^\s*{}\s*=", field))?;
@@ -147,7 +164,7 @@ pub fn validate_pkgbuild(text: &str, info: &SrcInfo) -> Result<()> {
     {
         bail!("epoch and dynamic pkgver() are unsupported");
     }
-    let sources = Regex::new(r"(?ms)^\s*source(?:_x86_64)?\s*=\s*\((.*?)\)")?;
+    let sources = Regex::new(r"(?ms)^\s*source(?:_x86_64|_aarch64)?\s*=\s*\((.*?)\)")?;
     let arrays: Vec<_> = sources.captures_iter(text).collect();
     if arrays.is_empty() {
         bail!("standard literal source arrays are required");
@@ -326,6 +343,7 @@ pub fn add(
         .as_str()
         .context("inspection returned no .SRCINFO")?;
     let metadata = SrcInfo::parse(srcinfo)?;
+    validate_targets(&metadata, &repo.config)?;
     validate_pkgbuild(&fs::read_to_string(staging.join("PKGBUILD"))?, &metadata)?;
     if repo.packages.iter().any(|p| p.name == metadata.name) {
         bail!("package {} is already tracked", metadata.name);
@@ -619,6 +637,7 @@ pub fn check(
         ],
         &[
             "Source checkout unchanged. No commit, push, PR, signing, or publication.",
+            "Source and build checks cover the native Linux target, not every declared architecture.",
             "Version-dependent source structure checked; future releases and upstream recipe changes are not guaranteed.",
         ],
         if build { &[] } else { &["Run again with --build to verify a clean isolated build."] },
@@ -665,6 +684,7 @@ fn add_archive(
             | "2.6.0"
             | "2.7.0"
             | "2.8.0"
+            | "2.9.0"
     ) {
         bail!("release-archive imports require template 1.1.0 or newer; run caur upgrade and review/merge its PR first");
     }
@@ -706,6 +726,7 @@ fn add_archive(
     let definition = &discovery.definitions[index];
     let directory = archive_directory(&destination, &definition.directory)?;
     let metadata = SrcInfo::parse(&definition.srcinfo)?;
+    validate_targets(&metadata, &repo.config)?;
     validate_pkgbuild(&fs::read_to_string(directory.join("PKGBUILD"))?, &metadata)?;
     if repo.packages.iter().any(|p| p.name == metadata.name) {
         bail!("package {} is already tracked", metadata.name);
@@ -895,6 +916,7 @@ mod tests {
     fn accepts_multi_arch_definitions_without_rewriting_architectures() {
         for arches in [
             vec!["x86_64"],
+            vec!["aarch64"],
             vec!["any"],
             vec!["x86_64", "aarch64"],
             vec!["aarch64", "armv7h", "x86_64"],
@@ -904,7 +926,6 @@ mod tests {
         }
         for arches in [
             vec![],
-            vec!["aarch64"],
             vec!["i686", "armv7h"],
             vec!["x86_64", "bad arch"],
             vec!["x86_64", "../aarch64"],
@@ -918,6 +939,17 @@ mod tests {
         let text = metadata(&["x86_64", "aarch64"]);
         assert!(SrcInfo::parse(&format!("{text}depends_x86_64 = openssl>=3\n")).is_ok());
         assert!(SrcInfo::parse(&format!("{text}depends_x86_64 = bad dependency\n")).is_err());
+        assert!(SrcInfo::parse(&format!("{text}depends_aarch64 = bad dependency\n")).is_err());
+    }
+    #[test]
+    fn validates_arm_sources_and_configured_targets() {
+        let info = SrcInfo::parse(&metadata(&["aarch64"])).unwrap();
+        let text = "pkgname=example\npkgver=1.2\npkgrel=1\nsource_aarch64=(\"https://example.org/$pkgver.tar.gz\")\n";
+        validate_pkgbuild(text, &info).unwrap();
+        let mut repository = config::Repository::new("owner", "repo", &"A".repeat(40));
+        validate_targets(&info, &repository).unwrap();
+        repository.repository.additional_architectures = None;
+        assert!(validate_targets(&info, &repository).is_err());
     }
     fn info() -> SrcInfo {
         SrcInfo {

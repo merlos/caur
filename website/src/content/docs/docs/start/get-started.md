@@ -7,7 +7,7 @@ caur is a command-line tool that builds Arch Linux packages and publishes them
 to a signed pacman repository on GitHub Pages. This guide takes you from
 installing caur to publishing your first package.
 
-You need **Arch Linux x86_64**, a GitHub account that can create public
+You need **Arch Linux x86_64 or compatible Arch Linux ARM aarch64**, a GitHub account that can create public
 repositories, and a reviewed `PKGBUILD` in a public GitHub repository or supported
 Arch source-release archive.
 

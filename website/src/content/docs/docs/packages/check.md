@@ -20,6 +20,10 @@ It finds a recipe, generates metadata in a disposable Arch container, validates
 the supported subset, and verifies declared source bytes and checksums.
 `--build` additionally performs a clean isolated build and checks the binary's
 metadata. Without it, success does **not** mean the package builds.
+Checks use the host's native `x86_64` or `aarch64` Linux architecture. Run ARM
+checks on compatible Arch Linux ARM with Docker; cross-compilation and automatic
+QEMU/binfmt setup are not supported. A recipe supporting only another target
+fails explicitly. Success on one target is not proof it builds on the other.
 
 If several definitions exist, select explicitly:
 
