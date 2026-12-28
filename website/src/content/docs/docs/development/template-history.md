@@ -17,7 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
-| 2.9.0 | 2026-12-27 | `arm64-builds-2.9.0` | Adds native aarch64 builds, repository schema 3, architecture-specific signed databases and retention. | Not tagged yet |
+| 2.9.0 | 2026-12-27 | `arm64-builds-2.9.0` | Adds native aarch64 builds, repository schema 3, architecture-specific signed databases and retention. | `v0.7.0` |
 | 2.8.0 | 2026-12-25 | `catalog-attribution-2.8.0` | Adds an owner-based catalog header/profile link and a linked caur description to the footer. | `v0.6.0` |
 | 2.7.0 | 2026-12-22 | `group-package-versions-2.7.0` | Groups retained versions per package and adds version-specific installation guidance. | `v0.5.0` |
 | 2.6.0 | 2026-12-20 | `workflow-logs-and-readable-prs-2.6.0` | Adds maximum-safe workflow logs, structured PR descriptions, and a published-binary storage inventory. | `v0.4.0` |
@@ -32,6 +32,9 @@ authoritative requirements and exact accepted migration baselines remain in
 | 1.0.0 | 2026-11-30 | Initial scaffold | Establishes the original managed repository layout and checkout-package support. | Before the first tagged CLI release |
 
 ### 2.9.0 — Native ARM64 builds
+
+Introduced by [`9731abf`](https://github.com/merlos/caur/commit/9731abf).
+This template and the catalog stylesheet fixes below ship with CLI `v0.7.0`.
 
 New repositories enable x86_64 and aarch64. Each package builds only for its
 declared supported targets; `arch=any` has one producer and is shared by both
