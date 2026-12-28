@@ -59,9 +59,13 @@ repository:
 Each package builds only for targets in its truthful `arch` list. An ARM-only
 repository can use `architecture: aarch64` and omit `additional_architectures`.
 `arch=any` has a single producer and is shared between target databases.
-The native ARM runner uses a digest-pinned third-party
-`ghcr.io/fwcd/archlinux` Arch Linux ARM image, not an official Arch Linux image.
+The native ARM runner uses the digest-pinned `base-devel` image from
+`ghcr.io/merlos/archlinuxarm`, built from a signature-verified upstream rootfs.
+The [images are project-maintained](https://github.com/merlos/arch-docker-images),
+not Docker Official Images or upstream-maintained containers.
 No QEMU/binfmt or host cross-compilation setup is installed.
+Existing template 2.9.0 repositories need a reviewed manual backport of the image
+reference in `.caur/automation.py`; rebuilding the CLI alone does not update it.
 
 Existing repositories need a reviewed `caur upgrade` PR. It adds ARM64, updates
 all three workflows and setup instructions, and preserves existing x86_64 URLs.

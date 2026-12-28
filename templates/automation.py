@@ -32,7 +32,7 @@ import yaml
 
 TARGET = os.environ.get("CAUR_TARGET_ARCH", os.uname().machine)
 IMAGES = {"x86_64": "archlinux:base",
-          "aarch64": "ghcr.io/fwcd/archlinux@sha256:0a5158a55c5b702976e7fb3fe3c593b11156fe1f1fab1059ae5224042419a98b"}
+          "aarch64": "ghcr.io/merlos/archlinuxarm@sha256:9b1ca61fff766d10753c6733deea77f937cb082c5de1120dfd76756be7fdecc6"}
 IMAGE = os.environ.get("CAUR_ARCH_IMAGE", IMAGES.get(TARGET, ""))
 WORK = Path(".caur-work")
 START = "<!-- caur:generated:start -->"

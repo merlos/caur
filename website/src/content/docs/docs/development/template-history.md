@@ -33,6 +33,15 @@ authoritative requirements and exact accepted migration baselines remain in
 
 ### 2.9.0 — Native ARM64 builds
 
+The current ARM builder uses the digest-pinned `base-devel` image from
+[`merlos/arch-docker-images`](https://github.com/merlos/arch-docker-images) at
+`ghcr.io/merlos/archlinuxarm`, replacing the original third-party image.
+The upstream rootfs is signature-verified; published images have signatures and
+provenance and passed native image smoke tests. This compatibility correction
+retains template 2.9.0 and all migration gates. Existing repositories need a
+reviewed manual image-reference backport in `.caur/automation.py`; the local CLI
+must be rebuilt to embed the change. Full caur native ARM acceptance remains separate.
+
 Introduced by [`9731abf`](https://github.com/merlos/caur/commit/9731abf).
 This template and the catalog stylesheet fixes below ship with CLI `v0.7.0`.
 
