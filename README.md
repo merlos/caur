@@ -253,10 +253,14 @@ The following acceptance work remains incomplete or environment-dependent:
   checks do not establish them. Existing repositories need the reviewed upgrade
   PR; updating this CLI does not publish ARM binaries or change a live catalog.
 - CLI 0.7.1 initializes the ARM container's pacman keyring before and after its
-  system upgrade without weakening signatures. The reported post-upgrade GPGME
-  failure still needs a native ARM CI rerun to confirm the repair. Template 2.9.0
+  system upgrade without weakening signatures. Native ARM PR #21 confirmed that
+  initialization alone did not repair post-upgrade dependency verification.
+  CLI 0.7.2 also stops container-local GnuPG daemons before initialization;
+  this candidate correction still needs a native ARM dependency-installation rerun.
+  Rejected SHA-1 key certifications in that log remain a separate diagnostic clue,
+  not permission to weaken cryptographic policy. Template 2.9.0
   is unchanged: already-upgraded repositories need a reviewed automation backport;
-  unmerged upgrade PRs can be closed and regenerated with the rebuilt 0.7.1 CLI.
+  unmerged upgrade PRs can be closed and regenerated with the rebuilt 0.7.2 CLI.
 - Live GitHub repository creation, PAT permissions, protected environments,
   automatic PR creation, migration PRs, and Pages rollback need authorized
   end-to-end verification.

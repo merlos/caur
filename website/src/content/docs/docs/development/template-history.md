@@ -110,9 +110,23 @@ native ARM CI. Updating the local CLI alone does not change stored automation,
 and `caur upgrade` on 2.9.0 remains a no-op. An unmerged older-template upgrade PR
 can be closed and regenerated with the rebuilt CLI 0.7.1.
 
-Isolated tests cover call ordering, hidden GPG diagnostics, unchanged x86_64 setup
-and cleanup on failures. A native ARM rerun is still required to confirm that
-this repairs the reported post-upgrade GPGME error.
+#### CLI 0.7.2 — ARM container GnuPG daemon restart (same template)
+
+Native ARM [PR #21](https://github.com/merlos/caur-repo/pull/21) confirmed both
+initialization steps succeeded, but dependency verification still failed after
+the system upgrade. The log reports an older running `gpg-agent` and rejected
+SHA-1 key certifications; neither establishes the sole cause.
+
+CLI 0.7.2 stops GnuPG daemons with an explicit
+`/etc/pacman.d/gnupg` homedir inside the disposable container before each
+initialization. Stop, init and populate are ordered and fail closed; diagnostics
+remain hidden and no weak-signature exception is added. Template **2.9.0** and
+historical migration gates remain unchanged. Existing repositories or pending
+upgrade PRs need a reviewed backport of the updated helper.
+
+Isolated tests cover shell short-circuiting with fake tools, call ordering, hidden
+GPG diagnostics, unchanged x86_64 setup and cleanup on failures. A native ARM
+dependency-installation rerun is still required to verify the candidate correction.
 
 ### 2.8.0 — Catalog attribution
 

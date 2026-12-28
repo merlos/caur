@@ -939,6 +939,19 @@ upgrades may be closed and regenerated with the rebuilt 0.7.1 CLI.
 Mocked ordering/failure tests do not establish that the reported post-upgrade
 GPGME failure is repaired; a native ARM CI rerun remains required.
 
+The native ARM run for `merlos/caur-repo` PR #21 confirmed both 0.7.1 keyring
+steps succeeded, but dependency installation still failed after the system upgrade.
+Its logs report an older running `gpg-agent` and rejected SHA-1 key certifications;
+neither proves the sole cause of the GPGME failure. Before each ARM keyring
+initialization, stop GnuPG daemons with
+`gpgconf --homedir /etc/pacman.d/gnupg --kill all` inside the disposable container,
+then initialize and populate trust. A daemon-stop failure must prevent subsequent
+setup and recipe execution and still clean up the container. Keep diagnostics
+suppressed and signature/cryptographic policy unchanged; do not enable weak
+certifications. CLI 0.7.2 ships this same-template correction, retaining 2.9.0 and all historical
+migration gates, requires a reviewed stored-automation backport, and remains
+unverified until native ARM dependency installation succeeds.
+
 Build artifacts are combined only after all jobs succeed; architecture-independent
 archives have a single producer. Missing-build detection and idempotence use
 name/version/architecture, not name/version alone. Retention is per

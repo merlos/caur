@@ -503,10 +503,13 @@ def builder_identity_setup(uid, gid):
 
 def initialize_arm_keyring(container):
     # The ARM image removes its local certification private key before shipping.
-    # Restore it without a tty, and repopulate distribution trust after upgrades.
+    # Stop keyring daemons first: a system upgrade replaces GnuPG binaries but
+    # leaves the previous gpg-agent running. Scope this to the disposable keyring.
+    # Restore trust without a tty; never relax signature or cryptographic policy.
     # GPG diagnostics stay hidden even when Docker verbose logging is enabled.
     progress("Initializing the isolated Arch Linux ARM package keyring...")
     run(["docker", "exec", container, "bash", "-euc",
+         "gpgconf --homedir /etc/pacman.d/gnupg --kill all && "
          "pacman-key --init && pacman-key --populate archlinuxarm"], secret=True)
 
 
