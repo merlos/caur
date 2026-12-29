@@ -49,6 +49,15 @@ Older supported migrations append this step without broadening historical gates.
 No schemas change. Use `caur upgrade` and review the PR; updating the local CLI
 alone does not change a live catalog.
 
+The clean-build makepkg configuration now explicitly sets
+`PKGEXT='.pkg.tar.zst'` after sourcing the distribution configuration. Arch Linux
+ARM defaults to `.pkg.tar.xz`, which previously left caur's `.zst` artifact
+discovery empty after a successful build. This compatibility fix preserves the
+existing artifact format, template 2.10.0, schemas, and historical migration
+gates; it adds no migration. Existing managed repositories (including 2.9.0)
+need a reviewed manual `.caur/automation.py` backport and a CI rerun. Rebuild the
+CLI to embed the fix; synthetic configuration tests are not native ARM acceptance.
+
 ### 2.9.0 — Native ARM64 builds
 
 The current ARM builder uses the digest-pinned `base-devel` image from

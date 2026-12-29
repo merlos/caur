@@ -895,6 +895,8 @@ with socket.socket(socket.AF_UNIX) as server:
 
 NETWORK_CONFIG = r'''
 source /etc/makepkg.conf
+# Keep caur's artifact format independent of the distribution default (ARM uses xz).
+PKGEXT='.pkg.tar.zst'
 # Keep makepkg's own error traps, logging and working-directory behavior.
 declare -F run_function_safe >/dev/null || {
     echo "caur: unsupported makepkg stage API" >&2

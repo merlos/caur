@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +17,20 @@ spec.loader.exec_module(a)
 
 
 class BuildNetwork(unittest.TestCase):
+    def test_build_config_overrides_distribution_package_extension(self):
+        # Source only synthetic configuration; never execute a host recipe.
+        for extension in (".pkg.tar.xz", ".pkg.tar.zst"):
+            with self.subTest(extension=extension), tempfile.TemporaryDirectory() as temp:
+                config = Path(temp) / "makepkg.conf"
+                config.write_text(f"PKGEXT='{extension}'\nCARCH=aarch64\n")
+                script = ("run_function_safe() { :; }\n" +
+                          a.NETWORK_CONFIG.replace("source /etc/makepkg.conf",
+                                                   'source "$1"') +
+                          '\nprintf "%s\\n%s\\n" "$PKGEXT" "$CARCH"\n')
+                result = subprocess.run(["bash", "-euc", script, "test", str(config)],
+                                        check=True, capture_output=True, text=True)
+                self.assertEqual(result.stdout, ".pkg.tar.zst\naarch64\n")
+
     def test_defaults_boolean_and_partial_stages(self):
         for entry in ({}, {"build": {}}, {"build": {"network": True}},
                       {"build": {"network": {}}}):

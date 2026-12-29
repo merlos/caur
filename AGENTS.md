@@ -233,6 +233,12 @@ Do not create duplicate `agents.md` or `specs.md` files.
   changes with that toolchain.
 - Rust embeds files from `templates/` at compile time; rebuild the CLI after
   modifying templates or Python automation.
+- Clean-build `NETWORK_CONFIG` explicitly sets `PKGEXT='.pkg.tar.zst'` after
+  sourcing distribution makepkg settings, including ARM's `.xz` default.
+  Preserve the existing artifact format and historical migration gates; this
+  same-template fix requires a reviewed stored-automation backport for existing
+  repositories. `tests/test_build_network.py` checks only synthetic configuration,
+  not host recipes or native ARM acceptance.
 - Upgrade confirmation must be a scannable summary with template versions,
   current/proposed Pages URLs, separate local and Git/GitHub effects, and explicit
   no-merge/no-deployment/no-DNS-setting-change statements. Describe unchanged

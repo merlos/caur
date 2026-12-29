@@ -902,6 +902,15 @@ and suggest an explicit setting for offline failures without automatic retry.
 Artifacts returned from an isolated build must be validated as regular files;
 host-side publication must not follow build-created symbolic links.
 
+The root-owned clean-build makepkg configuration explicitly sets
+`PKGEXT='.pkg.tar.zst'` after sourcing the distribution configuration, preserving
+caur's existing artifact format on both targets even when Arch Linux ARM defaults
+to `.pkg.tar.xz`. This compatibility fix retains template 2.10.0 and all schemas
+and historical migration gates; no new migration is introduced. Existing managed
+repositories, including 2.9.0, need a reviewed stored `.caur/automation.py`
+backport; updating the local CLI alone does not repair existing workflows.
+Synthetic configuration tests do not establish native ARM build acceptance.
+
 Arch build containers do not use Docker's injected `--init` helper. The rolling
 `archlinux:base` image can gain a repository package that owns the helper's
 `/usr/bin/docker-init` path, and a full system upgrade must not fail with that

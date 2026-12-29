@@ -256,7 +256,10 @@ The following acceptance work remains incomplete or environment-dependent:
   system upgrade without weakening signatures. Native ARM PR #21 confirmed that
   initialization alone did not repair post-upgrade dependency verification.
   CLI 0.7.2 also stops container-local GnuPG daemons before initialization;
-  this candidate correction still needs a native ARM dependency-installation rerun.
+  PR #23 subsequently passed ARM dependency installation and compilation, but
+  artifact validation failed because ARM defaults to `.pkg.tar.xz`.
+  The clean-build configuration now explicitly selects `.pkg.tar.zst`; its
+  synthetic regression passes do not replace a native ARM CI rerun.
   Rejected SHA-1 key certifications in that log remain a separate diagnostic clue,
   not permission to weaken cryptographic policy. Template 2.9.0
   is unchanged: already-upgraded repositories need a reviewed automation backport;
