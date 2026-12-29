@@ -387,7 +387,8 @@ class Publication(unittest.TestCase):
         self.assertEqual(html_template.count('<link rel="stylesheet" href="style.css">'), 1)
         self.assertEqual(html_template.lower().count("<script>"), 1)
         self.assertNotIn("src=", html_template.lower().split("<script>", 1)[1])
-        self.assertIn("curl --fail --silent --show-error --location {{pages_url}}/setup.sh | bash", html_template)
+        self.assertIn("curl -fsSL {{pages_url}}/setup.sh | bash", html_template)
+        self.assertIn("curl -fsSL -o caur-setup.sh {{pages_url}}/setup.sh", html_template)
         self.assertLess(html_template.index("Warning:"), html_template.index("| bash"))
         self.assertIn('role="tablist"', html_template)
         self.assertIn('aria-selected="true" aria-controls="quick-setup"', html_template)
@@ -420,6 +421,33 @@ class Publication(unittest.TestCase):
                     self.assertEqual(a.selected_style(config), path.read_text())
                 finally:
                     os.chdir(previous)
+
+    def test_short_setup_commands_render_for_all_styles(self):
+        config = {"schema_version": 2, "github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},
+                  "repository": {"database_name": "repo", "architecture": "x86_64"},
+                  "signing": {"fingerprint": "A" * 40}, "website": {"style": "modern"}}
+        root = Path(__file__).parents[1]
+        previous = Path.cwd()
+        try:
+            import os
+            os.chdir(root)
+            with tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                for style in ("modern", "tui", "minimalist", "html"):
+                    with self.subTest(style=style):
+                        config["website"]["style"] = style
+                        a.render_site(config, [], directory, [], METADATA)
+                        rendered = (directory / "index.html").read_text()
+                        self.assertIn('id="direct-command">curl -fsSL https://owner.github.io/repo/setup.sh | bash', rendered)
+                        self.assertIn("curl -fsSL -o caur-setup.sh https://owner.github.io/repo/setup.sh", rendered)
+                        self.assertLess(rendered.index("Warning:"), rendered.index("| bash"))
+                        self.assertIn('<a href="setup.sh">Review setup.sh</a>', rendered)
+                        self.assertIn("less caur-setup.sh", rendered)
+                        self.assertIn("bash caur-setup.sh", rendered)
+                        self.assertEqual((directory / "style.css").read_text(),
+                                         (root / "templates/styles" / f"{style}.css").read_text())
+        finally:
+            os.chdir(previous)
 
     def test_rendered_catalog_uses_cards_and_preserves_verification_details(self):
         config = {"schema_version": 2, "github": {"owner": "owner", "pages_url": "https://owner.github.io/repo"},

@@ -293,7 +293,7 @@ class Maintenance(unittest.TestCase):
 
     def test_current_template_pages_change_gets_pr_and_preserves_main(self):
         metadata = self.root / ".caur.yaml"
-        metadata.write_text(metadata.read_text().replace("2.4.1", "2.9.0"))
+        metadata.write_text(metadata.read_text().replace("2.4.1", "2.10.0"))
         self.commit()
         self.head = self.git("rev-parse", "HEAD").strip()
         self.env["FIXTURE_PAGES"] = "https://packages.example.org/repo"
@@ -302,6 +302,162 @@ class Maintenance(unittest.TestCase):
         self.assertIn("Update Pages URL — pull request created", result.stdout)
         self.assert_main()
         self.assertIn("https://owner.github.io/repo", (self.root / "repository.yaml").read_text())
+
+    def setup_2_9_baseline(self, blob="35a31f25355cbc3ee1a9d4362373cfe750d2c8b2"):
+        (self.root / ".caur").mkdir(exist_ok=True)
+        (self.root / ".caur/automation.py").write_bytes(subprocess.check_output(
+            ["/usr/bin/git", "cat-file", "-p", blob], cwd=fixture.ROOT))
+        metadata = self.root / ".caur.yaml"
+        settings = yaml.safe_load(metadata.read_text())
+        settings["template_version"] = "2.9.0"
+        metadata.write_text(yaml.safe_dump(settings, sort_keys=False))
+        (self.root / "templates/index.html.tmpl").write_bytes(subprocess.check_output(
+            ["/usr/bin/git", "cat-file", "-p", "8415270d0eda622f278cfbe6b8d21251c032dac5"],
+            cwd=fixture.ROOT))
+        repository = self.root / "repository.yaml"
+        config = yaml.safe_load(repository.read_text())
+        config["schema_version"] = 3
+        config["repository"]["additional_architectures"] = ["aarch64"]
+        repository.write_text(yaml.safe_dump(config, sort_keys=False) + "# keep config\n")
+        workflows = self.root / ".github/workflows"
+        workflows.mkdir(parents=True, exist_ok=True)
+        for name in ("validate", "check-updates", "publish"):
+            (workflows / f"{name}.yml").write_text("# customized workflow\n")
+        self.regenerate()
+
+    def test_short_curl_migration_preserves_unrelated_content_for_all_styles(self):
+        self.setup_2_9_baseline()
+        index = self.root / "templates/index.html.tmpl"
+        index.write_text(index.read_text() + "\n<!-- keep index -->\n")
+        for style in ("modern", "tui", "minimalist", "html"):
+            with self.subTest(style=style):
+                repository = self.root / "repository.yaml"
+                repository.write_text(repository.read_text().replace(
+                    f"style: {yaml.safe_load(repository.read_text())['website']['style']}",
+                    f"style: {style}"))
+                self.regenerate()
+                unchanged = {path: (self.root / path).read_bytes() for path in (
+                    "repository.yaml", "packages/fixture/package.yaml",
+                    "templates/setup.sh.tmpl", f"templates/styles/{style}.css",
+                    ".github/workflows/validate.yml", ".github/workflows/check-updates.yml",
+                    ".github/workflows/publish.yml")}
+                self.commit()
+                self.head = self.git("rev-parse", "HEAD").strip()
+                before = set(self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines())
+                result = self.run_caur("upgrade", "--yes")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_main()
+                after = set(self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines())
+                proposal, = after - before
+                self.assertIn("short-catalog-curl-2.10.0", proposal)
+                for path, data in unchanged.items():
+                    self.assertEqual(self.git("show", f"{proposal}:{path}").encode(), data)
+                self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))[
+                    "template_version"], "2.10.0")
+                self.assertIn("<!-- keep index -->", self.git("show", f"{proposal}:templates/index.html.tmpl"))
+                self.assertIn("curl -fsSL https://owner.github.io/repo/setup.sh | bash",
+                              self.git("show", f"{proposal}:site/index.html"))
+                self.assertIn("· Template 2.10.0 —", self.git("show", f"{proposal}:site/index.html"))
+                self.assertIn("Review setup.sh", self.git("show", f"{proposal}:site/index.html"))
+
+    def test_short_curl_migration_accepts_only_known_automation(self):
+        for blob in ("35a31f25355cbc3ee1a9d4362373cfe750d2c8b2",
+                     "f28a66439da8252a320ca9c18c26d2fa52a87422",
+                     "92ff1e6c6a7bb8a96ff6801c270cdfedb7a67c7c",
+                     "80f206ce91049f862fbbeb83873ca4e8809af64a",
+                     "c528e8caa1e0847f805c9d140eebfb94b0497472"):
+            with self.subTest(blob=blob):
+                self.setup_2_9_baseline(blob)
+                self.commit()
+                self.head = self.git("rev-parse", "HEAD").strip()
+                result = self.run_caur("upgrade", "--yes")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_main()
+        automation = self.root / ".caur/automation.py"
+        automation.write_text(automation.read_text() + "\n# custom automation\n")
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("supported 2.9.0 baselines", result.stderr)
+        self.assert_main()
+        result = self.run_caur("upgrade", "--force", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+
+    def test_short_curl_migration_rejects_custom_commands_and_discloses_force(self):
+        self.setup_2_9_baseline()
+        index = self.root / "templates/index.html.tmpl"
+        index.write_text(index.read_text().replace("curl --fail", "curl --retry 3 --fail")
+                         + "\n<!-- custom index -->\n")
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("entire index template", result.stderr)
+        self.assert_main()
+        result = self.run_caur("upgrade", "--force", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("whole-index replacement", result.stdout)
+        self.assert_main()
+        proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
+        self.assertEqual(self.git("show", f"{proposal}:templates/index.html.tmpl"),
+                         (fixture.ROOT / "templates/index.html.tmpl").read_text())
+
+    def test_short_curl_migration_accepts_already_shortened_commands(self):
+        self.setup_2_9_baseline()
+        index = self.root / "templates/index.html.tmpl"
+        index.write_text((fixture.ROOT / "templates/index.html.tmpl").read_text() + "\n<!-- keep -->\n")
+        original = index.read_text()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
+        self.assertEqual(self.git("show", f"{proposal}:templates/index.html.tmpl"), original)
+
+    def test_short_curl_migration_rejects_duplicate_commands_before_mutation(self):
+        self.setup_2_9_baseline()
+        index = self.root / "templates/index.html.tmpl"
+        index.write_text(index.read_text() + '\n<code id="direct-command">curl --fail --silent '
+                         '--show-error --location {{pages_url}}/setup.sh | bash</code>\n')
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unsupported catalog setup commands", result.stderr)
+        self.assert_main()
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur"), "")
+
+    def test_short_curl_migration_rejects_symlinks_even_with_force(self):
+        self.setup_2_9_baseline()
+        index = self.root / "templates/index.html.tmpl"
+        target = self.root / "scratch/index.html.tmpl"
+        target.write_text(index.read_text())
+        index.unlink()
+        index.symlink_to(target)
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        result = self.run_caur("upgrade", "--force", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_main()
+        self.assertTrue(index.is_symlink())
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur"), "")
+
+    def test_short_curl_migration_supports_verified_pages_url_change(self):
+        self.setup_2_9_baseline()
+        self.commit()
+        self.head = self.git("rev-parse", "HEAD").strip()
+        self.env["FIXTURE_PAGES"] = "https://packages.example.org/repo"
+        result = self.run_caur("upgrade", "--pages-url", self.env["FIXTURE_PAGES"], "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_main()
+        proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:repository.yaml"))[
+            "github"]["pages_url"], self.env["FIXTURE_PAGES"])
+        self.assertIn("curl -fsSL https://packages.example.org/repo/setup.sh | bash",
+                      self.git("show", f"{proposal}:site/index.html"))
 
     def test_migration_from_real_known_baselines_preserves_main_and_package_metadata(self):
         # History objects are authoritative fixtures, not guessed executable variants.
@@ -429,7 +585,7 @@ class Maintenance(unittest.TestCase):
         upgraded_validation = self.git("show", f"{proposal}:.github/workflows/validate.yml")
         self.assertNotEqual(upgraded_validation, original_validation)
         self.assertIn("CAUR_PROGRESS: '1'", upgraded_validation)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.9.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.10.0")
 
     def test_schema_compatibility_migration_from_broken_2_4_automation(self):
         (self.root / ".caur").mkdir()
@@ -462,7 +618,7 @@ class Maintenance(unittest.TestCase):
         expected_update = (fixture.ROOT / "templates/check-updates.yml").read_text().replace(
             "@SCHEDULE@", "17 4 * * *").replace("@BRANCH@", "main")
         self.assertEqual(self.git("show", f"{proposal}:.github/workflows/check-updates.yml"), expected_update)
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.9.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.10.0")
         self.assertIn("schema_version: 3", self.git("show", f"{proposal}:packages/fixture/package.yaml"))
 
     def test_observability_migration_from_exact_2_5_baselines(self):
@@ -484,13 +640,13 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_main()
         proposal = self.git("for-each-ref", "--format=%(refname)", "refs/heads/caur").splitlines()[-1]
-        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.9.0")
+        self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))["template_version"], "2.10.0")
         for name in ("validate", "check-updates", "publish"):
             workflow = self.git("show", f"{proposal}:.github/workflows/{name}.yml")
             self.assertIn("CAUR_PROGRESS: '1'", workflow)
             self.assertIn("CAUR_VERBOSE: '1'", workflow)
         automation = self.git("show", f"{proposal}:.caur/automation.py")
-        self.assertIn("caur template 2.9.0", automation)
+        self.assertIn("caur template 2.10.0", automation)
         index_template = self.git("show", f"{proposal}:templates/index.html.tmpl")
         self.assertIn("{{binary_inventory}}", index_template)
         preview = self.git("show", f"{proposal}:site/index.html")
@@ -530,7 +686,7 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_main()
         proposal = self.git('for-each-ref', '--format=%(refname)', 'refs/heads/caur').splitlines()[-1]
-        self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:.caur.yaml'))['template_version'], '2.9.0')
+        self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:.caur.yaml'))['template_version'], '2.10.0')
         self.assertIn("ubuntu-24.04-arm", self.git('show', f'{proposal}:.github/workflows/publish.yml'))
         self.assertIn('<!-- custom index -->', self.git('show', f'{proposal}:templates/index.html.tmpl'))
         self.assertEqual(yaml.safe_load(self.git('show', f'{proposal}:repository.yaml'))['website']['style'], 'tui')
@@ -577,13 +733,13 @@ class Maintenance(unittest.TestCase):
                 proposal = proposals.pop()
                 self.assertIn("catalog-attribution-2.8.0", proposal)
                 self.assertEqual(yaml.safe_load(self.git("show", f"{proposal}:.caur.yaml"))[
-                    "template_version"], "2.9.0")
+                    "template_version"], "2.10.0")
                 for path, content in original.items():
                     self.assertEqual(self.git("show", f"{proposal}:{path}").encode(), content)
                 for path in ("templates/index.html.tmpl", "site/index.html"):
                     rendered = self.git("show", f"{proposal}:{path}")
                     version = "{{caur_version}}" if path.startswith("templates/") else CLI_VERSION
-                    template_version = "{{template_version}}" if path.startswith("templates/") else "2.9.0"
+                    template_version = "{{template_version}}" if path.startswith("templates/") else "2.10.0"
                     self.assertIn(
                         f'Generated with <a href="https://caur.merlos.org">caur {version}</a> '
                         f'· Template {template_version} —', rendered)
@@ -652,7 +808,7 @@ class Maintenance(unittest.TestCase):
         preview = self.git("show", f"{proposal}:site/index.html")
         self.assertIn(
             f'Generated with <a href="https://caur.merlos.org">caur {CLI_VERSION}</a> '
-            '· Template 2.9.0 —', preview)
+            '· Template 2.10.0 —', preview)
         self.assertNotIn("{{caur_version}}", preview)
         self.assertNotIn("{{template_version}}", preview)
 

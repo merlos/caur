@@ -384,12 +384,15 @@ class Arm64(unittest.TestCase):
                 a.write_json(directory / ".caur.yaml", {"schema_version": 1, "template_version": "2.9.0",
                                                       "created_by": "0.6.0", "last_upgraded_by": "0.6.0"})
                 with patch.object(a, "run", return_value=""):
-                    for additional in (["aarch64"], []):
-                        settings["repository"]["additional_architectures"] = additional
-                        (directory / "repository.yaml").write_text(a.yaml.safe_dump(settings))
-                        actual, packages = a.load()
-                        self.assertEqual(actual, settings)
-                        self.assertEqual(packages, [])
+                    for version in ("2.9.0", "2.10.0"):
+                        a.write_json(directory / ".caur.yaml", {"schema_version": 1, "template_version": version,
+                                                              "created_by": "0.6.0", "last_upgraded_by": "0.6.0"})
+                        for additional in (["aarch64"], []):
+                            settings["repository"]["additional_architectures"] = additional
+                            (directory / "repository.yaml").write_text(a.yaml.safe_dump(settings))
+                            actual, packages = a.load()
+                            self.assertEqual(actual, settings)
+                            self.assertEqual(packages, [])
                     for additional in (None, "aarch64", ["x86_64"], ["arm64"], [3]):
                         settings["repository"]["additional_architectures"] = additional
                         (directory / "repository.yaml").write_text(a.yaml.safe_dump(settings))

@@ -685,6 +685,7 @@ fn add_archive(
             | "2.7.0"
             | "2.8.0"
             | "2.9.0"
+            | "2.10.0"
     ) {
         bail!("release-archive imports require template 1.1.0 or newer; run caur upgrade and review/merge its PR first");
     }

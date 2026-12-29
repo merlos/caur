@@ -341,6 +341,7 @@ impl Managed {
             && version != semver::Version::parse("2.5.0")?
             && version != semver::Version::parse("2.6.0")?
             && version != semver::Version::parse("2.8.0")?
+            && version != semver::Version::parse("2.9.0")?
             && version != semver::Version::parse("1.0.0")?
             && version != semver::Version::parse("1.1.0")?
             && version != semver::Version::parse("2.0.0")?

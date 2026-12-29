@@ -16,22 +16,39 @@ Check the live catalog for your architecture; adding ARM support to caur does no
 itself publish an ARM binary there. If it is unavailable, use the
 [source installation alternatives](../source/).
 
-Download and review the repository setup script before running it:
-
-```sh
-curl --fail --silent --show-error --location \
-  --output caur-setup.sh \
-  https://caur-repo.merlos.org/setup.sh
-less caur-setup.sh
-```
+**Review the [setup script](https://caur-repo.merlos.org/setup.sh) before running
+the command below:** it downloads and immediately executes code on your machine.
 
 Obtain the expected full signing fingerprint through a separate
 maintainer-controlled channel before trusting the key. Downloading the script
 and public key from the same website does not establish authenticity.
 
 ```sh
+curl -fsSL https://caur-repo.merlos.org/setup.sh | bash
+```
+
+The short curl flags keep the same protections as their long forms:
+
+| Flag | Long form | Purpose |
+| --- | --- | --- |
+| `-f` | `--fail` | Fail on HTTP errors instead of sending an error page to Bash. |
+| `-s` | `--silent` | Hide the progress meter and ordinary error output. |
+| `-S` | `--show-error` | Still show errors when `-s` is used. |
+| `-L` | `--location` | Follow redirects. |
+
+Keep all four flags. There is no `--output` option because the downloaded script
+goes directly to Bash.
+
+For a safer alternative, download the script, review the saved contents, and
+execute that same file only after review:
+
+```sh
+curl -fsSL -o caur-setup.sh https://caur-repo.merlos.org/setup.sh
+less caur-setup.sh
 bash caur-setup.sh
 ```
+
+Here, `-o` (`--output`) saves the download to the named file.
 
 The script previews its actions, asks for confirmation through the terminal,
 and logs each step. Compare the complete fingerprint when prompted and stop on

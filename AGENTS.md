@@ -124,6 +124,9 @@ The authoritative specification is **`specs/spec.md`** (not a separate
   documents user-facing Cargo and release source-bundle alternatives. Preserve
   review-first script setup, independent fingerprint verification, full Arch
   upgrades, and the distinction between source bundles and binary packages.
+  Installation and first-run guides lead with `curl -fsSL ... | bash`, preceded
+  by an immediate-execution warning and direct script-review link; retain the
+  safer download/review/run alternative and explain curl flags in `start/install`.
   `packages/create` and `packages/ai` document recipe authoring and AI assistance;
   `website/public/skills/caur-package/SKILL.md` is a downloadable portable skill.
   Keep guide, prompt, and skill consistent with Rust/Python PKGBUILD validation.
@@ -167,7 +170,7 @@ Do not create duplicate `agents.md` or `specs.md` files.
 
 ## Development constraints
 
-- Current template **2.9.0** adds native `x86_64`/`aarch64` builds and repository
+- Current template is **2.10.0**. Template **2.9.0** adds native `x86_64`/`aarch64` builds and repository
   schema 3 (`architecture` plus optional `additional_architectures`). Preserve
   legacy schema 1/2 x86_64 behavior and package schemas. `arch=any` has exactly one
   producer, the first configured target, and belongs in each target database.
@@ -186,6 +189,15 @@ Do not create duplicate `agents.md` or `specs.md` files.
   caur CLI version and `template_version`; definition previews and published
   catalogs must render the same validated metadata. Existing 2.9.0 repositories
   need a reviewed manual index-template and automation backport.
+- The catalog setup commands use `curl -fsSL` and `-o` for the saved review
+  script, preserving the long flags' behavior. Template 2.10.0 migration
+  `short-catalog-curl-2.10.0` accepts exact known 2.9.0 automation blobs listed
+  in specs/spec.md and exactly one old/new command snippet of each kind.
+  Preserve unrelated index edits, workflows, styles, setup templates and policies.
+  Customized automation or unsupported commands fail closed without reviewed
+  `--force`; unsupported commands require disclosed whole-index replacement.
+  Older migrations append this step without broadening historical gates.
+  Keep review warnings, script links, and manual setup available in all four styles.
 - Migration `arm64-builds-2.9.0` gates exact 2.8.0 automation
   `aa8cc4dc239253d01fcf77ad57e1bf82ae659e6b`, the immutable
   `templates/baselines/{validate,check-updates,publish}-2.8.0.yml`, known setup
