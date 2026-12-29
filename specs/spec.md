@@ -902,6 +902,15 @@ and suggest an explicit setting for offline failures without automatic retry.
 Artifacts returned from an isolated build must be validated as regular files;
 host-side publication must not follow build-created symbolic links.
 
+The root-owned clean-build makepkg configuration explicitly sets
+`PKGEXT='.pkg.tar.zst'` after sourcing the distribution configuration, preserving
+caur's existing artifact format on both targets even when Arch Linux ARM defaults
+to `.pkg.tar.xz`. This compatibility fix retains template 2.10.0 and all schemas
+and historical migration gates; no new migration is introduced. Existing managed
+repositories, including 2.9.0, need a reviewed stored `.caur/automation.py`
+backport; updating the local CLI alone does not repair existing workflows.
+Synthetic configuration tests do not establish native ARM build acceptance.
+
 Arch build containers do not use Docker's injected `--init` helper. The rolling
 `archlinux:base` image can gain a repository package that owns the helper's
 `/usr/bin/docker-init` path, and a full system upgrade must not fail with that
@@ -1140,6 +1149,29 @@ supported color schemes. This compatibility-preserving content and styling fix
 retains template 2.3.0 and all schemas; it requires no migration. Existing managed
 repositories need a reviewed manual template and Modern stylesheet backport.
 
+The current generated catalog uses `curl -fsSL <pages_url>/setup.sh | bash`
+and `curl -fsSL -o caur-setup.sh <pages_url>/setup.sh` in its review steps.
+These short flags preserve HTTP failure handling, silent output with visible
+errors, redirect following, and file output where applicable. Template 2.10.0
+adds migration `short-catalog-curl-2.10.0` from 2.9.0 and appends it to older
+supported migration paths without broadening their historical gates.
+The 2.9.0 automation gate accepts only the exact known historical Git blobs
+`35a31f25355cbc3ee1a9d4362373cfe750d2c8b2`,
+`f28a66439da8252a320ca9c18c26d2fa52a87422`,
+`92ff1e6c6a7bb8a96ff6801c270cdfedb7a67c7c`,
+`80f206ce91049f862fbbeb83873ca4e8809af64a`, and
+`c528e8caa1e0847f805c9d140eebfb94b0497472`.
+Require exactly one known old or new direct-command snippet and download/review
+snippet; replace only the old snippets and preserve unrelated index edits.
+Customized automation or unsupported command snippets fail closed without
+reviewed `--force`; unsupported snippets require disclosed whole-index
+replacement. Preserve styles, workflows, setup templates, architecture settings,
+package metadata, handwritten documentation and build/signature policies.
+Update automation's version support and `.caur.yaml`, regenerate the catalog,
+and validate via the existing review-PR flow. Accept schema 3 with either
+template 2.9.0 or 2.10.0; no schema changes. Review warnings, script links, and
+manual setup remain available in all four styles.
+
 The generated Bash `setup.sh` prints caur cat ASCII art, summarizes every
 planned operation before mutation and requires the complete expected fingerprint
 through `/dev/tty`. It refuses non-interactive execution, verifies the downloaded
@@ -1214,6 +1246,19 @@ Both the `caur` CLI and repository templates follow semantic versioning, but the
 A newer CLI may operate on an older template only when the command declares that version supported. Read-only diagnosis may still run when mutation is blocked. If a maintenance command requires an upgrade, it exits without changing files and directs the maintainer to `caur upgrade`.
 
 Migrations are ordered, idempotent, and tested from every supported starting version. Each CLI major directly supports repositories using its current template major and the immediately previous template major. A repository older than that window requires an intermediate supported CLI or a documented manual migration.
+
+### Migration short-catalog-curl-2.10.0
+
+Template 2.10.0 simplifies the catalog's direct and saved-script curl commands
+without changing their behavior or schemas. The exact automation/snippet gates
+and preservation requirements are specified in Section 14. A 2.9.0 upgrade
+changes only automation version support, template metadata, supported command
+snippets and regenerated documentation/preview files (plus a verified Pages URL
+when explicitly requested). It does not rewrite workflows or setup templates,
+add architectures, or alter styles or build policies. Confirmation and PR summaries
+must describe these narrower effects accurately and disclose whole-index
+replacement for unsupported commands with `--force`. Older supported paths
+append this migration after their existing gates and transformations.
 
 ### Migration arm64-builds-2.9.0
 
@@ -1705,8 +1750,12 @@ schema, workflow, or template version.
   review/merge, and successful publication with links to detailed task guides.
   Homepage start CTAs and the first sidebar entry lead to this walkthrough.
   Installation and the README identify caur's self-hosted distribution at
-  `https://caur-repo.merlos.org`, offer download/review/run setup instructions
-  with independent full-fingerprint verification, and link to manual setup.
+   `https://caur-repo.merlos.org`. Installation and first-run guides lead with
+   `curl -fsSL https://caur-repo.merlos.org/setup.sh | bash`, preceded by a warning
+   that it immediately executes downloaded code and a direct script-review link.
+   Retain a safer download/review/run alternative, independent full-fingerprint
+   verification, and a manual setup link. The detailed installation guide explains
+   the curl flags without dropping HTTP error handling or redirect support.
   Source installation and downloaded Arch release source-bundle builds are
   separate user-facing alternatives, not contributor release-generation tasks.
   Never describe a GitHub source bundle as a prebuilt pacman package or weaken

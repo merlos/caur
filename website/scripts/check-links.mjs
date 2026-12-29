@@ -73,13 +73,13 @@ if (!home.includes(`href="${base}docs/start/get-started/">Get started`)) {
 const documentationContracts = [
   {
     route: 'docs/start/get-started/',
-    texts: ['caur-setup.sh', 'separate maintainer-controlled channel', 'stop on a mismatch', 'sudo pacman -Syu caur-repo/caur', 'caur doctor', 'caur init', 'caur package add github-user/project', 'publication workflow to succeed'],
-    links: ['https://caur-repo.merlos.org/#manual-setup', `${base}docs/start/install/`, `${base}docs/start/source/`, `${base}docs/start/secure/`],
+    texts: ['curl -fsSL https://caur-repo.merlos.org/setup.sh | bash', 'downloads and immediately executes code', 'less caur-setup.sh', 'bash caur-setup.sh', 'separate maintainer-controlled channel', 'stop on a mismatch', 'sudo pacman -Syu caur-repo/caur', 'caur doctor', 'caur init', 'caur package add github-user/project', 'publication workflow to succeed'],
+    links: ['https://caur-repo.merlos.org/setup.sh', 'https://caur-repo.merlos.org/#manual-setup', `${base}docs/start/install/`, `${base}docs/start/source/`, `${base}docs/start/secure/`],
   },
   {
     route: 'docs/start/install/',
-    texts: ['repository built with caur itself', 'less caur-setup.sh', 'RemoteFileSigLevel = Required TrustedOnly', 'Runtime tools', 'sudo pacman -Syu', 'templates, not the CLI'],
-    links: ['https://caur-repo.merlos.org/#manual-setup', `${base}docs/start/source/#install-from-a-source-checkout`, `${base}docs/start/source/#build-from-a-release-archive`],
+    texts: ['repository built with caur itself', 'curl -fsSL https://caur-repo.merlos.org/setup.sh | bash', 'downloads and immediately executes code', '--fail', '--silent', '--show-error', '--location', 'less caur-setup.sh', 'bash caur-setup.sh', 'RemoteFileSigLevel = Required TrustedOnly', 'Runtime tools', 'sudo pacman -Syu', 'templates, not the CLI'],
+    links: ['https://caur-repo.merlos.org/setup.sh', 'https://caur-repo.merlos.org/#manual-setup', `${base}docs/start/source/#install-from-a-source-checkout`, `${base}docs/start/source/#build-from-a-release-archive`],
   },
   {
     route: 'docs/start/source/',

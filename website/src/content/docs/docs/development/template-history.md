@@ -17,6 +17,7 @@ authoritative requirements and exact accepted migration baselines remain in
 
 | Template | Added | Migration | Change | First tagged CLI |
 | --- | --- | --- | --- | --- |
+| 2.10.0 | 2026-12-29 | `short-catalog-curl-2.10.0` | Shortens catalog curl flags while preserving their behavior and review guidance. | Not tagged yet |
 | 2.9.0 | 2026-12-27 | `arm64-builds-2.9.0` | Adds native aarch64 builds, architecture-specific repositories, and catalog CLI/template version attribution. | `v0.7.0` |
 | 2.8.0 | 2026-12-25 | `catalog-attribution-2.8.0` | Adds an owner-based catalog header/profile link and a linked caur description to the footer. | `v0.6.0` |
 | 2.7.0 | 2026-12-22 | `group-package-versions-2.7.0` | Groups retained versions per package and adds version-specific installation guidance. | `v0.5.0` |
@@ -30,6 +31,32 @@ authoritative requirements and exact accepted migration baselines remain in
 | 2.0.0 | 2026-12-05 | `build-network-2.0.0` | Makes build networking available by default and adds schema-3 stage controls. | `v0.1.0` |
 | 1.1.0 | 2026-12-04 | `archive-assets-1.1.0` | Adds source-release archive onboarding and maintenance. | `v0.1.0` |
 | 1.0.0 | 2026-11-30 | Initial scaffold | Establishes the original managed repository layout and checkout-package support. | Before the first tagged CLI release |
+
+### 2.10.0 — Shorter catalog setup commands
+
+The catalog's direct setup command uses `curl -fsSL ... | bash`; its safer
+download/review/run alternative uses `curl -fsSL -o caur-setup.sh ...`.
+The short flags preserve HTTP error handling, visible errors, redirects, and
+file output. Review warnings, the script link, and manual setup remain unchanged
+in all four styles. Migration `short-catalog-curl-2.10.0` accepts only the known
+2.9.0 automation baselines and old or already-shortened command snippets.
+It preserves unrelated index edits, styles, workflows, setup templates, package
+metadata, architecture settings, and build/signature policies. It updates stored
+automation's version support and template metadata and regenerates the catalog.
+Customized automation or unsupported commands block migration without reviewed
+`--force`; unsupported commands require disclosed whole-index replacement.
+Older supported migrations append this step without broadening historical gates.
+No schemas change. Use `caur upgrade` and review the PR; updating the local CLI
+alone does not change a live catalog.
+
+The clean-build makepkg configuration now explicitly sets
+`PKGEXT='.pkg.tar.zst'` after sourcing the distribution configuration. Arch Linux
+ARM defaults to `.pkg.tar.xz`, which previously left caur's `.zst` artifact
+discovery empty after a successful build. This compatibility fix preserves the
+existing artifact format, template 2.10.0, schemas, and historical migration
+gates; it adds no migration. Existing managed repositories (including 2.9.0)
+need a reviewed manual `.caur/automation.py` backport and a CI rerun. Rebuild the
+CLI to embed the fix; synthetic configuration tests are not native ARM acceptance.
 
 ### 2.9.0 — Native ARM64 builds
 

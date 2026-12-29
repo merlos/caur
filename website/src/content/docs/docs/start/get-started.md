@@ -15,14 +15,8 @@ Arch source-release archive.
 
 **caur is distributed through a repository built with caur itself:**
 [caur-repo.merlos.org](https://caur-repo.merlos.org).
-Download and review its setup script:
-
-```sh
-curl --fail --silent --show-error --location \
-  --output caur-setup.sh \
-  https://caur-repo.merlos.org/setup.sh
-less caur-setup.sh
-```
+**Review the [setup script](https://caur-repo.merlos.org/setup.sh) before running
+the command below:** it downloads and immediately executes code on your machine.
 
 Before running it, obtain the repository's full signing fingerprint through a
 separate maintainer-controlled channel. The script download and the key from
@@ -30,10 +24,22 @@ the same website do not establish authenticity. Compare the full fingerprint
 when prompted; **stop on a mismatch**.
 
 ```sh
-bash caur-setup.sh
+curl -fsSL https://caur-repo.merlos.org/setup.sh | bash
 sudo pacman -Syu caur-repo/caur
 caur --version
 ```
+
+For a safer alternative, download and review the script before executing the
+saved file:
+
+```sh
+curl -fsSL -o caur-setup.sh https://caur-repo.merlos.org/setup.sh
+less caur-setup.sh
+bash caur-setup.sh
+```
+
+Then run the `sudo pacman -Syu caur-repo/caur` and `caur --version` commands above.
+The [installation guide](../install/) explains each curl flag.
 
 The script previews actions and asks for confirmation. It imports and locally
 trusts the verified signing key, adds the repository to pacman's configuration,
