@@ -60,15 +60,6 @@ CLI to embed the fix; synthetic configuration tests are not native ARM acceptanc
 
 ### 2.9.0 — Native ARM64 builds
 
-The current ARM builder uses the digest-pinned `base-devel` image from
-[`merlos/arch-docker-images`](https://github.com/merlos/arch-docker-images) at
-`ghcr.io/merlos/archlinuxarm`, replacing the original third-party image.
-The upstream rootfs is signature-verified; published images have signatures and
-provenance and passed native image smoke tests. This compatibility correction
-retains template 2.9.0 and all migration gates. Existing repositories need a
-reviewed manual image-reference backport in `.caur/automation.py`; the local CLI
-must be rebuilt to embed the change. Full caur native ARM acceptance remains separate.
-
 Introduced by [`9731abf`](https://github.com/merlos/caur/commit/9731abf).
 This template and the catalog stylesheet fixes below ship with CLI `v0.7.0`.
 
@@ -163,6 +154,18 @@ upgrade PRs need a reviewed backport of the updated helper.
 Isolated tests cover shell short-circuiting with fake tools, call ordering, hidden
 GPG diagnostics, unchanged x86_64 setup and cleanup on failures. A native ARM
 dependency-installation rerun is still required to verify the candidate correction.
+
+#### CLI 0.7.3 — ARM builder image correction (same template)
+
+CLI 0.7.3 ships the digest-pinned `base-devel` image from
+[`merlos/arch-docker-images`](https://github.com/merlos/arch-docker-images) at
+`ghcr.io/merlos/archlinuxarm`, replacing the original third-party image.
+The upstream rootfs is signature-verified; published images have signatures and
+provenance and passed native image smoke tests. This compatibility correction
+retains template **2.9.0** and all migration gates. Existing repositories need a
+reviewed manual image-reference backport in `.caur/automation.py`; updating the
+local CLI alone does not change stored automation. Full caur native ARM
+acceptance remains separate.
 
 ### 2.8.0 — Catalog attribution
 
